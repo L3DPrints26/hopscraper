@@ -6,6 +6,7 @@
  *                        jamb per tile, lock, rail, strike plate), lava and molten gold, rocket launchers and rockets,
  *                        gas-vent nozzle, gravity-well core
  *   art/fx/              particle sprites for the game's world FX (leaves, petals, wood chips)
+ *   art/xmas/            the holiday season's Christmas props (art/xmas/xmas.py), only fetched while the look is on
  * The game calls ART.* from a few hooks; each returns true when it drew, false to let the game draw its own version.
  * That fallback is per picture: a world with no pack, or a picture that hasn't loaded (or failed to), draws the old
  * code art, so a build without any of this still plays and looks exactly as before. Nothing here changes gameplay.
@@ -81,10 +82,21 @@ window.ART = (() => {
   const wpOf = ti => (ti === 0 && A.snow) ? WSNOW : WP[ti];   // World 1's pack, or its snow pack while the holiday look is on
   const world = ti => { const w = A.on && wpOf(ti); return w ? pack(w.dir, w.names) : null; };
   const hz = () => A.on ? pack('hz', HZ) : null;
+  // THE HOLIDAY DECORATIONS (the game's HOLIDAY DECOR): Christmas props rendered by art/xmas/xmas.py. The game keeps their
+  // sizes and light points (XMD, from art/xmas/xmas.json) and asks for one picture at a time; the pack is only fetched
+  // the first time one is asked for (in the season, with the look on) and gives nothing until all of it is in, so a
+  // scene never shows half rendered props next to half code-drawn ones. A.under is the game's hook for the props that
+  // stand between World 1's middle and near hills under the snow (see A.bg).
+  const XMN = ['ginger', 'tree', 'cane', 'snowman', 'gifts', 'lamp', 'wreath', 'stocking', 'garland', 'bow', 'holly',
+    'orn_r', 'orn_g', 'orn_b', 'bulb_r', 'bulb_y', 'bulb_g', 'bulb_b'];
+  const xmasPack = () => A.on ? pack('xmas', XMN) : null;
+  A.xmas = n => { const p = xmasPack(), im = p && p.im[n]; return ok(im) ? im : null; };
+  A.xmasReady = () => !!xmasPack();
+  A.under = null;
   // is world ti's whole backdrop in? (asking starts the download.) The level map bakes a world's scene once, so it
   // waits for the real pictures instead of baking the code stand-in for good.
   A.bgReady = ti => { const p = world(ti); return !!p && BG.every(n => ok(p.im[n])); };
-  A.load =key => new Promise(res => { const k = typeof key === 'number' ? wpOf(key) && wpOf(key).dir : key; if (!k) return res(); (k === 'hz' ? hz() : k === WSNOW.dir ? pack(k, WSNOW.names) : world(WP.findIndex(w => w.dir === k)));
+  A.load =key => new Promise(res => { const k = typeof key === 'number' ? wpOf(key) && wpOf(key).dir : key; if (!k) return res(); (k === 'hz' ? hz() : k === 'xmas' ? xmasPack() : k === WSNOW.dir ? pack(k, WSNOW.names) : world(WP.findIndex(w => w.dir === k)));
     const chk = () => (!PK[k] || PK[k].done) ? res() : setTimeout(chk, 30); chk(); });
   // Blocks are baked into the level's chunk canvases once, so a world's blocks that were baked as code art before its
   // pack arrived are thrown away here and re-baked with the pictures on the next frame (the lava in them, for 'hz').
@@ -131,6 +143,9 @@ window.ART = (() => {
     if (QUAL && th.moonEarth) drawW6Sky(cy);    // Low-G: which planet hangs up there is per level
     if (QUAL && th.deco == 7) drawGoldRays(cx, t);
     (WP[ti].layers || LAYERS).forEach(([n, d, lift]) => {
+      // under the holiday snow, the game's props go in just before the near hills (which hide their feet), lifted and
+      // dropped with them
+      if (n === 'bg_near' && ti === 0 && A.snow && A.under) A.under(cx, -Math.max(-60, Math.min(60, pcy * d * .25)));
       const img = im[n], h = img.naturalHeight * VH / 1080;
       // 1px overlap: at a fractional x both tiles' edges went soft and the sky showed through as a thin light line where
       // the picture repeats. The overlap alone hides it, so x stays fractional - rounding it made the slow home-screen

@@ -2581,20 +2581,8 @@ function holiDriftSpr(){let s=SPR.get('holDrift');if(s)return s;const W=VW,H=46,
  g.strokeStyle='rgba(120,150,190,.45)';g.lineWidth=2;g.beginPath();for(let x=0;x<=W;x+=6)g[x?'lineTo':'moveTo'](x,top(x)+1);g.stroke();
  g.fillStyle='rgba(255,255,255,.9)';for(let x=0;x<=W;x+=6)g.fillRect(x,top(x)+2,6,2);
  SPR.set('holDrift',c);return c}
-// string lights draped along the top of the menu: the wire is baked once, the bulbs glow in turn (still under Reduce
-// Motion, no glow on Low). They hang from points under the corner keys, so the keys sit over their ends.
+// the string lights' colours, in turn (the garland's bulbs and the tree's lights - see HOLIDAY DECOR)
 const HOL_LIGHT_C=['#ff4d5a','#ffd45e','#3fd47a','#5ab4ff','#ff9a3c'];
-function holiWire(){if(HOLI.bulbs)return HOLI.bulbs;const A=[-10,170,345,520,700,880,980],B=[];
- for(let k=0;k+1<A.length;k++){const a=A[k],b=A[k+1],sag=26+((k*7)%3)*5,n=Math.round((b-a)/30);
-  for(let i=1;i<=n;i++){const u=i/(n+1);B.push({x:a+(b-a)*u,y:2+sag*4*u*(1-u),c:HOL_LIGHT_C[B.length%5],k:B.length})}}
- HOLI.A=A;return HOLI.bulbs=B}
-function holiLights(){const B=holiWire(),A=HOLI.A,rm=RM(),t=gtime;ctx.save();ctx.strokeStyle='rgba(30,40,36,.75)';ctx.lineWidth=1.6;ctx.beginPath();
- for(let k=0;k+1<A.length;k++){const a=A[k],b=A[k+1],sag=26+((k*7)%3)*5;ctx.moveTo(a,2);ctx.quadraticCurveTo((a+b)/2,2+sag*2,b,2)}ctx.stroke();
- for(const q of B){const on=holiBulb(q.k,t);
-  if(QUAL){ctx.globalAlpha=0.35*on;glowDot(q.c,q.x,q.y+7,13)}ctx.globalAlpha=1;
-  ctx.fillStyle='#2b3a33';ctx.fillRect(q.x-2,q.y,4,3.5);ctx.fillStyle=q.c;ctx.beginPath();ctx.ellipse(q.x,q.y+7.5,3.6,5,0,0,7);ctx.fill();
-  ctx.globalAlpha=0.3+0.5*on;ctx.fillStyle='#ffffff';ctx.beginPath();ctx.ellipse(q.x-1.2,q.y+5.6,1.1,1.8,0,0,7);ctx.fill();ctx.globalAlpha=1}
- ctx.restore()}
 // SPIKES STILL POP. World 1's silver spikes were drawn for green grass; on snow they all but vanish. Under the holiday
 // look they get the game's ink outline round the whole silhouette and a touch of cold steel (baked once per facing, at
 // the art's own 4 px per game px, from the same pictures ART.spike uses), so the danger reads first on a white world.
@@ -2612,14 +2600,14 @@ function holiBulb(k,t){return RM()?1:0.55+0.45*Math.sin(t*1.8+k*1.9)}
 // a soft round glow of a colour, baked once per colour (the lights)
 function glowDot(c,x,y,r){const k='hgl'+c;let s=SPR.get(k);if(!s){s=document.createElement('canvas');s.width=s.height=48;const g=s.getContext('2d'),gr=g.createRadialGradient(24,24,0,24,24,24);
   gr.addColorStop(0,c);gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,48,48);SPR.set(k,s)}ctx.drawImage(s,x-r,y-r,r*2,r*2)}
-// the menu's holiday dressing, over its sky and under everything else: snow, the bank along the bottom, the lights
-function holiMenuDeco(){holiSnow(74,MBG.ox+gtime*38,0,true);const d=holiDriftSpr();ctx.drawImage(d,0,VH-d.height+8);holiLights()}
+// the menu's holiday dressing, over its sky and under everything else: snow, the props along the bottom (HOLIDAY DECOR)
+// standing in the bank, and the garland of lights along the top
+function holiMenuDeco(){holiSnow(74,MBG.ox+gtime*38,0,true);xmasMenu();const d=holiDriftSpr();ctx.drawImage(d,0,VH-d.height+8);xmasTop()}
 // THE MENU'S PRESENTS: a little stack of them standing in the snowbank, bottom right beside the Prize Wheel - corner
 // furniture like the wheel, and the menu's door to the event. A red dot says something new was unlocked.
 const HOLI_R={x:700,y:414,w:112,h:96};
-function drawHoliPile(bw,bh,sel){const t=gtime,rm=RM(),b=rm?0:Math.sin(t*2.2)*1.5,base=bh/2+12;
- ctx.fillStyle='rgba(60,80,110,.22)';ctx.beginPath();ctx.ellipse(0,base+2,46,7,0,0,7);ctx.fill();
- giftIcon(-20,base-16,34,{col:'#2f9e5a',lid:'#49c477'});giftIcon(22,base-14,30,{col:'#3b6fd6',lid:'#5f8ff0'});giftIcon(0,base-46+b,36);
+function drawHoliPile(bw,bh,sel){const base=bh/2+12;
+ xmasDraw('gifts',2,base+4,78,{}); // (the rendered pile - see HOLIDAY DECOR - or its stand-in)
  if(sel){ctx.strokeStyle='#ffffff';ctx.lineWidth=4;rr(-bw/2-2,-bh/2-6,bw+4,bh+14,18);ctx.stroke();
   const n='Holiday Event',w=txtW(n,13)+20;chip(-w/2,-bh/2-34,w,24,{});txt(n,0,-bh/2-22,13,'#ffffff','center',false)}
  const s=fmtN(S.hol.n),w=txtW(s,15)+30,cx0=22,cy0=base-74;chip(cx0,cy0,w,26,{rim:'#ff8a8a'});giftIcon(cx0+13,cy0+13,11);txt(s,cx0+24,cy0+14,15,'#ffffff','left',false);
@@ -2627,6 +2615,203 @@ function drawHoliPile(bw,bh,sel){const t=gtime,rm=RM(),b=rm?0:Math.sin(t*2.2)*1.
 // a dev / test override from the address bar, on a local copy only: ?holiday=on or ?holiday=off
 try{const m=/[?&]holiday=(on|off|1|0)\b/.exec(location.search||'');if(m&&(location.protocol=='file:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname||'')))HOLI_FORCE=/on|1/.test(m[1])}catch(e){}
 holiReset();
+// ================= HOLIDAY DECOR =================
+// Owner: "we need like gingerbread houses, and candy canes, and all christmas related things in just lots of places
+// and stuff, make it fun, and graphically better, its not too great rn". With the holiday look on (HOLI.look: the
+// season, and Settings > Holiday Look) Christmas props stand about wherever World 1 is drawn under its snow:
+//   THE VILLAGE  behind every World 1 sky (its levels, the menu, the title, the map, Endless's World 1 stretches):
+//                gingerbread houses, lit trees, snowmen and lampposts standing between the middle hills and the near
+//                ones, which hide their feet - one stretch that repeats, hazed toward the sky (xmasBack, ART.under)
+//   IN A LEVEL   World 1 levels and Endless's lower floors: a few props on clear floor, BEHIND the blocks (xmasLevel);
+//                Endless's outer walls low down get wreaths and stockings, outside the tower and faint (xmasWalls)
+//   THE MENU     a scene along the snowbank, and a pine garland with lit bulbs and bows in place of the light string
+//   THE TITLE    the same along its ground, and the garland
+//   THE MAP      World 1's map has props baked into its backdrop, clear of every road, node and key (XMAP)
+//   SMALL TOUCHES  the event screen (garland, a tree, a snowman, presents), holly on the shop's title and on every
+//                results card, the menu's present pile drawn from the rendered presents
+// THE PICTURES are Blender renders (art/xmas/xmas.py -> art/xmas/*.png, through ART.xmas). XMD is what xmas.py wrote
+// about them (art/xmas/xmas.json): each one's size, the point it stands on or hangs from (a), its lights (pts: x, y,
+// colour), the lantern's glow, the star, the garland's pins. Each has a plain code-drawn stand-in (xmasFb) for a build
+// without the art pack, or until the pack has loaded.
+// COST: every prop is a sprite made once at the size it is shown (xmasSpr), so a frame is one drawImage per prop on
+// screen plus a glow dot per lit bulb on High graphics. Low graphics: every other prop, no glow. Reduce Motion: the
+// bulbs hold still (holiBulb), the lantern doesn't flicker.
+// NEVER IN THE WAY: nothing here reads or writes the physics or Math.random - where a prop stands is a hash of the
+// level's own tiles (xmasSpots), away from every hazard, pickup, door, checkpoint, Pip and mover. In a level they are
+// drawn before the blocks, so every block, hazard, pickup and the square go over them; only Endless's wall wreaths are
+// drawn over blocks, and those are on the wall outside the tower, where nothing is played.
+const XMD={bow:{w:200,h:146,a:[100,46]},bulb_b:{w:39,h:64,a:[20,2]},bulb_g:{w:39,h:64,a:[20,2]},bulb_r:{w:39,h:64,a:[20,2]},bulb_y:{w:39,h:64,a:[20,2]},cane:{w:192,h:400,a:[124,366]},garland:{w:720,h:319,a:[0,112],pinL:[0,112],pinR:[720,112],pts:[[72,198,0],[216,252,2],[360,270,4],[504,252,1],[648,198,3]]},gifts:{w:420,h:302,a:[210,241]},ginger:{w:560,h:512,a:[280,420]},holly:{w:200,h:77,a:[97,56]},lamp:{w:186,h:560,a:[93,521],glow:[93,116]},orn_b:{w:98,h:120,a:[49,5]},orn_g:{w:98,h:120,a:[49,5]},orn_r:{w:98,h:120,a:[49,5]},snowman:{w:369,h:480,a:[187,433]},stocking:{w:190,h:280,a:[27,12]},tree:{w:434,h:560,a:[217,510],star:[217,59],pts:[[354,446,0],[121,381,3],[107,389,4],[178,388,0],[252,380,1],[311,366,2],[341,349,3],[112,298,1],[160,297,2],[216,292,3],[267,282,4],[299,268,0],[138,208,3],[163,207,4],[198,202,0],[234,195,1],[260,184,2],[273,173,3]]},wreath:{w:323,h:360,a:[161,10]}};
+const XMC={n:0}; // props drawn (the test counts them: Low graphics draws fewer)
+// the picture for prop n: the render once the pack is in, else the stand-in
+function xmasPic(n){const im=window.ART&&ART.xmas&&ART.xmas(n);return im?{im,art:1}:{im:xmasFb(n),art:0}}
+// prop n made at H game px tall (the screen's resolution), shrunk by halves so it stays smooth; hz = a haze laid over it
+function xmasSpr(n,H,hz){const D=XMD[n],P=xmasPic(n),k=Math.min(3,KS||1),ph=Math.max(1,Math.round(H*k)),pw=Math.max(1,Math.round(ph*D.w/D.h)),key='xm'+n+P.art+'|'+ph+'|'+(hz||'');
+ let c=SPR.get(key);if(c)return c;
+ let s=P.im,sw=s.naturalWidth||s.width||1,sh=s.naturalHeight||s.height||1;
+ for(let i=0;i<8;i++){const last=sw/2<pw||sh/2<ph,cv=document.createElement('canvas');cv.width=last?pw:Math.ceil(sw/2);cv.height=last?ph:Math.ceil(sh/2);
+  const g=cv.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(s,0,0,cv.width,cv.height);s=cv;sw=cv.width;sh=cv.height;if(last)break}
+ if(hz){const g=s.getContext('2d');g.globalCompositeOperation='source-atop';g.fillStyle=hz;g.fillRect(0,0,pw,ph);g.globalCompositeOperation='source-over'}
+ SPR.set(key,s);return s}
+// DRAW prop n with the point it stands on (or hangs from) at (x,y), H game px tall. o: al alpha, hz haze, flip, rot,
+// k (its bulbs' phase), lit:false (no glow), dim (scenery far off: half its bulbs and faint, no lantern or star glow).
+// It keeps the alpha it was called with (a card fading in), except through drawBGFade's proxy, which folds in its own.
+function xmasDraw(n,x,y,H,o){o=o||{};const D=XMD[n];if(!D||H<1)return;XMC.n++;const c=xmasSpr(n,H,o.hz),s=H/D.h,al=(ctx===BGPX?1:ctx.globalAlpha)*(o.al==null?1:o.al);
+ ctx.save();ctx.translate(x,y);if(o.rot)ctx.rotate(o.rot);if(o.flip)ctx.scale(-1,1);ctx.globalAlpha=al;ctx.drawImage(c,-D.a[0]*s,-D.a[1]*s,D.w*s,H);
+ if(QUAL&&o.lit!==false&&(D.pts||D.glow||D.star)){const t=gtime,k=o.k||0,px=p=>(p[0]-D.a[0])*s,py=p=>(p[1]-D.a[1])*s;
+  if(D.pts){const r=Math.max(2.2,30*s),b=o.dim?0.3:0.62;for(let i=0;i<D.pts.length;i+=o.dim?2:1){const p=D.pts[i];ctx.globalAlpha=al*b*holiBulb(i*2+k,t);glowDot(HOL_LIGHT_C[p[2]],px(p),py(p),r)}}
+  if(o.dim){}else if(D.glow){ctx.globalAlpha=al*(RM()?0.5:0.46+0.06*Math.sin(t*7.3+k)+0.04*Math.sin(t*11.1));glowDot('#ffcf70',px(D.glow),py(D.glow),Math.max(6,150*s))}
+  if(D.star&&!o.dim){ctx.globalAlpha=al*(RM()?0.5:0.42+0.12*Math.sin(t*1.6+k));glowDot('#ffe27a',px(D.star),py(D.star),Math.max(5,95*s))}}
+ ctx.restore()}
+
+// ---- THE VILLAGE (behind World 1's near hills) ----
+// One XB_P px stretch, repeating, sliding by at XB_D of the camera (between the middle hills' .09 and the near ones'
+// .18), each prop's foot at XB_Y + dy: dy is the near hills' own lift, so they always hide it (their lowest top edge is
+// at y 401). [x along the stretch, prop, height, mirrored]. Low graphics: every other one.
+const XB_D=0.14,XB_P=1640,XB_Y=416,XB_HZ='rgba(226,236,247,.38)',
+ XBP=[[40,'ginger',96],[214,'tree',132],[340,'snowman',70],[478,'lamp',124],[640,'tree',114,1],[800,'ginger',86,1],[968,'cane',64],[1090,'tree',136],[1252,'lamp',118],[1384,'snowman',72,1],[1520,'cane',58,1]];
+function xmasBack(cx,dy){if(!HOLI.look)return;const o=-cx*XB_D;
+ for(let i=0;i<XBP.length;i++){if(!QUAL&&i%2)continue;const q=XBP[i],D=XMD[q[1]],w=q[2]*D.w/D.h;let x=(((q[0]+o)%XB_P)+XB_P)%XB_P;if(x>VW+w)x-=XB_P;
+  if(x<-w||x>VW+w)continue;xmasDraw(q[1],x,XB_Y+dy,q[2],{hz:XB_HZ,flip:q[3],k:i*3,dim:1})}}
+if(window.ART)ART.under=xmasBack;
+
+// ---- IN A LEVEL ----
+// is the level's dressing up? World 1 under the snow (in Endless: its World 1 stretch), never the tutorial, the
+// playtest levels (More Modes > Playtest: they are there to judge the jumps) or a first-encounter picture
+function xmasLvOn(){return HOLI.look&&!!G&&!!G.L&&G.mode!='tut'&&G.mode!='ptest'&&!MEET_DRAW&&themeOf()===WORLDS[0]}
+// a hash of a tile, 0..1 (where the props go: the same level always gets the same ones)
+function xmasH(x,y,s){let h=Math.imul(x+101,0x9E3779B1)^Math.imul(y+977,0x85EBCA77)^Math.imul(s+13,0xC2B2AE35);h^=h>>>15;h=Math.imul(h,0x2C1B3C6D);h^=h>>>13;return(h>>>0)/4294967296}
+// the in-level props, [name, height]; a spot takes the first of them (from a hashed start) that fits there. Never a
+// pile of presents in a level: the event's presents are things to pick up there.
+const XLP=[['tree',78],['snowman',52],['lamp',84],['cane',50]];
+// WHERE THEY STAND, rows ya..yb of L: solid floor ('#'), the prop's whole box open air with floor under all of it, no
+// hazard tile in the ring round it, and clear of every gem, coin, key, present, note, chest, the door, the start,
+// every checkpoint, Pip and every mover's or launcher's zone (hopZones). At most one in any 7 tiles along a floor, and
+// about one per 16 tiles of open floor (up to 6). Returns [{n, x, y (its foot), h, f (mirrored), k}].
+function xmasSpots(L,ya,yb,salt){const T=TS,Z=hopZones(L),O=[],add=(x,y,r)=>O.push([x,y,r]);
+ for(const g of L.gems)add(g.x,g.y,24);for(const c of L.coins)add(c.x,c.y,22);for(const c of L.chests||[])add(c.x,c.y,30);
+ if(L.key)add(L.key.x,L.key.y,28);if(L.pres)add(L.pres.x,L.pres.y,32);if(L.hop)add(L.hop.x0,L.hop.gy,3*T);
+ add(L.exit.x*T+12,L.exit.y*T,3*T);add(L.start.x*T+12,L.start.y*T+12,2*T);for(const k of L.checks)add(k.x*T+12,k.y*T+12,2*T);
+ if(L.def&&!L.es){const sp=placeNote(L);add(sp.x,sp.y,32)}
+ const bad=c=>c!='.'&&c!='#',cand=[];
+ for(let y=Math.max(1,ya);y<=Math.min(L.H-2,yb);y++)for(let x=1;x<L.W-1;x++)if(tAt(L,x,y)=='.'&&tAt(L,x,y+1)=='#')cand.push([x,y,xmasH(x,y,salt)]);
+ const want=Math.max(1,Math.min(6,Math.round(cand.length/16))),out=[];cand.sort((a,b)=>b[2]-a[2]);
+ for(const [x,y,h] of cand){if(out.length>=want)break;if(out.some(q=>Math.abs(q.tx-x)<7&&Math.abs(q.ty-y)<4))continue;
+  const s0=Math.floor(h*997)%XLP.length;
+  for(let j=0;j<XLP.length;j++){const [n,H]=XLP[(s0+j)%XLP.length],D=XMD[n],w=H*D.w/D.h,cols=Math.max(1,Math.ceil((w-4)/T)),rows=Math.max(1,Math.ceil((H-8)/T)),x0=x-Math.floor((cols-1)/2);
+   let ok=true;
+   for(let yy=y-rows;yy<=y+1&&ok;yy++)for(let xx=x0-1;xx<=x0+cols&&ok;xx++){const c=tAt(L,xx,yy),inBox=xx>=x0&&xx<x0+cols&&yy>y-rows;
+    if(yy==y+1){if(inBox&&c!='#')ok=false;else if(bad(c))ok=false}else if(inBox?c!='.':bad(c))ok=false}
+   if(!ok)continue;
+   const px=(x0+cols/2)*T,py=(y+1)*T+1,cy=py-H/2,rad=Math.max(w,H)/2;
+   if(O.some(q=>Math.hypot(q[0]-px,q[1]-cy)<q[2]+rad*0.8)||Z.some(a=>segD(px,cy,a)<a[4]+rad))continue;
+   out.push({n,x:px,y:py,h:H,f:h*7%1<0.5,k:x*3+y,tx:x,ty:y});break}}
+ return out}
+// the props of the level being played: a Story level's are made once; Endless keeps its own for the floors up to
+// XE_M m (tower rows, so they stay put when the window shifts), made the first time the start floor is drawn
+const XE_M=44;
+function xmasLvSpots(){const L=G.L;
+ if(L.es){const es=L.es;if(!es.xm){const sy=es.start-es.top;es.xm=sy>0&&sy<L.H?xmasSpots(L,sy-XE_M,sy,es.start%9973).map(q=>(q.row=q.ty+1+es.top,q)):[]}
+  return es.xm.map(q=>({n:q.n,x:q.x,y:(q.row-es.top)*TS+1,h:q.h,f:q.f,k:q.k}))}
+ if(!L.xm)L.xm=xmasSpots(L,1,L.H-2,(G.idx|0)+1);return L.xm}
+// drawWorld, before the blocks (camera already applied)
+function xmasLevel(){if(!xmasLvOn())return;const A=xmasLvSpots(),x0=G.cam.x-90,x1=G.cam.x+VW+90,y0=G.cam.y-20,y1=G.cam.y+VH+110;
+ for(let i=0;i<A.length;i++){if(!QUAL&&i%2)continue;const q=A[i];if(q.x<x0||q.x>x1||q.y<y0||q.y>y1)continue;xmasDraw(q.n,q.x,q.y,q.h,{flip:q.f,k:q.k})}}
+// ENDLESS'S OUTER WALLS, its lower floors: a wreath and a stocking hung on the stone outside the tower every 9 m, the
+// sides taking turns - the wall out there is drawn, never played (tAt calls it solid), so this is the one decoration
+// over blocks; faint, and four tiles out from the tower's own wall
+function xmasWalls(){if(!xmasLvOn()||!G.L.es)return;const L=G.L,es=L.es,y0=G.cam.y-90,y1=G.cam.y+VH+40;
+ for(let m=6,i=0;m<=XE_M+12;m+=9,i++){const y=(es.start-m-es.top)*TS;if(y<y0||y>y1)continue;
+  for(const sd of[0,1]){const x=sd?L.W*TS+4*TS:-4*TS,wr=(i+sd)%2==0;if(!QUAL&&!wr)continue; // (Low graphics: the wreaths only)
+   if(wr)xmasDraw('wreath',x,y,56,{al:0.82});else xmasDraw('stocking',x-10,y+4,46,{al:0.82,flip:sd==1,rot:sd?-0.06:0.06})}}}
+
+// ---- THE GARLAND: pine swags hung between pins along a top edge, a bow on every pin, its bulbs lit ----
+// P: the pins' x (evenly spaced, so every swag is one sprite), y the pins' height, sc the swags' droop (1 = the render's own)
+function xmasGarland(P,y,sc){const D=XMD.garland,pw=D.pinR[0]-D.pinL[0];
+ for(let i=0;i+1<P.length;i++){const a=P[i],b=P[i+1],H=D.h*(b-a)/pw;
+  ctx.save();ctx.translate(a,y);ctx.scale(1,sc||1);xmasDraw('garland',0,0,H,{k:i*5});ctx.restore()}
+ for(let i=0;i<P.length;i++)xmasDraw('bow',P[i],y+2,30,{lit:false})}
+
+// ---- THE MENU, THE TITLE, THE MAP, THE SCREENS ----
+// the menu's scene along the snowbank (foot y 524: the bank is drawn over it) - clear of every key, the wheel and the
+// present pile: the left keys end at x 220, More Modes at y 378, the pile starts at x 700
+const XM_MENU=[[292,'tree',196],[404,'gifts',58,0,1],[562,'ginger',92],[654,'snowman',106,1]];
+function xmasMenu(){for(let i=0;i<XM_MENU.length;i++){const q=XM_MENU[i];if(!QUAL&&q[4])continue;xmasDraw(q[1],q[0],524,q[2],{flip:q[3],k:i*7})}}
+const XM_PINS=[-20,150,320,490,660,830,1000];
+function xmasTop(){xmasGarland(XM_PINS,-2,0.9)}
+// the title's ground (its top is y 400; the ground is drawn over the feet): between the platforms the square hops
+const XM_TITLE=[[66,'ginger',104],[222,'tree',148],[290,'gifts',40,1,1],[394,'snowman',88],[568,'cane',78,1],[742,'lamp',158],[902,'tree',128,1]];
+function xmasTitle(){for(let i=0;i<XM_TITLE.length;i++){const q=XM_TITLE[i];if(!QUAL&&q[4])continue;xmasDraw(q[1],q[0],405,q[2],{flip:q[3],k:i*5})}}
+// World 1's level map (baked with its backdrop: lmBack): each [x, foot y, prop, height] is clear of the road (art/levelmap.js
+// path 0), every node with its square and stars, the keys, and the card
+const XMAP=[[38,356,'tree',150],[184,338,'lamp',104],[290,282,'ginger',70],[446,440,'gifts',38],[600,438,'snowman',70],[722,442,'tree',120,1],[848,432,'ginger',82,1]];
+function xmasMap(){for(const q of XMAP)xmasDraw(q[2],q[0],q[1],q[3],{flip:q[4],lit:false})}
+// the event screen: the garland across the top corners, a lit tree and presents bottom left, a snowman bottom right
+function xmasEvent(){xmasDraw('tree',76,548,168,{k:3});xmasDraw('gifts',138,540,42,{});xmasDraw('snowman',890,546,118,{flip:1});
+ xmasGarland([-30,135,300],-2,0.85);xmasGarland([660,825,990],-2,0.85)}
+// holly either side of a title at (cx, y), w apart
+function xmasHolly(cx,y,w,H){xmasDraw('holly',cx-w/2,y,H||24,{rot:-0.18});xmasDraw('holly',cx+w/2,y,H||24,{flip:1,rot:0.18})}
+
+// ---- THE STAND-INS: each prop drawn plainly in code, on the render's own frame (half size), so either one places
+// the same way ----
+const XFB=0.5;
+function xmasFb(n){const key='xmfb'+n;let c=SPR.get(key);if(c)return c;const D=XMD[n];c=document.createElement('canvas');c.width=Math.ceil(D.w*XFB);c.height=Math.ceil(D.h*XFB);
+ const g=c.getContext('2d');g.scale(XFB,XFB);g.lineJoin='round';g.lineCap='round';const f=XFN[n.split('_')[0]];if(f)f(g,D,n);SPR.set(key,c);return c}
+const XFC={r:'#e23440',g:'#ffc933',b:'#3b6fd6',y:'#ffd45e'};
+function xfMound(g,x,y,rx,ry){g.fillStyle='#f3f7fc';g.beginPath();g.ellipse(x,y,rx,ry,0,0,7);g.fill();g.fillStyle='rgba(120,150,190,.25)';g.beginPath();g.ellipse(x,y+ry*0.35,rx*0.9,ry*0.55,0,0,7);g.fill()}
+function xfStar(g,x,y,r,col){g.fillStyle=col;g.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=i%2?r*0.45:r;g.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q)}g.closePath();g.fill()}
+function xfBow(g,x,y,s,col){g.fillStyle=col;for(const sd of[-1,1]){g.beginPath();g.ellipse(x+sd*27*s,y,28*s,18*s,sd*-0.25,0,7);g.fill();
+  g.beginPath();g.moveTo(x+sd*4*s,y+4*s);g.lineTo(x+sd*26*s,y+50*s);g.lineTo(x+sd*14*s,y+52*s);g.lineTo(x,y+6*s);g.fill()}
+ g.fillStyle='rgba(0,0,0,.25)';for(const sd of[-1,1]){g.beginPath();g.ellipse(x+sd*30*s,y+1*s,13*s,7*s,sd*-0.25,0,7);g.fill()}
+ g.fillStyle=col;g.beginPath();g.ellipse(x,y,11*s,12*s,0,0,7);g.fill()}
+function xfCane(g,pts,w){g.lineWidth=w;g.strokeStyle='#fbfbf8';g.beginPath();pts.forEach((p,i)=>g[i?'lineTo':'moveTo'](p[0],p[1]));g.stroke();
+ g.strokeStyle='#e01b3a';g.lineWidth=w*0.8;g.setLineDash([w*0.7,w*0.9]);g.stroke();g.setLineDash([])}
+const XFN={
+ tree(g,D){const cx=D.a[0],by=D.a[1];xfMound(g,cx,by,170,26);g.fillStyle='#5a3a22';g.fillRect(cx-22,by-90,44,80);
+  for(const [y,hw,h] of [[by-50,190,170],[by-150,160,160],[by-245,125,150],[by-330,90,140]]){g.fillStyle='#1f6e42';g.beginPath();g.moveTo(cx,y-h);
+   for(let i=0;i<=6;i++){const x=cx+hw-i*hw/3;g.quadraticCurveTo(x+hw/6,y+18,x,y)}g.closePath();g.fill();g.fillStyle='rgba(255,255,255,.12)';g.beginPath();g.moveTo(cx,y-h);g.lineTo(cx-hw*0.7,y-6);g.lineTo(cx-hw*0.35,y-6);g.closePath();g.fill()}
+  g.strokeStyle='#ffd35a';g.lineWidth=7;for(const [y,hw] of [[by-120,150],[by-215,120],[by-300,86]]){g.beginPath();g.moveTo(cx-hw,y);g.quadraticCurveTo(cx,y+34,cx+hw,y-14);g.stroke()}
+  for(const p of D.pts){g.fillStyle=HOL_LIGHT_C[p[2]];g.beginPath();g.arc(p[0],p[1],9,0,7);g.fill()}
+  xfStar(g,D.star[0],D.star[1],36,'#ffd54a')},
+ ginger(g,D){const cx=D.a[0],by=D.a[1];xfMound(g,cx,by,250,34);const W=190,H=150,top=by-H-10;
+  g.fillStyle='#b8692f';g.beginPath();g.moveTo(cx-W,by-10);g.lineTo(cx+W,by-10);g.lineTo(cx+W,top);g.lineTo(cx,top-120);g.lineTo(cx-W,top);g.closePath();g.fill();
+  g.fillStyle='#fbfbf6';g.beginPath();g.moveTo(cx-W-40,top+18);g.lineTo(cx,top-150);g.lineTo(cx+W+40,top+18);g.lineTo(cx+W+40,top+38);g.lineTo(cx,top-118);g.lineTo(cx-W-40,top+38);g.closePath();g.fill();
+  for(let i=0;i<9;i++){const u=i/8;for(const sd of[-1,1]){g.beginPath();g.ellipse(cx+sd*(W+30)*(1-u),top+30-(1-u)*0-u*148+(1-u)*0,9,14,0,0,7);g.fill()}}
+  g.fillStyle='#5a2e17';g.beginPath();g.moveTo(cx-38,by-10);g.lineTo(cx-38,by-90);g.arc(cx,by-90,38,Math.PI,0);g.lineTo(cx+38,by-10);g.closePath();g.fill();
+  g.fillStyle='#ffd36b';for(const sd of[-1,1])g.fillRect(cx+sd*120-30,by-130,60,60);
+  g.strokeStyle='#fbfbf6';g.lineWidth=6;for(const sd of[-1,1]){g.strokeRect(cx+sd*120-30,by-130,60,60);g.beginPath();g.moveTo(cx+sd*120,by-130);g.lineTo(cx+sd*120,by-70);g.moveTo(cx+sd*120-30,by-100);g.lineTo(cx+sd*120+30,by-100);g.stroke()}
+  const gc=['#ff4d6d','#3fd47a','#ffd45e','#5ab4ff','#b36bff'];for(let i=0;i<7;i++){g.fillStyle=gc[i%5];g.beginPath();g.ellipse(cx-150+i*50,by-6,16,12,0,0,7);g.fill()}},
+ cane(g,D){const cx=D.a[0],by=D.a[1];xfMound(g,cx,by,70,22);const P=[];for(let i=0;i<=10;i++)P.push([cx,by-10-i*25]);
+  for(let i=1;i<=12;i++){const a=i/12*Math.PI;P.push([cx-50+Math.cos(a)*50,by-260-Math.sin(a)*50])}P.push([cx-100,by-235]);xfCane(g,P,34);xfBow(g,cx,by-215,0.75,'#2a9d56')},
+ snowman(g,D){const cx=D.a[0],by=D.a[1];xfMound(g,cx,by,150,24);g.fillStyle='#f4f8ff';g.strokeStyle='rgba(110,140,180,.5)';g.lineWidth=4;
+  for(const [y,r] of [[by-80,90],[by-200,68],[by-292,50]]){g.beginPath();g.arc(cx,y,r,0,7);g.fill();g.stroke()}
+  g.strokeStyle='#6b4426';g.lineWidth=8;for(const sd of[-1,1]){g.beginPath();g.moveTo(cx+sd*60,by-210);g.lineTo(cx+sd*150,by-262);g.stroke()}
+  g.fillStyle='#1e1c26';g.fillRect(cx-58,by-338,116,10);g.fillRect(cx-38,by-400,76,64);g.fillStyle='#d42a3c';g.fillRect(cx-38,by-352,76,12);
+  g.fillStyle='#1e1c26';for(const sd of[-1,1]){g.beginPath();g.arc(cx+sd*17,by-302,7,0,7);g.fill()}for(let i=0;i<3;i++){g.beginPath();g.arc(cx,by-220+i*30,8,0,7);g.fill()}
+  g.fillStyle='#ff8a1f';g.beginPath();g.moveTo(cx,by-292);g.lineTo(cx+48,by-286);g.lineTo(cx,by-280);g.fill();
+  g.fillStyle='#d42a3c';g.fillRect(cx-62,by-258,124,20);g.fillRect(cx+22,by-246,24,60)},
+ gifts(g,D){const cx=D.a[0],by=D.a[1];xfMound(g,cx,by,200,24);
+  const B=[[-80,0,150,110,'#e23440','#ffd45e'],[95,0,120,90,'#2a9d56','#e8213f'],[-75,-110,90,95,'#3b6fd6','#f4f4f8'],[85,-90,72,64,'#ffd45e','#e8213f']];
+  for(const [x,y,w,h,c,r] of B){const X=cx+x-w/2,Y=by-14+y-h;g.fillStyle=c;g.fillRect(X,Y,w,h);g.fillStyle='rgba(0,0,0,.12)';g.fillRect(X+w*0.62,Y,w*0.38,h);g.fillStyle=r;g.fillRect(cx+x-8,Y,16,h);g.fillRect(X,Y+h*0.4,w,14);xfBow(g,cx+x,Y-6,0.45,r)}},
+ lamp(g,D){const cx=D.a[0],by=D.a[1];xfMound(g,cx,by,80,20);g.fillStyle='#262c38';g.fillRect(cx-12,by-400,24,390);g.beginPath();g.moveTo(cx-40,by-8);g.lineTo(cx+40,by-8);g.lineTo(cx+16,by-80);g.lineTo(cx-16,by-80);g.fill();
+  g.fillStyle='#ffcf6a';g.fillRect(cx-28,D.glow[1]-38,56,76);g.strokeStyle='#262c38';g.lineWidth=9;g.strokeRect(cx-28,D.glow[1]-38,56,76);
+  g.fillStyle='#262c38';g.beginPath();g.moveTo(cx-52,D.glow[1]-40);g.lineTo(cx,D.glow[1]-84);g.lineTo(cx+52,D.glow[1]-40);g.fill();g.fillStyle='#f3f7fc';g.beginPath();g.ellipse(cx,D.glow[1]-62,38,12,0,0,7);g.fill();
+  xfBow(g,cx,D.glow[1]+80,0.85,'#d42a3c')},
+ wreath(g,D){const cx=D.w/2,cy=D.h*0.47,R=125;g.strokeStyle='#1d6b3f';g.lineWidth=70;g.beginPath();g.arc(cx,cy,R,0,7);g.stroke();
+  g.strokeStyle='#2b8a52';g.lineWidth=10;g.setLineDash([14,20]);for(const d of[-22,0,22]){g.beginPath();g.arc(cx,cy,R+d,0,7);g.stroke()}g.setLineDash([]);
+  for(let i=0;i<7;i++){const a=i/7*6.283+0.4;g.fillStyle=i%2?'#ffc933':'#e01b3a';g.beginPath();g.arc(cx+Math.cos(a)*R,cy+Math.sin(a)*R,13,0,7);g.fill()}
+  xfBow(g,cx,cy+R+8,1.2,'#d42a3c')},
+ stocking(g,D){g.fillStyle='#c81f34';g.beginPath();g.moveTo(40,60);g.lineTo(150,60);g.lineTo(150,190);g.quadraticCurveTo(190,200,186,240);g.quadraticCurveTo(180,272,130,270);g.lineTo(80,268);g.quadraticCurveTo(30,262,36,210);g.closePath();g.fill();
+  g.fillStyle='#1f8a4a';g.beginPath();g.moveTo(150,214);g.quadraticCurveTo(190,214,186,240);g.quadraticCurveTo(182,268,150,270);g.closePath();g.fill();
+  g.fillStyle='#f4f4f0';rrG(g,22,22,148,52,22);g.fill();xfStar(g,92,150,26,'#ffd54a');g.strokeStyle='#c81f34';g.lineWidth=6;g.beginPath();g.arc(D.a[0],D.a[1]+14,13,0,7);g.stroke()},
+ garland(g,D){const y0=D.pinL[1],sag=D.pts[2][1]-y0-20;g.strokeStyle='#1d6b3f';g.lineWidth=58;g.beginPath();for(let x=-20;x<=D.w+20;x+=20){const u=x/D.w;g.lineTo(x,y0+sag*4*u*(1-u))}g.stroke();
+  g.strokeStyle='#2b8a52';g.lineWidth=12;g.setLineDash([16,18]);g.stroke();g.setLineDash([]);
+  for(const p of D.pts){g.fillStyle='#2b5a3a';g.fillRect(p[0]-7,p[1]-24,14,12);g.fillStyle=HOL_LIGHT_C[p[2]];g.beginPath();g.ellipse(p[0],p[1],12,17,0,0,7);g.fill()}},
+ bow(g,D){xfBow(g,D.a[0],D.a[1],1.6,'#d42a3c')},
+ holly(g,D){g.fillStyle='#1b6e38';for(const sd of[-1,1]){g.beginPath();g.ellipse(D.a[0]+sd*48,D.a[1]-12,50,20,sd*0.25,0,7);g.fill()}
+  g.fillStyle='#e01b3a';for(const [x,y] of[[-8,-14],[9,-10],[0,4]]){g.beginPath();g.arc(D.a[0]+x,D.a[1]+y-8,10,0,7);g.fill()}},
+ orn(g,D,n){const c=XFC[n.slice(-1)]||'#e23440',cx=D.w/2,cy=D.h*0.6;g.fillStyle=c;g.beginPath();g.arc(cx,cy,46,0,7);g.fill();g.fillStyle='#d8c27a';g.fillRect(cx-12,cy-62,24,16);
+  g.strokeStyle='#d8c27a';g.lineWidth=4;g.beginPath();g.arc(cx,cy-66,7,0,7);g.stroke();g.fillStyle='rgba(255,255,255,.55)';g.beginPath();g.arc(cx-16,cy-16,9,0,7);g.fill()},
+ bulb(g,D,n){const c=HOL_LIGHT_C[{r:0,y:1,g:2,b:3}[n.slice(-1)]];g.fillStyle='#2b5a3a';g.fillRect(D.w/2-8,2,16,14);g.fillStyle=c;g.beginPath();g.ellipse(D.w/2,38,15,22,0,0,7);g.fill()}};
 
 // Level format: r = rects [char,x,y,w,h]. Legend: # solid  = one-way  X crumble  D door  ^ v < > spikes
 // ~ lava  l L lasers (take turns)  N no-air-jump zone  B bounce pad. m = movers ['saw',x1,y1,x2,y2,speed] / ['orb',cx,cy,r,count,speed]
@@ -7354,7 +7539,7 @@ const sn=th===WORLDS[0]&&HOLI.look;if(sn)th=SNOW_TH;const dk=th.deco,tix=sn?100:
    ox=-((((cx*d+t*(b?9:3.5))%s.width)+s.width)%s.width);
   ctx.globalAlpha=(b?0.8:0.52)*(dk==7?0.55:1);for(let x=ox;x<VW;x+=s.width)ctx.drawImage(s,x,y);ctx.globalAlpha=1}
  // parallax silhouette layers (pre-baked, tiled) — extra-far hazy ridge (-1) adds real depth behind the far(0)/near(1) pair
- for(let lay=QUAL?-1:1;lay<2;lay++){const d=lay==-1?0.045:lay?0.18:0.09,s=bgSpr(th,tix,lay);
+ for(let lay=QUAL?-1:1;lay<2;lay++){const d=lay==-1?0.045:lay?0.18:0.09,s=bgSpr(th,tix,lay);if(lay==1&&sn)xmasBack(cx,-pcy*d*0.25); // (the holiday village, HOLIDAY DECOR)
   let ox=-((cx*d)%s.width);if(ox>0)ox-=s.width;const oy=VH-s.height+40-pcy*d*0.25;
   ctx.globalAlpha=lay==-1?0.4:lay?0.9:0.62;for(let x=ox;x<VW;x+=s.width)ctx.drawImage(s,x,oy);ctx.globalAlpha=1}
  if(QUAL)bgFx(dk,cx,cy,t)}
@@ -7925,11 +8110,13 @@ function drawWorld(){const L=G.L,th=themeOf(),t=G.t,ti=Math.max(0,WORLDS.indexOf
  // pours in, only what is under the pour's edge is gold yet. L.ckN = how many chunk layers are up (chunkOf's cache).
  const gA=wzo?wzGoldA():0,gY=gA>0?wzGoldY():-1e9,fdOn=!!fd&&fd.k<0.998&&fd.a!==fd.b,gAll=gA>=0.999&&gY<=-40;
  L.ckN=gAll?1:1+(fdOn?1:0)+(gA>0.001?1:0);
+ xmasLevel(); // the holiday props on the floors (HOLIDAY DECOR): before the blocks, so everything you play with goes over them
  if(gAll)layer(GOLD_TI,1);
  else{if(fdOn){layer(fd.a,1);if(fd.k>0.002)layer(fd.b,fd.k)}else layer(fd?fd.b:ti,1);
   if(gA>0.001){ctx.save();wzGoldClip(gY,1);layer(GOLD_TI,gA);ctx.restore()}}
  if(gA>0.02&&QUAL){ctx.save();wzGoldClip(gY,1);drawGoldGlints(L,gtime,x0,x1,y0,y1,Math.round((L.vy0||0)/TS));if(!RM())wzGleam(L,x0,x1,y0,y1,gA);ctx.restore()}
  if(wzo&&WZ.h>WZ_STOPS[3])wzTiles(L,x0,x1,y0,y1); // a glitch's wrong-world blocks, the wireframes
+ xmasWalls(); // Endless's outer walls, low down: wreaths and stockings (HOLIDAY DECOR)
  drawCraterRims(L,th);
  if(th.deco==6){drawW6Field(L,t);if(QUAL)drawMoonDust(t)} // World 6: vent plumes + well swirls + levitating regolith
  if(QUAL&&th.deco==7){drawGoldGlints(L,t,x0,x1,y0,y1);drawGoldMotes(t)}
@@ -9988,9 +10175,10 @@ SCREENS.title={enter(){musicPlay(0);this.t=0;this.pt=gtime;const hp=gtime/TITLE_
  update(dt){this.t+=dt;if(this.t>0.4&&(pressed.ANY||mouse.click))go('menu')},
  draw(){const t=gtime,fdt=clamp(t-this.pt,0,0.05);this.pt=t;
   drawBG(WORLDS[0],t*24,Math.sin(t*0.12)*50,t);
-  if(HOLI.look)holiSnow(60,t*24,0,true); // the holiday look: snow falling on the title (HOLIDAY SEASON)
+  if(HOLI.look){holiSnow(60,t*24,0,true);xmasTop()} // the holiday look: snow falling on the title (HOLIDAY SEASON), the garland (HOLIDAY DECOR)
   drawTitleWord(t);
   txt('how high can a square go?',VW/2,270,22,'#1f3b2d',undefined,false);
+  if(HOLI.look)xmasTitle(); // Christmas along the ground (HOLIDAY DECOR): the ground goes over their feet
   const gs=titleGroundSpr();ctx.drawImage(gs,0,VH-gs.height);
   const ps=titlePlatSpr();ctx.drawImage(ps,0,(VH-TITLE_GH)-ps.height);
   // continuous hop: one parabolic arc per platform-to-platform trip, ping-ponging across the platform list, x and y driven by the same phase u so they can never fall out of sync
@@ -10521,9 +10709,10 @@ function lmBake(key,k,fn){let c=SPR.get(key);
 // that is drawn live, see lmLife), darker bands where the world keys and the card sit, and Hard Mode's red night.
 // Baked at most 1.25x: it is soft art, and a whole extra screen of pixels at 2x is memory an old iPhone needs.
 // Until the world's pictures are in it is baked from the code stand-in, then baked again (the key changes) when they land.
-function lmBack(ti,hard){const th=WORLDS[ti],k=Math.min(KS,1.25),art=!!(window.ART&&ART.bgReady&&ART.bgReady(ti));
- return lmBake('lmB'+ti+(ti===0&&HOLI.look?'w':'')+(hard?'h':'s')+(art?'a':'c')+k.toFixed(3),k,()=>{
-  const q=QUAL;QUAL=0;try{drawBG(th,LM_CX[ti]||0,0,0)}finally{QUAL=q}
+function lmBack(ti,hard){const th=WORLDS[ti],k=Math.min(KS,1.25),art=!!(window.ART&&ART.bgReady&&ART.bgReady(ti)),xm=ti===0&&HOLI.look;
+ const xa=xm&&!!(window.ART&&ART.xmasReady&&ART.xmasReady()); // (the holiday props: baked again when their pictures land)
+ return lmBake('lmB'+ti+(xm?'w'+(xa?'x':''):'')+(hard?'h':'s')+(art?'a':'c')+k.toFixed(3),k,()=>{
+  const q=QUAL;QUAL=0;try{drawBG(th,LM_CX[ti]||0,0,0);if(xm)xmasMap()}finally{QUAL=q}
   if(th.moonEarth)drawW6Sky(-2600); // (its planets sit 52 px lower than in a level: clear of the keys at the top)
   let g=ctx.createLinearGradient(0,0,0,150);g.addColorStop(0,'rgba(14,10,32,.42)');g.addColorStop(1,'rgba(14,10,32,0)');ctx.fillStyle=g;ctx.fillRect(0,0,VW,150);
   g=ctx.createLinearGradient(0,404,0,VH);g.addColorStop(0,'rgba(14,10,32,0)');g.addColorStop(1,'rgba(14,10,32,.5)');ctx.fillStyle=g;ctx.fillRect(0,404,VW,VH-404);
@@ -10935,7 +11124,8 @@ function resBoard(o){const HH=o.sub?92:70,pad=10;let ch=pad*2;for(const r of o.r
  const tot=HH+ch+RES_KG+RES_KH,top=Math.round(Math.max(58,60+(472-tot)/2)),cy=top+HH,x=VW/2-RES_W/2;
  resHead(o.head,o.hc,o.sub,top+28,o.t,o.hs);
  const rm=RM(),k=rm?1:eob(o.t/0.42);ctx.save();ctx.globalAlpha*=rm?1:clamp(o.t/0.2,0,1);ctx.translate(0,(1-k)*-36);
- resCard(x,cy,RES_W,ch,o.acc,o.fill);let y=cy+pad;for(const r of o.rows){r.draw(y);y+=r.h}ctx.restore();
+ resCard(x,cy,RES_W,ch,o.acc,o.fill);if(HOLI.look){xmasDraw('holly',x+30,cy+10,26,{rot:-0.5});xmasDraw('holly',x+RES_W-30,cy+10,26,{flip:1,rot:0.5})} // (HOLIDAY DECOR)
+ let y=cy+pad;for(const r of o.rows){r.draw(y);y+=r.h}ctx.restore();
  return cy+ch+RES_KG}
 // the keys, in a centred row; `first` is drawn first so it is the one focused on arrival
 function resKeys(y,L,first){let W=-RES_KG+2;for(const k of L)W+=k[2]+RES_KG-2;let x=VW/2-W/2;const at=[];
@@ -11476,7 +11666,7 @@ SCREENS.shop={enter(){this.pSel=null;this.iSel=null;// Ask the App Store for the
  draw(){this.body();if(this.cf)this.drawConfirm()},
  // the item the panel is showing (only within its own tab)
  picked(){const p=this.iSel;return p&&p.cat===this.cat?ITEMS.find(i=>i.id==p.id)||null:null},
- body(){drawBG(WORLDS[1],gtime*20,0,gtime);backBtn();header('SHOP',40);
+ body(){drawBG(WORLDS[1],gtime*20,0,gtime);backBtn();header('SHOP',40);if(HOLI.look)xmasHolly(VW/2,36,196,24); // (holly in the holiday season - HOLIDAY DECOR)
   hudPill(VW-336,18,150,42);coinIcon(VW-312,39,10,gtime*2);txt(curTxt(S.coins),VW-294,40,22,'#fff','left');
   hudPill(VW-176,18,156,42);gemShape(VW-152,39,10,'#5ff4ff');txt(curTxt(S.bank),VW-134,40,22,'#fff','left');
   // TODAY'S PICK: a star, the thing itself and its name - one line, no "FEATURED" label. The same star sits on its tile.
@@ -13028,6 +13218,7 @@ SCREENS.holiday={enter(a){this.from=(a&&a.from)||'menu';this.msg='';this.mt=0;th
  draw(){const on=holiOn(),n=S.hol.n,rm=RM();
   drawBG(WORLDS[0],gtime*20,0,gtime);if(HOLI.look)holiSnow(54,gtime*20,0,true);
   const g=ctx.createLinearGradient(0,0,0,VH);g.addColorStop(0,'rgba(10,7,26,.3)');g.addColorStop(0.5,'rgba(10,7,26,.06)');g.addColorStop(1,'rgba(10,7,26,.3)');ctx.fillStyle=g;ctx.fillRect(0,0,VW,VH);
+  if(HOLI.look){xmasEvent();xmasHolly(VW/2,40,372,26)} // the holiday dressing (HOLIDAY DECOR)
   backBtn();header('HOLIDAY EVENT');
   // the season line, then the count: presents opened and what the next one is for
   {let s;if(!on)s='Back next year: Nov 25 to Jan 6';else if(!holiDate(new Date()))s='Season switched on for testing';else{const d=holiDaysLeft();s='Nov 25 to Jan 6  ·  '+(d>1?'ends in '+d+' days':d==1?'ends tomorrow':'last day today')}
