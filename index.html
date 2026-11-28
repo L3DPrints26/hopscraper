@@ -4008,49 +4008,73 @@ const TUT={wd:0,n:'Tutorial',W:112,H:22,t:60,s:[3,18],e:[108,18],k:[[33,18]],key
  r:[['#',1,19,110,2],['#',11,17,2,2],['#',18,12,2,7],['^',25,18,5,1],['#',38,8,1,8],['#',42,8,1,11],['=',46,15,4,1],['=',50,12,4,1],
   ['B',64,19,1,1],['~',69,19,8,2],['X',70,17,6,1],['#',90,1,1,11],['D',90,12,1,7],['#',96,1,1,12],['l',96,13,1,6],['C',101,19,5,1]],
  m:[['saw',58,9,58,18,2.2]],
- signs:[[1,9,'Arrows or A/D to move.','Drag anywhere on the left side to move.'],[10,14,'Jump over the wall. SPACE, W or Up.','Tap the right side to jump over the wall.'],
-  [15,21,'Too tall? Jump again in mid-air. You get 2 extra jumps.',null],[22,30,'Spikes: touch the points and you’re out. Jump over them.',null],[31,35,'Touch the flag to save your spot. If you fall after that, you start again here.',null],
-  [36,44,'Push into a wall and jump to kick off it. Bounce between two walls to climb.',null],[45,54,'Thin platforms: jump up through them. Hold Down to drop through.','Thin platforms: jump up through them. Hold down on the stick to drop through.'],
-  [55,61,'Saws: touch one and you’re out. Wait for it to pass, then go.',null],[62,66,'Bounce pads launch you way up, higher than any jump. Try it!',null],[67,79,'Lava: touch it and you’re out. Crumbling blocks drop out a moment after you land, so keep moving.',null],
-  [80,91,'Grab the key and its locked door slides open.',null],[92,99,'Lasers switch on and off. Their ends glow right before they fire, so go while they’re off.',null],[100,105,'Conveyor belts carry you the way the arrows point.',null],[106,111,"That's it! Touch the door to finish.",null]]};
+ // owner: "the tutorial has a LOT of text" - one short line each now; the glow and the ghost show the rest (TUT_HI)
+ signs:[[1,9,'Arrows or A/D to move','Drag on the left to move'],[10,14,'Space or Up to jump the wall','Tap the right side to jump the wall'],
+  [15,21,'Too tall? Jump again in the air',null],[22,30,'Jump over the spikes',null],[31,35,'Touch the flag to save here',null],
+  [36,44,'Jump into a wall, then jump again',null],[45,54,'Jump up through. Hold Down to drop','Jump up through. Drag down to drop'],
+  [55,61,'Wait for the saw, then go',null],[62,66,'Bounce on the pad',null],[67,79,'Blocks crumble! Keep moving over lava',null],
+  [80,91,'Grab the key to open the door',null],[92,99,'Go when the laser is off',null],[100,105,'Belts carry you along',null],[106,111,'Touch the door to finish',null]]};
 // TUT_HI[i] goes with TUT.signs[i]: what that direction is about, lit up in the world while it's up (see THE TUTORIAL'S
-// DIRECTIONS, IN THE WORLD). Kept apart from TUT so the level itself (and smk/tutbot.js's cached route) is untouched.
+// DIRECTIONS, IN THE WORLD).
 //   c   the colour: gold for a thing you use, red for one that hurts      k   the sign's words drawn in that colour
-//   s   the steps, lit one at a time. t = tiles [[x,y,w,h],...] or a live thing ('saw','key','flag','exit', or 'run':
-//       the square itself, an arrow out in front of it); a = where the arrow points (tiles), ad = 'r' for an arrow
-//       pointing right at the side of it; ok(p,L) = you did it; q = the game already makes a sound for that moment
-//   g   the ghost: from tile x (standing on row y), steered by c(p,t,m) -> [dir, jump held, jump pressed, down] each
-//       physics step, or null when the move is done
+//   s   the steps (done in any order, the first one not done is the one lit). t = tiles [[x,y,w,h],...] or a live thing
+//       ('saw','key','flag','exit', or 'run': the square itself, an arrow out in front of it); a = where the arrow points
+//       (tiles), ad = 'r' for an arrow pointing right at the side of it; q = the game already makes a sound then
+//       ok(p,L) = you REALLY did it. Owner: "stuff will say its complete when you havent done it" - it used to be enough to
+//       be past a thing, or standing on it. Now each one watches for the move itself (see thUpd's trackers): a jump that
+//       took you OVER the wall or the spikes (thOver), an air jump at the tall wall, a wall kick off one of THESE walls
+//       (thJump), a jump up through a thin floor and a drop down through one, a bounce on the pad, the flag, the key, and
+//       walking through the saw, the lava, the door and the laser (thCross: a step at a time, so a respawn or a skip is not
+//       a pass). Checked every frame for every step not done yet, so a move made right at a sign's edge still counts.
+//       smk/tutmoves.js walks past each thing WITHOUT the move and fails if anything checks off.
+//   g   the ghost: from tile x (standing on row y), steered by c(p,t,m,at) -> [dir, jump held, jump pressed, down] each
+//       physics step (at = the level clock then, for the saw and the laser), or null when the move is done; T = how long
+//       it may take (4 s). It plays again and again, with a rest between, until you've done the move.
 const TH_GOLD='#ffd23f',TH_RED='#ff5a6e',thUnder=(p,L)=>p.onG?tAt(L,Math.floor((p.x+8)/TS),Math.floor((p.y+p.h+1)/TS)):'',
- thRest=(p,m,s)=>p.onG?((m.e=(m.e||0)+DT)>(s||0.25)?null:[0,0,0,0]):[0,0,0,0];
+ thRest=(p,m,s)=>p.onG?((m.e=(m.e||0)+DT)>(s||0.25)?null:[0,0,0,0]):[0,0,0,0],
+ // the saw's height at level time t (updMovers' own ping-pong, without moving it)
+ thSawY=(m,t)=>{const dy=m.by-m.ay,d=Math.hypot(m.bx-m.ax,dy);if(d<1||!m.sp)return m.ay;const s=((t*m.sp+m.ph*d*2)%(2*d)+2*d)%(2*d),u=s<d?s/d:2-s/d;return m.ay+dy*(u*u*(3-2*u)*0.35+u*0.65)};
 const TUT_HI=[
- {c:TH_GOLD,k:['move'],s:[{t:'run',ok:p=>p.x>6.5*TS}],g:{x:3,y:18,c:(p,t)=>t<0.6?[1,0,0,0]:t<0.9?[0,0,0,0]:null}},
- {c:TH_GOLD,k:['jump','wall'],s:[{t:[[11,17,2,2]],ok:p=>p.x>=13*TS}],
+ {c:TH_GOLD,k:['move'],s:[{t:'run',ok:p=>thCross(p,6.5)}],g:{x:3,y:18,c:(p,t)=>t<0.6?[1,0,0,0]:t<0.9?[0,0,0,0]:null}},
+ {c:TH_GOLD,k:['jump the wall'],s:[{t:[[11,17,2,2]],ok:p=>thOver(p,'w1',11,12,17)}],
   g:{x:8,y:18,c:(p,t,m)=>{if(p.x>13.3*TS)return thRest(p,m);if(!m.j&&p.x+16>=10*TS-10){m.j=1;return[1,1,1,0]}return[1,m.j|0,0,0]}}},
- {c:TH_GOLD,k:['Too tall','Jump again'],s:[{t:[[18,12,2,7]],ok:p=>p.x>=20*TS}],
+ // over the tall wall, with an air jump on the way (you can't get over it without one, but the check asks anyway)
+ {c:TH_GOLD,k:['Jump again'],s:[{t:[[18,12,2,7]],ok:p=>thOver(p,'w2',18,19,12)&&!!TH.ajT}],
   // straight up beside the wall (the first jump, then both air jumps near the top of each rise), then over
   g:{x:17,y:18,c:(p,t,m)=>{if(m.top)return p.x>20.4*TS?thRest(p,m):[1,0,0,0];if(p.y+16<12*TS-3){m.top=1;return[1,0,0,0]}
    if(!m.j){m.j=1;return[0,1,1,0]}return[0,1,t>0.1&&p.vy>-70&&p.aj>0?1:0,0]}}},
- {c:TH_RED,k:['Spikes','points'],s:[{t:[[25,18,5,1]],ok:p=>p.x>=30*TS}],
+ // a jump that is above the points while over them and lands past them - not a walk, not a skip round them
+ {c:TH_RED,k:['spikes'],s:[{t:[[25,18,5,1]],ok:p=>thOver(p,'sp',25,29,18.5)}],
   g:{x:22,y:18,c:(p,t,m)=>{if(p.x>31*TS)return thRest(p,m,0.2);if(!m.j&&p.x+16>=24*TS+2){m.j=1;return[1,1,1,0]}return[1,m.j|0,0,0]}}},
  {c:TH_GOLD,k:['flag'],s:[{t:'flag',q:1,ok:(p,L)=>!!(L.checks[0]&&L.checks[0].on)}]},
- // into the gap under the left wall, then kick from wall to wall until it's over the top of them
- {c:TH_GOLD,k:['two walls','wall'],s:[{t:[[38,8,1,8],[42,8,1,11]],a:[40.5,9],ok:p=>p.x>=43*TS}],
+ // a real kick off one of these two walls (thJump records which wall every kick came off)
+ {c:TH_GOLD,k:['wall','jump again'],s:[{t:[[38,8,1,8],[42,8,1,11]],a:[40.5,9],ok:()=>thKicked([[38,8,1,8],[42,8,1,11]])}],
+  // into the gap under the left wall, then kick from wall to wall until it's over the top of them
   g:{x:36,y:18,c:(p,t,m)=>{if(m.over)return p.onG?thRest(p,m):[p.x<43.2*TS?1:0,0,0,0];if(p.y+16<8*TS-2){m.over=1;return[1,0,0,0]}
    if(m.d==null)m.d=1;if(m.cd>0)m.cd-=DT;if(p.onG)return p.x>=40.6*TS?[1,1,1,0]:[1,0,0,0];
    if(p.wall&&!(m.cd>0)){m.d=-p.wall;m.cd=0.15;return[m.d,1,1,0]}return[m.d,1,0,0]}}},
- // up through the first one (a jump and an air jump), stand on it a moment, then hold down and drop back through
- {c:TH_GOLD,k:['Thin platforms','drop through'],s:[{t:[[46,15,4,1],[50,12,4,1]],a:[48,15],ok:(p,L)=>thUnder(p,L)=='='}],
+ // two moves, either order: up through a thin floor and land on it; stand on one and drop down through it
+ {c:TH_GOLD,k:['up through','drop'],s:[{t:[[46,15,4,1],[50,12,4,1]],a:[48,15],ok:()=>!!TH.up},{t:[[46,15,4,1],[50,12,4,1]],a:[48,15],ok:()=>!!TH.drop}],
+  // up through the first one (a jump and an air jump), stand on it a moment, then hold down and drop back through
   g:{x:46,y:18,c:(p,t,m)=>{if(!m.ph){if(!m.j){m.j=1;return[1,1,1,0]}if(p.onG&&t>0.3){m.ph=1;m.w=0}else return[t<0.15?1:0,1,p.vy>-60&&p.aj==AIRJ?1:0,0]}
    m.w+=DT;if(m.ph==1){if(m.w<0.45)return[0,0,0,0];m.ph=2;m.w=0}return p.onG&&p.y>16*TS?(m.w>0.6?null:[0,0,0,0]):[0,0,0,1]}}},
- {c:TH_RED,k:['Saws'],s:[{t:'saw',ok:p=>p.x>=59.5*TS}]},
- {c:TH_GOLD,k:['Bounce pads'],s:[{t:[[64,19,1,1]],q:1,ok:(p,L)=>L.bt[19*L.W+64]!=null}],
+ // waits under the saw's track until the blade is high and going higher, then runs through
+ {c:TH_RED,k:['saw'],s:[{t:'saw',ok:p=>thCross(p,59.5)}],
+  g:{x:55,y:18,T:7,c:(p,t,m,at)=>{if(p.x>60.5*TS)return thRest(p,m);const sw=G.L.movers.find(o=>o.t=='saw');
+   if(!m.go){if(p.x<56.2*TS)return[1,0,0,0];if(!sw||thSawY(sw,at)<340&&thSawY(sw,at+0.6)<360)m.go=1;else return[0,0,0,0]}return[1,0,0,0]}}},
+ {c:TH_GOLD,k:['pad'],s:[{t:[[64,19,1,1]],q:1,ok:(p,L)=>L.bt[19*L.W+64]!=null}],
   g:{x:62,y:18,c:(p,t,m)=>{if(t>1&&p.vy>0&&p.y>17.6*TS)return null;if(!m.on&&p.x+8>=64*TS+6)m.on=1;return[m.on?0:1,0,0,0]}}},
- {c:TH_RED,k:['Lava','Crumbling blocks'],s:[{t:[[70,17,6,1],[69,19,8,1]],a:[73,17],ok:p=>p.x>=77*TS}]},
- {c:TH_GOLD,k:['key','locked door'],s:[{t:'key',q:1,ok:()=>G.keyGot},{t:[[90,12,1,7]],a:[90,15.5],ad:'r',ok:p=>p.x>=91*TS}]},
- {c:TH_RED,k:['Lasers','ends glow'],s:[{t:[[96,13,1,6]],a:[96,16],ad:'r',ok:p=>p.x>=97*TS}]},
+ // up onto the crumbling blocks, across them without stopping, and off the far end
+ {c:TH_RED,k:['Blocks crumble','lava'],s:[{t:[[70,17,6,1],[69,19,8,1]],a:[73,17],ok:p=>thCross(p,77)}],
+  g:{x:67,y:18,c:(p,t,m)=>{if(p.x>77.4*TS)return thRest(p,m);if(m.j>0)m.j-=DT;
+   if(p.onG&&(p.x+16>=69.2*TS&&p.x<70*TS||p.x+16>=75.9*TS&&p.x<77*TS)){m.j=0.2;return[1,1,1,0]}return[1,m.j>0?1:0,0,0]}}},
+ {c:TH_GOLD,k:['key','door'],s:[{t:'key',q:1,ok:()=>G.keyGot},{t:[[90,12,1,7]],a:[90,15.5],ad:'r',ok:p=>thCross(p,91)}]},
+ // waits in front of the laser until it has just gone off, then runs through
+ {c:TH_RED,k:['laser is off'],s:[{t:[[96,13,1,6]],a:[96,16],ad:'r',ok:p=>thCross(p,97)}],
+  g:{x:93,y:18,c:(p,t,m,at)=>{if(p.x>98.3*TS)return thRest(p,m);
+   if(!m.go){if(p.x<94.2*TS)return[1,0,0,0];const per=G.L.def.lp||2.4,ph=(at%per)/per;if(ph>=0.5&&(1-ph)*per>=0.5)m.go=1;else return[0,0,0,0]}return[1,0,0,0]}}},
  // step onto the belt and let it carry you
- {c:TH_GOLD,k:['Conveyor belts','arrows'],s:[{t:[[101,19,5,1]],ok:(p,L)=>thUnder(p,L)=='C'}],g:{x:100,y:18,c:(p,t)=>t<0.12?[1,0,0,0]:t<1.6?[0,0,0,0]:null}},
+ {c:TH_GOLD,k:['Belts'],s:[{t:[[101,19,5,1]],ok:(p,L)=>thUnder(p,L)=='C'}],g:{x:100,y:18,c:(p,t)=>t<0.12?[1,0,0,0]:t<1.6?[0,0,0,0]:null}},
  {c:TH_GOLD,k:['door'],s:[{t:'exit',q:1,ok:()=>G.won}]}];
 function startTutorial(){const L=buildLevel(TUT);G=newG({mode:'tut',idx:-1,L,intro:0,tipT:0});spawn();updCam(0,true);enterPlay(0)}
 // endHome: where the run-over screen's Back goes - MODES, as always, unless the run was started from the main menu's
@@ -4195,7 +4219,7 @@ function spawn(){const L=G.L,s=G.checkpoint||L.start;if(L.rk){L.rk.length=0;for(
  if(L.rise&&!L.rise.endless){G.lavaY=L.H*TS+TS;G.riseT=0}
  burst(G.player.x+8,G.player.y+14,'#ffffff',10,'puff')}
 
-function onJump(kind){const p=G.player;G.jumps++;S.st.jumps++;p.sx=0.72;p.sy=1.3;
+function onJump(kind){const p=G.player;G.jumps++;S.st.jumps++;p.sx=0.72;p.sy=1.3;if(G.mode=='tut')thJump(kind); // (thJump: which wall a tutorial kick came off)
  if(kind=='g')sfx('jump');else if(kind=='w'){sfx('wall');burst(p.x+(p.wall>0?16:0),p.y+8,'#ffffff',6,'puff')}
  else{sfx('air');const gs=G.gs||1;for(let i=0;i<8;i++){const a=i/8*Math.PI*2;G.parts.push({x:p.x+8,y:gs>0?p.y+16:p.y,vx:Math.cos(a)*70,vy:Math.sin(a)*25+20*gs,l:0.3,ml:0.3,c:'rgba(255,255,255,0.9)',s:3,g:0,sh:'ci'})}}}
 
@@ -8364,22 +8388,58 @@ function tutSign(){if(!G||G.mode!='tut'||!G.player||!G.L.def.signs)return null;c
 // bobs or swells (a steady glow) and the ghost's move is a still dotted path instead of a moving square.
 // The first-encounter tips (MEETS / FIELD TIPS) are their own thing and are left alone: while a field tip's marker is
 // up, this arrow steps aside, so there is only ever one arrow on screen.
-const TH={g:null,i:-1,t:0,s0:0,dn:{},gs:{},ck:{},gh:null,pop:null},TH_GDLY=0.5,TH_GOUT=0.35,TH_POP=1.3,TH_MC=new Map();
-function thSync(){if(TH.g!==G){TH.g=G;TH.i=-1;TH.t=0;TH.s0=0;TH.dn={};TH.gs={};TH.ck={};TH.gh=null;TH.pop=null}}
+// TH: the run's direction state. dn = steps done, ck = when a sign's last step was, gh = the ghost now playing, gw = when
+// the next one may start (sign time), pop = the done pop. The trackers (all for this run, see TUT_HI's ok): lx/lp = last
+// frame's x and the square it belonged to (thCross), ov = above-a-thing flags (thOver), wk = every wall kick's wall
+// tile (thJump), ajT = an air jump at the tall wall, upT/up = rising through a thin floor / landed on one after that,
+// onT/drop = the thin floor you stand on / dropped down through one.
+const TH={g:null,i:-1,t:0,s0:0,dn:{},ck:{},gh:null,gw:0,pop:null},TH_GDLY=0.5,TH_GOUT=0.35,TH_GREP=1.6,TH_POP=1.3,TH_MC=new Map();
+function thSync(){if(TH.g!==G){Object.assign(TH,{g:G,i:-1,t:0,s0:0,dn:{},ck:{},gh:null,gw:0,pop:null,lx:null,lp:null,ov:{},wk:[],ajT:0,upT:0,up:0,onT:null,drop:0})}}
 // the step of sign i you're on: the first one not done yet, or -1 when they all are (done stays done for the whole run)
 function thStepI(i){const h=TUT_HI[i];if(!h)return-1;for(let s=0;s<h.s.length;s++)if(!TH.dn[i+':'+s])return s;return-1}
+// --- the move trackers (TUT_HI's ok). Each says yes only to the move itself. ---
+// walked (or jumped) forward across the line at tile x: from just behind it last frame, a step at a time - so being put
+// past it (a respawn, a skip) is never a pass
+function thCross(p,x){return TH.lx!=null&&TH.lx<x*TS&&p.x>=x*TS&&p.x-TH.lx<2*TS}
+// went OVER the columns x0..x1: while over them, the square's feet were above row top (in the air or standing on it),
+// and the next time it is on the ground off them, it's past them. Called once a frame (it keeps its own flag).
+function thOver(p,id,x0,x1,top){const o=p.x+p.w>x0*TS&&p.x<(x1+1)*TS;if(o&&p.y+p.h<=top*TS+1)TH.ov[id]=1;
+ if(p.onG&&!o){const d=!!TH.ov[id]&&p.x>=(x1+1)*TS;TH.ov[id]=0;return d}return false}
+// a kick off a wall inside one of these tile boxes
+function thKicked(R){return TH.wk.some(w=>R.some(r=>w[0]>=r[0]&&w[0]<r[0]+r[2]&&w[1]>=r[1]&&w[1]<r[1]+r[3]))}
+// onJump, tutorial only: which wall a kick came off (the solid tile on the side it pushed away from - a little further
+// out too, for a kick in the wall's grace time), and an air jump at the tall wall
+function thJump(k){if(TH.g!==G)return;const p=G.player,L=G.L;
+ if(k=='a'&&p.x>13*TS&&p.x<21*TS)TH.ajT=1;
+ if(k=='w'){const s=-p.face;for(const d of[3,8,14]){const tx=Math.floor((s>0?p.x+p.w+d:p.x-d)/TS);
+  for(const ty of[Math.floor((p.y+3)/TS),Math.floor((p.y+p.h-3)/TS)])if(isSolid(L,tx,ty)){TH.wk.push([tx,ty]);return}}}}
+// thin floors, once a frame: rising through one (upT) and then standing on one = up; standing on one, then below its top
+// while still over it (not walked off its end) = drop
+function thTrack(p,L){const fx0=Math.floor(p.x/TS),fx1=Math.floor((p.x+p.w-0.01)/TS),thin=r=>{for(let x=fx0;x<=fx1;x++)if(tAt(L,x,r)=='=')return true;return false};
+ if(!p.onG&&p.vy<0)for(let ty=Math.floor(p.y/TS);ty<=Math.floor((p.y+p.h-0.01)/TS);ty++)if(thin(ty))TH.upT=1;
+ const r=Math.floor((p.y+p.h+1)/TS),on=p.onG&&thin(r);
+ if(p.onG){if(on&&TH.upT)TH.up=1;TH.upT=0}
+ if(on)TH.onT=r;else if(TH.onT!=null){if(!p.onG&&p.vy>=0&&p.y+p.h>TH.onT*TS+2&&thin(TH.onT))TH.drop=1;if(p.onG||p.vy<0||p.y+p.h>TH.onT*TS+2)TH.onT=null}}
 // SCREENS.play.update, tutorial only. Nothing here draws (smk/tutbot.js runs it headless).
 function thUpd(dt){thSync();const p=G.player,L=G.L,sg=L.def.signs;if(!p||!sg)return;
- const px=p.x/TS,i=sg.findIndex(q=>px>=q[0]&&px<q[1]+1);
- if(i!==TH.i){TH.i=i;TH.t=0;TH.s0=0}else TH.t+=dt;
- if(TH.gh){TH.gh.t+=dt;if(TH.gh.t>(TH.gh.k!=null?TH.gh.k:TH.gh.T+(RM()?1.4:0))+TH_GOUT)TH.gh=null} // (k: you did it first - it fades now)
- const h=TUT_HI[i];if(!h||p.dead)return;
- const s=thStepI(i);
- if(s>=0&&h.s[s].ok(p,L)){const st=h.s[s],tg=thTg(st),b=thBB(tg);TH.dn[i+':'+s]=1;TH.s0=TH.t;
-  TH.pop=tg.length?{g:G,t0:gtime,tg,c:h.c,bx:b.x+b.w/2,by:b.y-16}:null;if(thStepI(i)<0)TH.ck[i]=gtime;if(!st.q)sfx('tdone');
-  if(TH.gh&&TH.gh.i===i&&TH.gh.k==null)TH.gh.k=TH.gh.t}
- // the ghost: once a sign per run, a moment after the sign comes up, and only if you haven't done it already
- if(h.g&&!TH.gs[i]&&TH.t>=TH_GDLY&&thStepI(i)==0&&!G.won){TH.gs[i]=1;const P=thSim(L,h.g);if(P.length)TH.gh={g:G,i,P,t:0,T:P.length/4*DT}}}
+ const px=p.x/TS,i=sg.findIndex(q=>px>=q[0]&&px<q[1]+1),rm=RM();
+ if(i!==TH.i){TH.i=i;TH.t=0;TH.s0=0;TH.gw=TH_GDLY;if(TH.gh&&TH.gh.k==null)TH.gh.k=TH.gh.t}else TH.t+=dt;
+ if(p!==TH.lp){TH.lp=p;TH.lx=null;TH.ov={};TH.upT=0;TH.onT=null} // a respawn is a new square: nothing carries over
+ // the ghost now playing. Under Reduce Motion its still path stays up for as long as its move isn't done.
+ if(TH.gh){const g=TH.gh;g.t+=dt;if(rm&&g.k==null&&thStepI(g.i)>=0)g.t=Math.min(g.t,g.T+1);
+  // (k: done, or the sign changed - it fades now). Only a demo that played out here waits the rest before the next.
+  if(g.t>(g.k!=null?g.k:g.T+(rm?1.4:0))+TH_GOUT){TH.gh=null;TH.gw=g.i===i&&g.k==null?TH.t+TH_GREP:Math.max(TH.gw,TH.t)}}
+ if(p.dead){TH.lx=null;return}
+ thTrack(p,L);
+ // every step not done yet, wherever it is: a move made right at a sign's edge still counts
+ for(let j=0;j<TUT_HI.length;j++){const h=TUT_HI[j];for(let s=0;s<h.s.length;s++){if(TH.dn[j+':'+s])continue;const st=h.s[s];if(!st.ok(p,L))continue;
+  const tg=thTg(st),b=thBB(tg);TH.dn[j+':'+s]=1;if(j===i)TH.s0=TH.t;
+  TH.pop=tg.length?{g:G,t0:gtime,tg,c:h.c,bx:b.x+b.w/2,by:b.y-16}:null;if(thStepI(j)<0)TH.ck[j]=gtime;if(!st.q)sfx('tdone');
+  if(TH.gh&&TH.gh.i===j&&TH.gh.k==null&&thStepI(j)<0)TH.gh.k=TH.gh.t}}
+ TH.lx=p.x;
+ // the ghost: a moment after the sign comes up, and again after a rest each time it ends, until you've done the move
+ const h=TUT_HI[i];
+ if(h&&h.g&&!TH.gh&&!G.won&&thStepI(i)>=0&&TH.t>=TH.gw){const P=thSim(L,h.g,G.t*(G.spd||1));if(P.length)TH.gh={g:G,i,P,t:0,T:P.length/4*DT};else TH.gw=TH.t+1}}
 // a step's targets in world pixels: boxes {x,y,w,h} or rings {cx,cy,r} ('run' has none: its arrow rides the square)
 function thTg(st){const L=G.L,t=st.t;
  if(Array.isArray(t))return t.map(r=>({x:r[0]*TS,y:r[1]*TS,w:r[2]*TS,h:r[3]*TS}));
@@ -8415,9 +8475,13 @@ function thPhys(L,p,k){const dt=DT,d=k[0]|0,jh=!!k[1],dn=!!k[3];let dir=d;if(k[2
  if(p.vy>=0){const by=p.y+p.h,ty=Math.floor((by-1)/TS);for(let tx=Math.floor(p.x/TS);tx<=Math.floor((p.x+p.w-0.01)/TS);tx++)
   if(tAt(L,tx,ty)=='B'&&by>=ty*TS+13){p.vy=-BNC;p.bnc=true;p.onG=false;p.ev=4;break}}}
 // the whole demo, worked out up front: [x,y,face,ev] per physics step (4 s at most)
-function thSim(L,g){const p={x:g.x*TS+4,y:g.y*TS+TS-16,w:16,h:16,vx:0,vy:0,onG:true,coy:0.1,buf:0,face:1,wall:0,wallT:0,wallDir:0,lock:0,lockDir:0,aj:AIRJ,jt:0,bnc:false,ev:0},m={},P=[];
- for(let n=0;n<480;n++){const k=g.c(p,n*DT,m);if(!k)break;thPhys(L,p,k);P.push(p.x,p.y,p.face,p.ev);p.ev=0}
+// (t0 = the level clock now, so a ghost that waits for the saw or the laser waits for the real one; nothing at all if
+// it would touch spike points or lava - say a crumbling block it needs has already fallen: a demo never shows a hit)
+function thSim(L,g,t0){const p={x:g.x*TS+4,y:g.y*TS+TS-16,w:16,h:16,vx:0,vy:0,onG:true,coy:0.1,buf:0,face:1,wall:0,wallT:0,wallDir:0,lock:0,lockDir:0,aj:AIRJ,jt:0,bnc:false,ev:0},m={},P=[];
+ for(let n=0,N=Math.round((g.T||4)/DT);n<N;n++){const k=g.c(p,n*DT,m,(t0||0)+n*DT);if(!k)break;thPhys(L,p,k);if(thBad(L,p))return[];P.push(p.x,p.y,p.face,p.ev);p.ev=0}
  return P}
+function thBad(L,p){for(let ty=Math.floor(p.y/TS);ty<=Math.floor((p.y+p.h-0.01)/TS);ty++)for(let tx=Math.floor(p.x/TS);tx<=Math.floor((p.x+p.w-0.01)/TS);tx++){const c=tAt(L,tx,ty);
+  if(c=='~'&&p.y+p.h>ty*TS+8)return true;if(c=='^'&&p.y+p.h>ty*TS+12&&p.x+p.w-2.5>tx*TS+3&&p.x+2.5<tx*TS+21)return true}return false}
 // drawWorld, just before the square: the ghost, the lit thing and its arrow, and the pop when you've done it
 function thWorld(){if(G.mode!='tut'||TH.g!==G)return;const rm=RM(),p=G.player;thGhost(rm);
  const h=TUT_HI[TH.i],s=thStepI(TH.i);
@@ -11000,7 +11064,7 @@ function oddsTxt(s,tot){if(typeof s.odds=='string')return s.odds;const w=s.w,r=v
 // ---- GRID GEOMETRY. ONE RAIL: every row down the left-hand side spans GX..GX+GW, so the tab row, the filter row and
 // the item grid share both edges. The owner's "doesn't line up well" was the old 104px tab pitch sitting over a 130px
 // filter pitch - two rows that started together and ended in different places.
-const GX=24,GW=512,GY0=178,GH=328,GCOLS=5,GCW=96,GCP=104,GCH=76,GRH=84,GHH=24;
+const GX=30,GW=532,GY0=170,GH=356,GCOLS=5,GCW=100,GCP=108,GCH=90,GRH=98,GHH=20;
 // ONE layout engine for every filter: sections -> rows -> pages. The PACKS filter is the same engine with the last
 // column of a section's final row reserved for its "View all benefits" tile, so the two can never drift apart.
 function shopFlow(cat,flt,h){const secs=shopSections(cat,flt),rows=[],pk=flt=='pack',per=GCOLS-(pk?1:0);
@@ -11029,333 +11093,358 @@ const SUB_EMPTY={all:['Nothing here yet','Keep climbing - more unlocks as you go
 let _dp={d:'',it:null};
 function dailyPickItem(){const d=todayStr();if(_dp.d!=d){const pool=ITEMS.filter(it=>(it.coins||it.cost)&&!it.pack&&!it.iap);
   const R=mulberry(todaySeed()+777);_dp={d,it:pool.length?pool[Math.floor(R()*pool.length)]:null}}return _dp.it}
-SCREENS.shop={enter(){this.pSel=null;// Ask the App Store for the catalogue the moment the shop opens, so the wait
+// ---- THE 2.0 SHOP. Owner: "shop seems messy, lots of buttons that are just kinda a lot of words all grouped together".
+// TWO COLUMNS. Left: the six tabs, then ONE card that holds the shelf (a quiet filter strip, the tiles, the pager).
+// Right: the DETAIL PANEL - the only place anything is explained, and only for the thing you picked. Rules:
+//   TILES   one shape everywhere: art first, then the name, then the price (or a tick, or the lock and where it comes
+//           from - srcTag's own words, so a new source shows up with whatever label it brings)
+//   ONE KEY every picked thing has exactly one action in the panel - Buy, Equip, Subscribe, Play - and tapping the same
+//           tile again does the same thing. Nothing is bought on a tap: Buy opens CONFIRM PURCHASE.
+//   PICKED  the panel follows a TAP, a CLICK or the KEYBOARD, never a mouse passing over a tile - the pointer crossing the
+//           shelf on its way to Buy must not swap the item under it. The picked tile wears a gold rim while the pointer
+//           is elsewhere. (A tap is two frames - land, then press - so the panel remembers its pick in iSel / pSel
+//           instead of reading the selection; see the iPad report in smk/shoptap.js.)
+SCREENS.shop={enter(){this.pSel=null;this.iSel=null;// Ask the App Store for the catalogue the moment the shop opens, so the wait
  // happens while the player is browsing instead of after they tap Buy. On a cold
  // start the first answer can take several seconds; a tap must never sit silent.
  try{if(window.HopNative&&HopNative.refreshProducts&&HopNative.loadedCount&&HopNative.loadedCount()===0)HopNative.refreshProducts()}catch(e){}
- if(!SHOP_TABS.some(t=>t[0]==this.cat))this.cat='c';if(!FILTERS.some(f=>f[0]==this.sub))this.sub='all';this.wp=!!this.wp;this.pg=0;this.msg='';this.mt=0;FX.length=0;musicPlay(0)},
- // one place to wipe the panel's transient state: the message, and the "you already tapped this card once" memory that
- // makes a second tap buy. Both belong to a single card, so changing tab/section/page has to drop them.
+ if(!SHOP_TABS.some(t=>t[0]==this.cat))this.cat='c';if(!FILTERS.some(f=>f[0]==this.sub))this.sub='all';this.wp=!!this.wp;this.pg=0;this.msg='';this.mt=0;FX.length=0;musicPlay(0);
+ UI.selId='tab_'+this.cat}, // a keyboard or controller starts on the open tab (it used to start on Today's pick, lit gold)
+ // one place to wipe the panel's transient state: the message and the "you already tapped this once" memory. Both
+ // belong to a single card, so changing tab/section/page has to drop them.
  clr(){this.msg='';this.mt=0;this.cf=null;UI.clickId=null;UI.wasSel=false},
  update(dt){uiNav(this);if(pressed.ESC){if(this.cf){this.cf=null;this.clr();return}go('menu')}this.mt-=dt;const s=UI.selId||'';
   if(!UI.kb){} // tabs/sections follow the selection only for keyboard navigation; the mouse has to click them
   else if(s.startsWith('tab_')){const nc=s.slice(4);if(nc!=this.cat){this.cat=nc;this.pg=0;this.clr()}}
   else if(s.startsWith('sub_')&&s.slice(4)!=this.sub){this.sub=s.slice(4);this.pg=0;this.clr()}
-  // a "tap to buy" prompt belongs to whichever card is selected: once the selection leaves every card it is orphaned
-  if(this.mt>0&&/to buy/.test(this.msg)&&!(s.startsWith('it_')||s.startsWith('pr_')))this.clr();
+  // the keyboard / controller PICKS whatever it lands on; a pointer only picks what it taps (onBtn)
+  if(UI.kb){if(s.startsWith('it_'))this.iSel={cat:this.cat,id:s.slice(3)};
+   else if(s.startsWith('pr_')&&PRODUCTS[+s.slice(3)])this.pSel={cat:this.cat,i:+s.slice(3)};else if(s=='rv')this.pSel={cat:this.cat,rv:1}}
   updParts(FX,dt)},
- // Saw Mill's sky is cream/orange, so EVERY loose string on this screen needs a plate under it or it greys out - that,
- // not the wording, is what made half the shop's text "randomly hard to read".
+ // Saw Mill's sky is cream/orange, so nothing on this screen floats on it: every word sits on a card or a chip.
  draw(){this.body();if(this.cf)this.drawConfirm()},
- body(){drawBG(WORLDS[1],gtime*20,0,gtime);backBtn();header('SHOP',40); // the title carries its own ink outline now - no pill under it
+ // the item the panel is showing (only within its own tab)
+ picked(){const p=this.iSel;return p&&p.cat===this.cat?ITEMS.find(i=>i.id==p.id)||null:null},
+ body(){drawBG(WORLDS[1],gtime*20,0,gtime);backBtn();header('SHOP',40);
   hudPill(VW-336,18,150,42);coinIcon(VW-312,39,10,gtime*2);txt(curTxt(S.coins),VW-294,40,22,'#fff','left');
   hudPill(VW-176,18,156,42);gemShape(VW-152,39,10,'#5ff4ff');txt(curTxt(S.bank),VW-134,40,22,'#fff','left');
-  // no countdown here: the spotlight rotates daily but carries no discount, so a ticking clock would be fake urgency
-  {const dp=dailyPickItem();if(dp)button('pick',145,18,240,42,'',{fs:14,bg:'#ffd45e',draw:()=>{txt('★ FEATURED',0,-9,14,'#3a1470','center',false);
-    txt(fitStr(dp.n,220,14),0,11,14,'#3a1470','center',false)}})}
-  // ONE RAIL: the tabs are sized to fill GX..GX+GW exactly, the same span the filter row and every grid row use, so
-  // the two rows start and end together whatever the tab count. The old 104px tabs over 130px filters did not.
+  // TODAY'S PICK: a star, the thing itself and its name - one line, no "FEATURED" label. The same star sits on its tile.
+  // No countdown: the spotlight rotates daily but carries no discount, so a ticking clock would be fake urgency.
+  {const dp=dailyPickItem();if(dp)button('pick',142,18,clamp(Math.ceil(txtW(dp.n,16))+96,150,240),42,'',{draw:w=>{uiIcon('star',-w/2+21,0,10);
+    ctx.save();ctx.beginPath();ctx.rect(-w/2+36,-20,34,40);ctx.clip();shopArt(dp,-w/2+53,1,30);ctx.restore();
+    txt(fitStr(dp.n,w-86,16),-w/2+76,1,16,INK,'left',false)}})}
+  // the tabs: one rail across the left column, each with its own picture; the open one wears its own colour, and the
+  // card under it carries that colour as its top band, so tab and shelf read as one thing
   if((this.cat=='p'||this.cat=='g')&&!storeOn())this.cat='c';
-  const TB=SHOP_TABS.filter(c=>'pg'.indexOf(c[0])<0||storeOn()),tn=TB.length,tw=Math.floor((GW-(tn-1)*8)/tn),tp=tn>1?(GW-tw)/(tn-1):0;
-  // EVERY TAB ITS OWN COLOUR AND ITS OWN PICTURE. It was one gold pill and five white ones, which told you which tab
-  // was open and nothing else. Now each kind of thing owns a hue - kept as a 4px band along the tab's bottom edge even
-  // when it is not the open one - and wears a small drawing of itself: a square, a hat, a trail, the wheel, a pack, a
-  // gem. The icon only appears when the LONGEST label in the row still leaves room for it, so no label ever shrinks or
-  // clips; where it does not fit, the colour band and a corner watermark carry the identity instead.
-  const tfs=tw<88?16:17,tIc=TB.every(c=>txtW(c[1],tfs)+23<=tw-5);
+  const TB=SHOP_TABS.filter(c=>'pg'.indexOf(c[0])<0||storeOn()),tn=TB.length,tw=Math.floor((SHL.w-(tn-1)*8)/tn),tp=tn>1?(SHL.w-tw)/(tn-1):0;
+  const tfs=16,tIc=TB.every(c=>txtW(c[1],tfs)+26<=tw-8);
   TB.forEach((c,i)=>{const k=c[0],on=this.cat==k,tc=SHOP_TABC[k]||'#ffd45e';
-   button('tab_'+k,Math.round(GX+i*tp),80,tw,42,'',{acc:tc,bg:on?mixh('#ffffff',tc,0.46):'#ffffff',col:on?mixh('#ffffff',tc,0.6):mixh('#ffffff',tc,0.22),
-    draw:(bw,bh)=>{if(tIc){shopTabArt(k,-bw/2+15,-1,7.5,shade(tc,0.6));txt(c[1],10,1,tfs,'#1d1a2e','center',false)}
-     else{ctx.save();rr(-bw/2,-bh/2,bw,bh,12);ctx.clip();ctx.globalAlpha=0.16;shopTabArt(k,bw/2-11,bh/2-11,11,shade(tc,0.6));ctx.restore();txt(c[1],0,1,tfs,'#1d1a2e','center',false)}}})});
-  uiPanel(560,88,360,420,{r:22});
+   button('tab_'+k,Math.round(SHL.x+i*tp),70,tw,40,'',{bg:on?mixh('#ffffff',tc,0.5):'#ffffff',col:on?mixh('#ffffff',tc,0.62):null,
+    draw:(bw)=>{const lw=txtW(c[1],tfs),W2=lw+(tIc?24:0),x0=-W2/2;
+     if(tIc)shopTabArt(k,x0+8,0,7.5,shade(tc,0.6));txt(c[1],x0+(tIc?24:0),1,tfs,INK,'left',false)}})});
+  resCard(SHL.x,SHL.y,SHL.w,SHL.h,SHOP_TABC[this.cat]||'#ffd45e');
   if(this.cat=='p')return this.drawPacks();
   if(this.cat=='g')return this.drawGems();
   if(this.cat=='w')return this.drawWheelTab();
-  // the filter row, in the owner's words and his order, on the same rail as the tabs directly above it
+  this.drawShelf()},
+ // ---- SKINS / HATS / TRAILS: filter strip, shelf, pager, and the item panel
+ drawShelf(){
+  // FILTERS: one quiet strip inside the card instead of a second row of chunky keys. Only the chosen one is lit.
+  // Built from FILTERS, so a new filter just adds a segment.
   if(!FILTERS.some(f=>f[0]==this.sub))this.sub='all';
-  // The filters used to differ by FILL ALONE - pale blue for the chosen one, white for the rest - which is the weakest
-  // possible "you are here". The chosen filter is now a solid deep blue chip with white type and a tab-foot that
-  // touches the shelf it is filtering; the rest are white with a blue edge. Each one also carries the shape of what it
-  // selects (a grid, a tick, the wheel, a star, a pack), which is faster to spot than its word.
-  FILTERS.forEach((f,i)=>{const on=this.sub==f[0],x=GX+i*GCP;
-   button('sub_'+f[0],x,134,GCW,38,'',{acc:on?null:'#3f8fd8',bg:on?'#1f5fa8':'#ffffff',col:on?'#2f7fd0':'#dbeeff',
-    draw:(bw,bh,sel)=>{const c=on?'#ffffff':'#26456b';fltIcon(f[0],-bw/2+17,-1,8,c);txt(f[1],10,1,15,c,'center',false)}})});
-  uiPanel(GX,GY0-6,GW,GH+12,{r:18,lip:4});
-  // sections -> rows -> pages, all from one engine (shopFlow). The paging row only costs height when there IS one.
+  {const n=FILTERS.length,sh=34,sy=130,sw=GW/n;
+   ctx.fillStyle='rgba(6,3,20,.36)';rr(GX,sy,GW,sh,sh/2);ctx.fill();
+   FILTERS.forEach((f,i)=>{const on=this.sub==f[0],lab=f[1].charAt(0)+f[1].slice(1).toLowerCase();
+    button('sub_'+f[0],Math.round(GX+i*sw),sy,Math.round(sw),sh,'',{bare:1,draw:(bw,bh,sel)=>{
+     if(on||sel){if(sel){ctx.fillStyle='#ffffff';rr(-bw/2,-bh/2,bw,bh,bh/2);ctx.fill()}
+      ctx.fillStyle=INK;rr(-bw/2+2.5,-bh/2+2.5,bw-5,bh-5,(bh-5)/2);ctx.fill();
+      ctx.fillStyle=sel?UIC.gold:UIC.cream;rr(-bw/2+4.5,-bh/2+4.5,bw-9,bh-9,(bh-9)/2);ctx.fill()}
+     const c=on||sel?INK:'#d3cfe4',lw=txtW(lab,14),W2=lw+19;
+     fltIcon(f[0],-W2/2+6,0,6.5,c);txt(lab,-W2/2+19,1,14,c,'left',false)}})})}
+  // sections -> rows -> pages, all from one engine (shopFlow). The pager only costs height when there IS one.
   let F=shopFlow(this.cat,this.sub,GH);if(F.pages.length>1)F=shopFlow(this.cat,this.sub,GH-42);
   const pgs=F.pages,multi=pgs.length>1;this.pg=clamp(this.pg|0,0,pgs.length-1);
   // an empty shelf ALWAYS says how to fill it - never a bare "nothing here yet" (see SUB_EMPTY)
-  if(!F.secs.length){const e=SUB_EMPTY[this.sub]||['Nothing here yet','Keep playing - more unlocks as you climb.'];
-   txt(e[0],GX+GW/2,GY0+46,20,'#ffd45e');wrapText(e[1],460,15).slice(0,3).forEach((l,i)=>txt(l,GX+GW/2,GY0+80+i*22,15,'#d8d5ea',undefined,false));
-   if(this.sub=='spin')button('gopw',GX+GW/2-110,GY0+168,220,42,'',{bg:'#2a1450',draw:(w,h,sel)=>{miniWheel(-w/2+24,0,14,true);txt('Premium Wheel',12,1,16,sel?'#3a1470':'#ffd45e','center',false)}});
-   else if(this.sub=='pack'&&storeOn())button('gopack',GX+GW/2-110,GY0+168,220,42,'See the Packs',{fs:16,bg:'#c8f5cf'});
-   else button('gobuy',GX+GW/2-110,GY0+168,220,42,'Show everything',{fs:16,bg:'#8dd3ff'})}
-  // THREE card states, readable without looking at the caption: green = worn, white = yours or affordable right now,
-  // grey + dimmed art = locked. A locked card dims its ART only - its caption stays full strength, because that
-  // caption is the one thing that says where the item comes from.
-  const pickId=(dailyPickItem()||{}).id,pg=pgs[this.pg]||[],nr=Math.max(1,pg.filter(r=>!r.h).length);
-  const card=(it,x,y,ri,ci)=>{const eq=S.eq[it.cat]==it.id,own=!!S.own[it.id],pr=it.coins||it.cost,w=GCW,h=GCH,
-    afford=S.dev||!pr||(it.coins?S.coins:S.bank)>=pr,lock=!own&&!(srcOf(it)=='buy'&&afford);
-   const sc=srcCol(it);
-   button('it_'+it.id,x,y,w,h,'',{acc:eq?'#1a8a4c':sc,bg:eq?'#c8f5cf':lock?'#cfccd8':'#ffffff',draw:()=>{
-    // the art sits on a soft disc of its own source hue: the card stops being a white rectangle with a sprite on it,
-    // and a shelf of twenty reads as a set of objects rather than a spreadsheet
-    ctx.save();ctx.globalAlpha=lock?0.14:0.18;ctx.fillStyle=sc;ctx.beginPath();ctx.ellipse(0,-h*0.13,w*0.3,h*0.27,0,0,7);ctx.fill();ctx.restore();
-    ctx.save();if(lock)ctx.globalAlpha=0.55;ctx.translate(0,-h*0.12);
-    if(it.cat=='t')drawItemPreview(it,-6,-3,17);
-    else{BLINKO=shopBlink(this,ci,ri,GCOLS,nr,ri*GCOLS+ci,nr*GCOLS);
-     if(NONE_IDS[it.id])noneIcon(0,-2,13);else if(it.cat=='h')drawSq(0,h*0.58-22,22,gtime,{c:S.eq.c,h:it.id});else drawItemPreview(it,0,8,24);BLINKO=null} // hats sit lower so tall ones stay inside the card
-    ctx.restore();priceTag(it,0,h/2-13);
-    // (audit U2) a skin used to stand with its top ON the card's top border; it now sits in the middle of its disc, and
-    // the PICK badge sits inside the card's corner, above the skin instead of on top of it
-    // badge shortened to PICK so the label can sit at the 14px floor instead of a 10px sliver
-    if(it.id==pickId){ctx.fillStyle='#ffd45e';rr(-w/2+5,-h/2+6,42,17,6);ctx.fill();txt('PICK',-w/2+26,-h/2+15,14,'#3a1470','center',false)}}})};
+  if(!F.secs.length){const e=SUB_EMPTY[this.sub]||['Nothing here yet','Keep playing - more unlocks as you climb.'],cx=GX+GW/2;
+   dtxt(e[0],cx,GY0+70,22,'#ffd45e');wrapText(e[1],420,15).slice(0,3).forEach((l,i)=>txt(l,cx,GY0+104+i*22,15,'#d8d5ea','center',false));
+   if(this.sub=='spin')button('gopw',cx-110,GY0+170,220,46,'',{bg:'#2a1450',draw:(w,h,sel)=>{miniWheel(-w/2+26,0,15,true);txt('Premium Wheel',12,1,16,sel?'#3a1470':'#ffd45e','center',false)}});
+   else if(this.sub=='pack'&&storeOn())button('gopack',cx-110,GY0+170,220,46,'See the Packs',{fs:17,bg:'#c8f5cf',ic:'pack'});
+   else button('gobuy',cx-110,GY0+170,220,46,'Show everything',{fs:17,bg:'#8dd3ff'})}
+  // THREE tile faces, readable before a word is read: green = worn, cream = yours or affordable now, grey + dimmed
+  // art = locked. A locked tile dims its ART only - its name and its route stay full strength.
+  const pickId=(dailyPickItem()||{}).id,pg=pgs[this.pg]||[],nr=Math.max(1,pg.filter(r=>!r.h).length),pk=this.picked();
+  const tile=(it,x,y,ri,ci)=>{const eq=S.eq[it.cat]==it.id,own=!!S.own[it.id],pr=it.coins||it.cost,
+    afford=S.dev||!pr||(it.coins?S.coins:S.bank)>=pr,lock=!own&&!(srcOf(it)=='buy'&&afford),pkd=!!pk&&pk.id==it.id;
+   button('it_'+it.id,x,y,GCW,GCH,'',{bg:eq?'#c8f5cf':lock?'#d6d3df':'#ffffff',draw:(w,h,sel)=>{const fh=UI.face.h,top=-fh/2;
+    if(pkd&&!sel){ctx.strokeStyle='#ff9f1a';ctx.lineWidth=3;rr(-w/2+2.5,top+2.5,w-5,fh-5,12);ctx.stroke()}
+    ctx.save();if(lock)ctx.globalAlpha=0.5;
+    if(it.cat!='t')BLINKO=shopBlink(this,ci,ri,GCOLS,nr,ri*GCOLS+ci,nr*GCOLS);shopArt(it,0,top+26,46);BLINKO=null;ctx.restore();
+    txt(fitStr(it.n,w-12,14),0,top+fh-29,14,lock?'#4a465e':INK,'center',false);
+    shopTag(it,0,top+fh-11,afford);
+    if(it.id==pickId)uiIcon('star',-w/2+14,top+13,8)}})};
   {let y=GY0,ri=0;for(const r of pg){
-   if(r.h){const hd=grpHead(r.s.k),ow=r.s.its.filter(i=>!!S.own[i.id]).length;
-    // a shelf label now has a colour chip in front of it and its rule tinted to match, so the eye can count the
-    // sections on a page without reading them. "N / M owned" is a tick and a fraction - the word was on every shelf.
-    ctx.fillStyle=hd[1];rr(GX+6,y+3,4,15,2);ctx.fill();
-    txt(fitStr(hd[0]+(r.c?'  (continued)':''),306,14),GX+17,y+10,14,hd[1],'left',false);
-    {const fr=ow+'/'+r.s.its.length,fw=txtW(fr,14),done=ow>=r.s.its.length;
-     txt(fr,GX+GW-6,y+10,14,done?'#8ef0a8':'#cfccdd','right',false);tickIcon(GX+GW-14-fw,y+9,6.5,done?'#8ef0a8':'#8b88a0')}
-    ctx.fillStyle=hxa(hd[1],0.32);ctx.fillRect(GX+6,y+18,GW-12,1);y+=GHH;continue}
-   r.its.forEach((it,k)=>card(it,GX+k*GCP,y,ri,k));
-   // the jump-out the owner asked for: card-sized, last column, so it reads as one more thing in this pack
-   if(r.tail){const p=packProduct(r.s.k.slice(3));if(p)button('vp_'+PRODUCTS.indexOf(p),GX+(GCOLS-1)*GCP,y,GCW,GCH,'',{bg:'#ffd9b0',draw:(w,h,sel)=>{
-    txt('View all',0,-19,14,'#3a1470','center',false);txt('benefits',0,-3,14,'#3a1470','center',false);
-    ctx.fillStyle=sel?'#3a1470':'#9c4a00';rr(-28,8,56,21,10);ctx.fill();txt('OPEN',0,19,14,'#fff','center',false)}})}
+   if(r.h){const hd=grpHead(r.s.k),ow=r.s.its.filter(i=>!!S.own[i.id]).length,done=ow>=r.s.its.length,
+     lab=fitStr(hd[0],GW-130,14),lw=txtW(lab,14),fr=ow+'/'+r.s.its.length,fw=txtW(fr,14),cy=y+9;
+    // a shelf label: a dot of its colour, its name, a hairline, then a tick and how many of them you have
+    ctx.fillStyle=hd[1];ctx.beginPath();ctx.arc(GX+5,cy,4,0,7);ctx.fill();txt(lab,GX+15,cy+1,14,hd[1],'left',false);
+    {const rx=GX+lw+27,rw=GX+GW-fw-28-rx;if(rw>8){ctx.fillStyle='rgba(255,255,255,.1)';ctx.fillRect(rx,cy,rw,1)}}
+    tickIcon(GX+GW-fw-12,cy,5.5,done?'#8ef0a8':'#8b88a0');txt(fr,GX+GW,cy+1,14,done?'#8ef0a8':'#a9a5bd','right',false);
+    y+=GHH;continue}
+   r.its.forEach((it,k)=>tile(it,GX+k*GCP,y,ri,k));
+   // the PACKS filter ends each pack's run with a jump to that pack, tile-sized, so it reads as one more thing in it
+   if(r.tail){const p=packProduct(r.s.k.slice(3));if(p)button('vp_'+PRODUCTS.indexOf(p),GX+(GCOLS-1)*GCP,y,GCW,GCH,'',{bg:'#ffd9b0',draw:(w,h,sel)=>{const fh=UI.face.h,top=-fh/2;
+    uiIcon('pack',0,top+25,16);txt('Open pack',0,top+fh-29,14,INK,'center',false);
+    ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(-3,top+fh-16);ctx.lineTo(3,top+fh-11);ctx.lineTo(-3,top+fh-6);ctx.stroke()}})}
    ri++;y+=GRH}}
-  // the page number sits in the MIDDLE of the rail; it used to be drawn straight on top of the > button
-  if(multi){const py=GY0+GH-40;button('pg_prev',GX+6,py,80,34,'<',{fs:18,disabled:this.pg==0});
-   txt('Page '+(this.pg+1)+' / '+pgs.length,GX+GW/2,py+17,15,'#fff');
-   button('pg_next',GX+GW-86,py,80,34,'>',{fs:18,disabled:this.pg>=pgs.length-1})}
-  const s=UI.selId||'';const it=s.startsWith('it_')?ITEMS.find(i=>i.id==s.slice(3)):null;
+  // the pager: two arrows and a dot per page (no "Page 1 / 8" sentence)
+  if(multi){const py=GY0+GH-40,n=pgs.length,cy=py+17;button('pg_prev',GX,py,72,34,'< ',{fs:18,disabled:this.pg==0});
+   button('pg_next',GX+GW-72,py,72,34,' >',{fs:18,disabled:this.pg>=n-1});
+   if(n<=16){const sp=17,x0=GX+GW/2-(n-1)*sp/2;for(let i=0;i<n;i++){const on=i==this.pg;ctx.fillStyle=on?UIC.gold:'rgba(255,255,255,.24)';ctx.beginPath();ctx.arc(x0+i*sp,cy,on?5.5:4,0,7);ctx.fill()}}
+   else txt((this.pg+1)+' / '+n,GX+GW/2,cy+1,15,'#fff','center',false)}
+  this.itemPanel(pk)},
+ // ---- the ITEM PANEL: your square wearing it, its name, where it comes from (srcWhy's own words), and its ONE key
+ itemPanel(it){const X=SHR.x,Y=SHR.y,W=SHR.w,H=SHR.h,cx=X+W/2;
+  resCard(X,Y,W,H,it?srcCol(it):(SHOP_TABC[this.cat]||'#ffd45e'));
+  ctx.fillStyle='rgba(6,3,20,.28)';rr(X+16,Y+20,W-32,186,16);ctx.fill();
   const pv=it||ITEMS.find(i=>i.id==S.eq[this.cat])||ITEMS.find(i=>i.id==defSave().eq[this.cat])||ITEMS[0];const pc=pv.cat=='c'?pv.id:S.eq.c,ph=pv.cat=='h'?pv.id:S.eq.h;
-  if(pv.cat=='t'){const a=gtime*1.6,px=740+Math.cos(a)*90,py=250+Math.sin(a*2)*40;const tr=pv.id;const c={t_dust:'#fff',t_spark:'#fff6a8',t_bubble:'#aeefff',t_fire:['#ffd23f','#ff8c1a','#ff3d2e'][Math.random()*3|0],t_hearts:'#ff5c8a',t_stars:'#ffe066'}[tr];
+  if(pv.cat=='t'){const a=gtime*1.6,px=cx+Math.cos(a)*92,py=Y+122+Math.sin(a*2)*36;const tr=pv.id;const c={t_dust:'#fff',t_spark:'#fff6a8',t_bubble:'#aeefff',t_fire:['#ffd23f','#ff8c1a','#ff3d2e'][Math.random()*3|0],t_hearts:'#ff5c8a',t_stars:'#ffe066'}[tr];
    if(c&&Math.random()<0.8)FX.push({x:px+rnd(-6,6),y:py-18+rnd(-6,6),vx:rnd(-15,15),vy:tr=='t_fire'||tr=='t_bubble'||tr=='t_hearts'?-50:rnd(-15,15),l:0.6,ml:0.6,c,s:rnd(3,6),g:0,sh:tr=='t_bubble'?'ring':tr=='t_stars'?'star':tr=='t_hearts'?'heart':tr=='t_spark'?'sp':tr=='t_dust'?'ci':'sq',shrink:tr=='t_fire'?1:0});
-   const X=TRX[tr];if(X&&Math.random()<0.028/X.dt)FX.push(X.mk(px,py-22));
-   drawParts(FX);drawSq(px,py,44,gtime,{c:pc,h:ph,lx:-Math.sin(a)})}
-  else{FX.length=0;const bob=Math.abs(Math.sin(gtime*3))*30;ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(740,296,40,7,0,0,7);ctx.fill();drawSq(740,296-bob,72,gtime,{c:pc,h:ph,lx:Math.sin(gtime)})}
-  // WHAT IT IS, then HOW YOU GET IT, then WHAT YOU CAN DO NOW - three FIXED rows, never stacked conditionally, so no
-  // two of them can land on top of each other however long the wording is. OWNING SOMETHING NEVER HIDES HOW YOU GOT
-  // IT: the route prints in the same words locked, owned or worn. The WORDING is item data (it.how / it.howSub /
-  // it.howCol, built by itemHow() next to ACH) - this panel only lays it out, so the two can never disagree.
-  if(it){const own=!!S.own[it.id],eq=S.eq[it.cat]==it.id,pr=it.coins||it.cost,have=it.coins?S.coins:S.bank,wy=srcWhy(it);
-   txt(fitStr(it.n,336,26),740,336,26,'#fff');
-   txt(own?'HOW YOU GOT IT':'HOW YOU GET IT',740,364,14,'#c3bfd4',undefined,false);
-   txt(fitStr(wy[0],336,18),740,390,18,wy[2],undefined,false);
-   if(wy[1])wrapText(wy[1],330,14).slice(0,2).forEach((l,i)=>txt(l,740,414+i*18,14,'#d8d5ea',undefined,false));
-   let st,col='#fff',sub='';
-   if(eq){st='Equipped';col='#7bdc3b'}
-   else if(own){st=touchOn()?'Tap to wear it':'Click to wear it';col='#8dd3ff'}
-   else if(pr){const ok=S.dev||have>=pr;st='Costs '+fmtN(pr)+(it.coins?' coins':' gems');col=ok?'#7bdc3b':'#ff8a8a';
-    sub=ok?(touchOn()?'Tap to buy':'Click to buy'):'You need '+fmtN(pr-have)+' more'}
-   else{st='Not unlocked yet';col='#ffb066'}
-   txt(fitStr(st,336,18),740,454,18,col,undefined,false);if(sub)txt(fitStr(sub,336,14),740,476,14,'#d8d5ea',undefined,false);
-   if(this.mt>0)txt(fitStr(this.msg,336,15),740,498,15,'#ffd45e')}
-  // nothing picked yet: this is the only place the game ever says where each currency actually comes from
-  // the icon IS the sentence: a coin and a gem, each with the three words that say where it comes from
-  else{txt(touchOn()?'TAP AN ITEM':'CLICK AN ITEM',740,336,14,'#b0acc2',undefined,false);
-   coinIcon(600,378,9,gtime*2);txt('From playing levels',616,379,15,'#ffd45e','left',false);
-   gemShape(600,408,9,'#5ff4ff');txt('From gems and new stars',616,409,15,'#8dd3ff','left',false);
-   if(this.mt>0)txt(fitStr(this.msg,336,15),740,470,15,'#ffd45e')}},
- // ---- PACKS tab: the three themed packs, one tall card each, no sub-tabs and no paging. Three products is a SHELF,
- // not a card wall, so each one gets room for its world name, its contents and an unmistakable Owned/price chip.
- // ---- WHEEL tab: "Add a section made just for the wheel in Shop." Left rail = your tickets and the two wheels.
- // Right panel = the odds, MOST COMMON FIRST, read live off the wheel tables (segW/oddsTxt) instead of hardcoded, so
- // this list follows whatever the wheel's own weights do. The wheel screen's own odds popup is left alone.
- drawWheelTab(){const prem=!!this.wp&&pwOn(),segs=(prem?PWHEEL:WHEEL)||[];
-  uiPanel(GX,134,GW,378,{r:18});
-  txt('THE PRIZE WHEEL',GX+GW/2,164,22,'#ffd45e');
-  tixIcon(GX+38,200,13);txt('x'+curTxt(S.tix)+' '+(S.tix==1?'ticket':'tickets'),GX+62,201,18,'#fff','left',false);
-  txt('Free - earned by playing',GX+GW-14,201,14,'#cfccdd','right',false);
-  // THE WHEEL, AS A WHEEL. Both spin doors carry a real little wheel drawn from the live odds table (miniWheel) instead
-  // of a star and a word, so the thing you are about to spin is on the button you spin it with.
-  button('wheel',GX+16,224,GW-32,52,'',{bg:(S.dev||S.tix>0)?'#ffe9a8':'#ffffff',draw:w=>{miniWheel(-w/2+38,0,19,false);txt('SPIN THE PRIZE WHEEL',-w/2+68,1,20,'#1d1a2e','left',false)}});
-  if(pwOn())button('gopw',GX+16,286,GW-32,52,'',{bg:'#2a1450',draw:(w,h,sel)=>{const c=sel?'#3a1470':'#ffd45e';miniWheel(-w/2+38,0,19,true);txt('PREMIUM WHEEL',-w/2+68,1,20,c,'left',false);
-   gemShape(w/2-98,0,9,'#5ff4ff');txt(PWHEEL_COST+' a spin',w/2-84,1,15,c,'left',false)}});
-  {const ws=ITEMS.filter(i=>srcOf(i)=='wheel'),ps=ITEMS.filter(i=>srcOf(i)=='prem');
-   txt('Wheel-only: '+ws.filter(i=>!!S.own[i.id]).length+'/'+ws.length+' free  ·  '+ps.filter(i=>!!S.own[i.id]).length+'/'+ps.length+' premium',GX+GW/2,360,14,'#d8d5ea')}
-  button('seewheel',GX+16,382,GW-32,44,'See wheel-only items',{fs:17,bg:'#8dd3ff'});
-  if(canBuyTix())button('buytix',GX+16,436,GW-32,44,'',{bg:'#ffffff',draw:w=>{const cw=txtW(fmtN(TIX_COST),16);coinIcon(-w/2+34,0,9,gtime*2);txt(fmtN(TIX_COST),-w/2+48,1,16,'#1d1a2e','left',false);
-   txt('→',-w/2+60+cw,1,16,'#54506a','left',false);tixIcon(-w/2+90+cw,0,10);txt('1 ticket',-w/2+104+cw,1,16,'#1d1a2e','left',false);
-   txt(tixBuyLeft()+' left today',w/2-14,1,14,'#54506a','right',false)}});
-  else txt(tixBuyLeft()?'Need '+fmtN(TIX_COST)+' coins for a ticket':'No more ticket swaps today',GX+GW/2,458,14,'#cfccdd');
-  if(this.mt>0)txt(fitStr(this.msg,GW-40,15),GX+GW/2,494,15,'#ffd45e');
-  button('od_f',576,100,164,36,'',{bg:prem?'#ffffff':'#8dd3ff',draw:w=>{miniWheel(-w/2+20,0,12,false);txt('Prize Wheel',8,1,15,'#1d1a2e','center',false)}});
-  if(pwOn())button('od_p',748,100,156,36,'',{bg:prem?'#8dd3ff':'#ffffff',draw:w=>{miniWheel(-w/2+20,0,12,true);txt('Premium',8,1,15,'#1d1a2e','center',false)}});
-  txt('ODDS',740,156,14,'#c3bfd4',undefined,false);
+   const T=TRX[tr];if(T&&Math.random()<0.028/T.dt)FX.push(T.mk(px,py-22));
+   ctx.save();rr(X+16,Y+20,W-32,186,16);ctx.clip();drawParts(FX);drawSq(px,py,44,gtime,{c:pc,h:ph,lx:-Math.sin(a)});ctx.restore()}
+  else{FX.length=0;const bob=Math.abs(Math.sin(gtime*3))*28,gy=Y+186;ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(cx,gy,40,7,0,0,7);ctx.fill();drawSq(cx,gy-bob,72,gtime,{c:pc,h:ph,lx:Math.sin(gtime)})}
+  // nothing picked: your current look, one hint, and where the two currencies come from
+  if(!it){dtxt('Your look',cx,Y+236,22,'#ffffff');txt(touchOn()?'Tap an item to see it here':'Click an item to see it here',cx,Y+264,15,'#b0acc2','center',false);
+   ctx.fillStyle='rgba(255,255,255,.06)';rr(X+24,Y+H-112,W-48,84,14);ctx.fill();
+   coinIcon(X+50,Y+H-86,9,gtime*2);txt('From playing levels',X+68,Y+H-85,15,'#ffd45e','left',false);
+   gemShape(X+50,Y+H-54,9,'#5ff4ff');txt('From gems and new stars',X+68,Y+H-53,15,'#8dd3ff','left',false);
+   if(this.mt>0)txt(fitStr(this.msg,W-40,15),cx,Y+H-136,15,'#ffd45e','center',false);return}
+  const own=!!S.own[it.id],eq=S.eq[it.cat]==it.id,pr=it.coins||it.cost,have=it.coins?S.coins:S.bank,wy=srcWhy(it),buy=srcOf(it)=='buy';
+  dtxt(fitStr(it.n,W-36,26),cx,Y+236,dFit(it.n,26,W-36),'#ffffff');
+  // WHERE IT COMES FROM, owned or not (owner: someone back after a year wants to know HOW they got their skins). The
+  // big line is skipped only for a shop item you have not bought, whose price is already on the Buy key.
+  let ly=Y+266;if(!(buy&&!own)){txt(fitStr(wy[0],W-36,16),cx,ly,16,wy[2],'center',false);ly+=24}
+  if(wy[1])wrapText(wy[1],W-48,14).slice(0,2).forEach((l,i)=>txt(l,cx,ly+i*19,14,'#c9c5da','center',false));
+  // THE ONE ACTION: Equipped / Equip / Buy / Locked
+  const ax=X+30,aw=W-60,ay=Y+H-104;
+  if(eq)shopFlat(ax,ay,aw,52,'#1f8a4c',()=>{tickIcon(-46,0,9,'#ffffff');dtxt('Equipped',10,0,22,'#ffffff')});
+  else if(own)button('act',ax,ay,aw,52,'Equip',{fs:24,bg:UIC.green,col:'#a6f06a'});
+  else if(buy&&pr){const ok=S.dev||have>=pr;
+   button('act',ax,ay,aw,52,'',{bg:UIC.green,col:'#a6f06a',disabled:!ok,why:[it.coins?'Not enough coins':'Not enough gems','You need '+fmtN(pr-have)+' more'],draw:()=>{
+    const s=fmtN(pr),c=ok?INK:UIC.dis,W2=dW('Buy',24)+16+26+dW(s,24);let x=-W2/2;dtxt('Buy',x,0,24,c,'left');x+=dW('Buy',24)+16;
+    if(it.coins)coinIcon(x+10,0,10,0);else gemShape(x+10,0,10,'#20b8c9');dtxt(s,x+26,0,24,c,'left')}});
+   if(!ok)txt('You need '+fmtN(pr-have)+' more',cx,ay+68,14,'#ff9aa8','center',false)}
+  else shopFlat(ax,ay,aw,52,'rgba(255,255,255,.1)',()=>{const g=srcTag(it),s='Locked',W2=dW(s,22)+30;uiIcon('lock',-W2/2+9,0,10);dtxt(s,-W2/2+28,0,22,'#d8d5ea','left')});
+  if(this.mt>0)txt(fitStr(this.msg,W-40,15),cx,ay-16,15,'#ffd45e','center',false)},
+ // ---- WHEEL: the two wheels as tiles (the wheel, its name, what you spin with), then the ticket swap and the prize
+ // shelf. The right panel is the odds, MOST COMMON FIRST, read live off the wheel tables (oddsRows/oddsBand, else
+ // segW/oddsTxt) so this list follows whatever the wheel's own weights do.
+ drawWheelTab(){const prem=!!this.wp&&pwOn(),segs=(prem?PWHEEL:WHEEL)||[],X=SHL.x,Y=SHL.y,W=SHL.w;
+  const ws=ITEMS.filter(i=>srcOf(i)=='wheel'),ps=ITEMS.filter(i=>srcOf(i)=='prem'),cnt=a=>a.filter(i=>!!S.own[i.id]).length;
+  const two=pwOn(),tw2=two?Math.floor((W-36)/2):W-24,th2=238,ty=Y+18;
+  // the small "how many of this wheel's prizes you have" in a tile's corner
+  const have=(a,w,top,c)=>{const s=cnt(a)+'/'+a.length,fw=txtW(s,14);tickIcon(w/2-fw-24,top+18,5.5,c);txt(s,w/2-12,top+19,14,c,'right',false)};
+  button('wheel',X+12,ty,tw2,th2,'',{bg:(S.dev||S.tix>0)?'#ffe9a8':'#ffffff',draw:(w,h)=>{const fh=UI.face.h,top=-fh/2;
+   miniWheel(0,top+86,62,false);dtxt('Prize Wheel',0,top+fh-62,22,INK);have(ws,w,top,'#6d6982');
+   const s='x'+curTxt(S.tix),W2=26+dW(s,20);tixIcon(-W2/2+11,top+fh-26,11);dtxt(s,-W2/2+26,top+fh-26,20,INK,'left')}});
+  if(two)button('gopw',X+24+tw2,ty,tw2,th2,'',{bg:'#2a1450',draw:(w,h,sel)=>{const fh=UI.face.h,top=-fh/2,c=sel?'#3a1470':'#ffd45e';
+   miniWheel(0,top+86,62,true);dtxt('Premium',0,top+fh-62,22,c);have(ps,w,top,sel?'#3a1470':'#cfc8ee');
+   const s=''+PWHEEL_COST,W2=24+dW(s,20);gemShape(-W2/2+9,top+fh-26,10,'#5ff4ff');dtxt(s,-W2/2+24,top+fh-26,20,c,'left')}});
+  // coins -> a ticket: [coin] 500 -> [ticket] +1, and how many swaps are left today. Greyed (with the reason on a tap)
+  // when it can't be done right now, instead of a sentence in its place.
+  {const ok=canBuyTix(),left=tixBuyLeft();
+   button('buytix',X+12,ty+th2+14,W-24,48,'',{disabled:!ok,why:left?['Not enough coins','A ticket costs '+fmtN(TIX_COST)+' coins']:['No more today',TIX_BUY_MAX+' ticket swaps a day'],draw:w=>{const c=ok?INK:UIC.dis,cw=dW(fmtN(TIX_COST),20);
+    coinIcon(-w/2+30,0,10,0);dtxt(fmtN(TIX_COST),-w/2+46,0,20,c,'left');
+    ctx.strokeStyle=c;ctx.lineWidth=2.5;ctx.lineCap='round';ctx.lineJoin='round';const ax=-w/2+60+cw;ctx.beginPath();ctx.moveTo(ax,0);ctx.lineTo(ax+20,0);ctx.moveTo(ax+14,-5);ctx.lineTo(ax+20,0);ctx.lineTo(ax+14,5);ctx.stroke();
+    tixIcon(ax+42,0,11);dtxt('+1',ax+58,0,20,c,'left');txt(left+' left today',w/2-16,1,14,ok?'#54506a':UIC.dis,'right',false)}})}
+  button('seewheel',X+12,ty+th2+74,W-24,48,'',{bg:'#8dd3ff',draw:w=>{const s='Wheel prizes',W2=30+dW(s,20);uiIcon('mbox',-W2/2+11,0,12);dtxt(s,-W2/2+30,0,20,INK,'left');
+   ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(w/2-26,-6);ctx.lineTo(w/2-20,0);ctx.lineTo(w/2-26,6);ctx.stroke()}});
+  if(this.mt>0)txt(fitStr(this.msg,W-40,15),X+W/2,Y+SHL.h-14,15,'#ffd45e','center',false);
+  // ---- the odds
+  const R=SHR,cx=R.x+R.w/2;resCard(R.x,R.y,R.w,R.h,'#ffb02e');
+  const bw=Math.floor((R.w-40)/(pwOn()?2:1));
+  button('od_f',R.x+16,R.y+18,bw,38,'',{bg:prem?'#ffffff':'#8dd3ff',draw:w=>{miniWheel(-w/2+22,0,12,false);txt('Prize Wheel',10,1,15,INK,'center',false)}});
+  if(pwOn())button('od_p',R.x+24+bw,R.y+18,bw,38,'',{bg:prem?'#8dd3ff':'#ffffff',draw:w=>{miniWheel(-w/2+22,0,12,true);txt('Premium',10,1,15,INK,'center',false)}});
+  txt('ODDS',cx,R.y+78,14,'#c3bfd4','center',false);
   // oddsRows()/oddsBand() belong to the wheel - this list borrows them so the shop and the wheel's own odds popup can
   // never print different numbers. segW/oddsTxt is only the fallback if the wheel ever stops exposing them.
   const tot=segs.reduce((a,x)=>a+segW(x),0)||1,
    so=typeof oddsRows=='function'?oddsRows(segs):segs.map((s,i)=>({s,i,p:segW(s)/tot*100})).sort((a,b)=>b.p-a.p||a.i-b.i),
-   band=r=>typeof oddsBand=='function'?oddsBand(r.p):oddsTxt(r.s,tot);
-  so.forEach((e,i)=>{const sg=e.s,ry=178+i*32;ctx.fillStyle=i%2?'rgba(255,255,255,.05)':'rgba(255,255,255,.11)';rr(576,ry-14,328,28,8);ctx.fill();
-   ctx.fillStyle=sg.col;ctx.beginPath();ctx.arc(594,ry,8,0,7);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=1.5;ctx.stroke();
-   // 30px of lane for the icon, not 22: the Power Card segment's icon is a wide card and used to touch its own label
-   segIcon(sg,620,ry,18);txt(fitStr(sg.n,164,14),650,ry+1,14,'#fff','left',false);
-   txt(band(e),898,ry+1,15,'#ffd45e','right',false)});
-  txt(prem?'Duplicates turn into gems.':'Every spin pays out something.',740,Math.min(486,186+segs.length*32),14,'#cfccdd',undefined,false)},
- drawPacks(){const ps=packProducts(),n=ps.length,cw=Math.floor((512-(n-1)*10)/n);
-  // gold on Saw Mill's cream sky measured about 1.6:1 - this strapline needs the same plate the rest of the shop got
-  {const s='THREE PACKS. THAT’S THE WHOLE STORE.',w=txtW(s,15)+28;hudPill(GX+GW/2-w/2,138,w,30);txt(s,GX+GW/2,153,15,'#ffd45e')}
-  ps.forEach((p,k)=>{const x=24+k*(cw+10),own=prodOwned(p),th=WORLDS[bwWorldOf(p)];
-   button('pr_'+PRODUCTS.indexOf(p),x,170,cw,250,'',{bg:own?'#c8f5cf':'#ffffff',draw:(bw,bh,sel)=>{
-    // the world's own sky, so each pack card is instantly the colour of the thing it sells
-    ctx.save();rr(-bw/2+7,-bh/2+7,bw-14,66,10);ctx.clip();const g=ctx.createLinearGradient(0,-bh/2+7,0,-bh/2+73);
-    g.addColorStop(0,th.bg[0]);g.addColorStop(1,th.bg[1]);ctx.fillStyle=g;ctx.fillRect(-bw/2+7,-bh/2+7,bw-14,66);
-    ctx.fillStyle=th.mid;ctx.beginPath();ctx.ellipse(-bw*0.2,-bh/2+80,bw*0.4,26,0,0,7);ctx.fill();
-    ctx.fillStyle=th.tile;ctx.fillRect(-bw/2+7,-bh/2+62,bw-14,11);ctx.fillStyle=th.top;ctx.fillRect(-bw/2+7,-bh/2+62,bw-14,4);
-    drawSq(0,-bh/2+62,30,gtime,{c:(p.items||[])[0],h:'h_none'});ctx.restore();
-    if(p.tag){ctx.fillStyle='#ffd45e';rr(-bw/2+9,-bh/2+9,86,19,8);ctx.fill();txt(p.tag,-bw/2+52,-bh/2+19,13,'#3a1470','center',false)}
-    txt(p.n.replace(' Supporter',''),0,-bh/2+94,17,'#1d1a2e','center',false);
-    txt(th.n,0,-bh/2+114,13,'#6d6982','center',false);
-    // what is actually in it, counted by kind - the one line a player needs before opening the detail panel
-    packBlurb(p).forEach((l,i)=>txt(l,0,-bh/2+138+i*18,13,'#3f3b52','center',false));
-    ctx.fillStyle='#27b865';rr(-52,bh/2-40,104,28,14);ctx.fill();
-    txt(own?'Play':priceTxt(p),0,bh/2-26,16,'#fff','center',false)}})});
-  const s=UI.selId||'',p=this.panelProduct();
-  if(!p){txt('PACKS',740,150,30,'#fff');
-   wrapText('One bonus world plus its cosmetics. Buy once, keep forever.',330,16).forEach((l,i)=>txt(l,740,190+i*22,16,'#d8d5ea',undefined,false));
-   txt('No forced ads.',740,290,16,'#7bdc3b',undefined,false)}
-  else this.prodPanel(p);
-  if(this.mt>0)txt(this.msg,740,424,15,'#ffd45e');
-  // MORE WORLDS came off the main menu and lives here, where the three packs are already sold. This is the door to the
-  // full showcase (SCREENS.worlds), so the "there are more worlds to climb" job it did on the menu is not lost.
-  button('seeworlds',24,432,268,42,'See the bonus worlds',{fs:17,bg:'#e7dcff',acc:'#b98cff'});
-  button('restore',620,452,240,40,'Restore Purchases',{fs:16})},
- // ---- GEMS tab: the four consumable tiers, plus the one subscription on its own row underneath them. Both are
- // "currency and membership" rather than content, which is why they share a tab instead of each getting a half-empty one.
- drawGems(){const gs=PRODUCTS.filter(p=>p.gems),sub=PRODUCTS.find(p=>p.type=='sub');
-  // one centred strapline, no left-hand "GEMS" label: the tab above already says Gems, and the two collided
-  // ...and it gets the same plate as the Packs strapline: pale grey on a cream sky is the worst pairing in the screen
-  {const s='For skins, hats, trails, Premium spins and Revives.',w=txtW(s,14)+28;hudPill(GX+GW/2-w/2,138,w,30);txt(s,GX+GW/2,153,14,'#e8e6f5')}
-  // (the gem cards were 96 tall with 10 between rows; 84 and 8 make room for the Revive row - and the ad row under it
-  // when ads are on - without anything dropping off the bottom of the screen)
-  gs.forEach((p,k)=>{const x=24+(k%2)*262,y=168+Math.floor(k/2)*92;
-   button('pr_'+PRODUCTS.indexOf(p),x,y,252,84,'',{bg:'#ffffff',draw:(bw,bh)=>{
-    if(p.tag){ctx.fillStyle='#ffd45e';rr(bw/2-96,-bh/2+7,88,19,8);ctx.fill();txt(p.tag,bw/2-52,-bh/2+17,13,'#3a1470','center',false)}
-    const n=p.gems>=700?3:p.gems>=250?2:1;for(let i=0;i<n;i++)gemShape(-bw/2+40+(i-(n-1)/2)*17,2+(i%2)*6,13,'#20b8c9');
-    txt(p.n,-bw/2+78,-6,19,'#1d1a2e','left',false);
-    ctx.fillStyle='#27b865';rr(bw/2-104,10,96,26,13);ctx.fill();txt(priceTxt(p),bw/2-56,23,16,'#fff','center',false)}})});
+   band=r=>typeof oddsBand=='function'?oddsBand(r.p):oddsTxt(r.s,tot),rx=R.x+16,rw=R.w-32;
+  so.forEach((e,i)=>{const sg=e.s,ry=R.y+104+i*34;ctx.fillStyle=i%2?'rgba(255,255,255,.04)':'rgba(255,255,255,.09)';rr(rx,ry-15,rw,30,9);ctx.fill();
+   ctx.fillStyle=sg.col;ctx.beginPath();ctx.arc(rx+16,ry,7,0,7);ctx.fill();
+   // 30px of lane for the icon: the Power Card segment's icon is a wide card and used to touch its own label
+   segIcon(sg,rx+44,ry,18);txt(fitStr(sg.n,rw-150,14),rx+72,ry+1,14,'#fff','left',false);
+   txt(band(e),rx+rw-12,ry+1,15,'#ffd45e','right',false)});
+  txt(prem?'Duplicates turn into gems.':'Every spin pays out something.',cx,Math.min(R.y+R.h-24,R.y+104+segs.length*34+4),14,'#cfccdd','center',false)},
+ // ---- PACKS: three pack tiles (the world's sky with the pack's skin in it, the name, what is in it as pictures and
+ // numbers, the price), the door to the bonus-world showcase, and the pack panel
+ drawPacks(){const ps=packProducts(),n=ps.length,X=SHL.x,Y=SHL.y,W=SHL.w,gap=12,cw=Math.floor((W-24-(n-1)*gap)/n),ch=300,pp=this.panelProduct();
+  ps.forEach((p,k)=>{const x=X+12+k*(cw+gap),own=prodOwned(p),th=WORLDS[bwWorldOf(p)],pkd=!!pp&&pp===p;
+   button('pr_'+PRODUCTS.indexOf(p),x,Y+18,cw,ch,'',{bg:own?'#c8f5cf':'#ffffff',draw:(bw,bh,sel)=>{const fh=UI.face.h,top=-fh/2;
+    if(pkd&&!sel){ctx.strokeStyle='#ff9f1a';ctx.lineWidth=3;rr(-bw/2+2.5,top+2.5,bw-5,fh-5,12);ctx.stroke()}
+    // the world's own sky, so each pack is instantly the colour of the thing it sells
+    ctx.save();rr(-bw/2+8,top+8,bw-16,118,10);ctx.clip();const g=ctx.createLinearGradient(0,top+8,0,top+126);
+    g.addColorStop(0,th.bg[0]);g.addColorStop(1,th.bg[1]);ctx.fillStyle=g;ctx.fillRect(-bw/2+8,top+8,bw-16,118);
+    ctx.fillStyle=th.mid;ctx.beginPath();ctx.ellipse(-bw*0.2,top+128,bw*0.42,30,0,0,7);ctx.fill();
+    ctx.fillStyle=th.tile;ctx.fillRect(-bw/2+8,top+110,bw-16,16);ctx.fillStyle=th.top;ctx.fillRect(-bw/2+8,top+110,bw-16,5);
+    drawSq(0,top+110,46,gtime,{c:(p.items||[])[0],h:'h_none'});ctx.restore();
+    if(p.tag){ctx.fillStyle='#ffd45e';rr(-bw/2+12,top+13,dW(p.tag,13)+16,20,10);ctx.fill();dtxt(p.tag,-bw/2+20,top+23,13,'#3a1470','left')}
+    dtxt(fitStr(p.n.replace(' Supporter',''),bw-16,20),0,top+150,20,INK);
+    packIcons(p,0,top+186);
+    if(own){shopPill(0,top+fh-30,110,32,'#1f8a4c',()=>{uiIcon('play',-24,0,8);dtxt('Play',8,0,18,'#ffffff')})}
+    else shopPill(0,top+fh-30,110,32,'#27b865',()=>dtxt(priceTxt(p),0,0,dFit(priceTxt(p),18,96),'#ffffff'))}})});
+  // MORE WORLDS came off the main menu and lives here, where the three packs are sold: the door to the full showcase
+  button('seeworlds',X+W/2-130,Y+18+ch+16,260,46,'Bonus worlds',{fs:19,bg:'#e7dcff',ic:'world'});
+  if(this.mt>0&&!pp)txt(fitStr(this.msg,W-40,15),X+W/2,Y+SHL.h-14,15,'#ffd45e','center',false);
+  const R=SHR,cx=R.x+R.w/2;
+  if(!pp){resCard(R.x,R.y,R.w,R.h,SHOP_TABC.p);uiIcon('pack',cx,R.y+74,30);dtxt('Packs',cx,R.y+136,28,'#ffffff');
+   shopLines([['world','A bonus world in each'],['sq','Skins, a hat and a trail'],['tick','Buy once, keep forever']],R.x+52,R.y+184);
+   txt('No forced ads.',cx,R.y+300,16,'#7bdc3b','center',false)}
+  else this.prodPanel(pp);
+  this.restoreKey()},
+ // ---- GEMS: the four gem tiles, the Club, the Revive row (bought WITH gems), and the ad row when ads are on
+ drawGems(){const gs=PRODUCTS.filter(p=>p.gems),sub=PRODUCTS.find(p=>p.type=='sub'),X=SHL.x,Y=SHL.y,W=SHL.w,pp=this.panelProduct(),
+   n=gs.length,gap=10,cw=Math.floor((W-24-(n-1)*gap)/n),ch=166;
+  const rim=(on,sel,bw,fh,top)=>{if(on&&!sel){ctx.strokeStyle='#ff9f1a';ctx.lineWidth=3;rr(-bw/2+2.5,top+2.5,bw-5,fh-5,12);ctx.stroke()}};
+  gs.forEach((p,k)=>{const x=X+12+k*(cw+gap);
+   button('pr_'+PRODUCTS.indexOf(p),x,Y+18,cw,ch,'',{bg:'#ffffff',draw:(bw,bh,sel)=>{const fh=UI.face.h,top=-fh/2;rim(pp===p,sel,bw,fh,top);
+    gemPile(k+1,0,top+50,16);
+    if(p.tag){const tw=dW(p.tag,12)+14;ctx.fillStyle='#ffd45e';rr(-tw/2,top-9,tw,19,9.5);ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.stroke();dtxt(p.tag,0,top+1,12,'#3a1470')}
+    dtxt(p.n,0,top+98,dFit(p.n,19,bw-14),INK);
+    shopPill(0,top+fh-26,bw-24,32,'#27b865',()=>dtxt(priceTxt(p),0,0,dFit(priceTxt(p),17,bw-36),'#ffffff'))}})});
+  let y=Y+18+ch+14;
   if(sub){const own=clubOn();
-   button('pr_'+PRODUCTS.indexOf(sub),24,354,514,64,'',{bg:'#2a1450',draw:(bw,bh,sel)=>{const tc=sel?'#3a1470':'#ffd45e';
-    crownIcon(-bw/2+40,-2,20);txt(sub.n,-bw/2+70,-11,19,tc,'left',false);
-    // clipped to the gap before the price chip so the perk line can never run underneath it
-    txt(fitStr('+10 gems a day · 2x coins · weekly Premium spin · monthly skin',bw-190,13),-bw/2+70,11,13,sel?'#3a1470':'#d8d5ea','left',false);
-    ctx.fillStyle=own?'#9a98aa':tc;rr(bw/2-112,-13,104,26,13);ctx.fill();
-    txt(own?'Member':priceTxt(sub),bw/2-60,0,15,own?'#fff':(sel?'#ffd45e':'#3a1470'),'center',false)}})}
-  // REVIVE ITEMS (see REVIVE ITEMS by the save): the one thing on this tab bought WITH gems rather than for money, so it is
-  // its own row with a gem price, and its buy keys live in the panel on the right behind the shop's usual confirm
-  {const n=S.rev|0;button('rv',24,428,514,40,'',{bg:'#ffe3e8',acc:'#ff4d6d',draw:(bw,bh,sel)=>{uiIcon('revive',-bw/2+24,0,10);
-   txt('Revive',-bw/2+44,1,18,'#1d1a2e','left',false);txt('Keep an Endless run going',-bw/2+118,1,14,'#54506a','left',false);
-   txt('x'+n,bw/2-118,1,16,n?'#1d1a2e':'#8a87a0','right',false);
-   ctx.fillStyle='#27b865';rr(bw/2-100,-12,92,24,12);ctx.fill();gemShape(bw/2-82,0,7,'#ffffff');txt(''+REV_COST,bw/2-70,1,15,'#fff','left',false)}})}
-  // REWARDED AD (see REWARDED ADS for why AD_GEMS is so small): under the Revive row, the full width of the shelf, and only
-  // when an ad can play right now (or for a Club member, who needs none)
-  if(adOn('gems'))button('adgems',24,476,514,38,'',{bg:'#cfe3ff',disabled:adBusy(),draw:bw=>{const club=clubOn(),n=adLeft('gems')+' left today';
-   uiIcon(adIc(),-bw/2+24,0,9);txt(club?'Club: free gems':'Watch an ad for gems',-bw/2+44,1,17,'#1d1a2e','left',false);
-   gemShape(bw/2-150,0,9,'#20b8c9');txt('+'+AD_GEMS,bw/2-136,1,17,'#1d1a2e','left',false);txt(n,bw/2-14,1,14,'#54506a','right',false)}});
-  const s=UI.selId||'',p=this.panelProduct();
-  if(!p){txt('GEMS & CLUB',740,150,28,'#fff');
-   coinIcon(600,196,9,gtime*2);txt('From playing levels',616,197,15,'#ffd45e','left',false);
-   gemShape(600,226,9,'#5ff4ff');txt('From gems, new stars and the wheel',616,227,15,'#8dd3ff','left',false);
-   txt('No forced ads.',740,280,16,'#7bdc3b',undefined,false)}
-  else if(p.rv)this.revPanel();
-  else this.prodPanel(p);
-  const isSub=p&&p.type=='sub';
-  if(!isSub&&this.mt>0)txt(this.msg,740,424,15,'#ffd45e');
-  button('restore',620,452,240,40,'Restore Purchases',{fs:16})},
- // ---- the right-hand detail panel, shared by both product tabs. One function, so a pack and a gem tier can never
- // drift into two different-looking panels.
- // WHICH PRODUCT THE RIGHT-HAND PANEL SHOWS. It used to be read straight off UI.selId - the panel existed only
- // while a product card was the selection. But the panel has buttons of its own (Terms of Use, Privacy Policy,
- // Manage), and a tap is two frames: the finger landing moves the selection onto the button, the next frame draws
- // the panel - and with a button selected instead of a product there was no panel, so the button vanished before
- // the tap could land on it, and uiNav fell back to the first button on screen. Owner on an iPad: 'it highlights
- // the back button and gets off the club, so it ain't doing anything'. Reproduced exactly through the real input
- // path. The panel now remembers its product, together with the tab it belongs to, so switching tab clears it.
- panelProduct(){const s=UI.selId||'';
-  if(s.startsWith('pr_')){const i=+s.slice(3);if(PRODUCTS[i])this.pSel={cat:this.cat,i}}
-  if(s=='rv')this.pSel={cat:this.cat,rv:1}; // the Revive row: not a PRODUCT (no App Store id), its own panel - revPanel
-  return this.pSel&&this.pSel.cat===this.cat?(this.pSel.rv?{rv:1}:PRODUCTS[this.pSel.i]):null},
- // ---- REVIVE: what it does, the cost of using one, how many you hold, and the two buys (1, or the 3-pack). Each buy
- // opens the same CONFIRM PURCHASE panel a gem cosmetic does.
- revPanel(){const n=S.rev|0;uiIcon('revive',740,124,20);txt('REVIVE',740,166,28,'#ffd45e');
-  wrapText('Fall in Endless and keep climbing: back on a safe ledge, lava pushed down. One per run.',330,15).slice(0,3).forEach((l,i)=>txt(l,740,206+i*20,15,'#fff',undefined,false));
-  txt('Revived runs don’t count for the leaderboard.',740,264,14,'#ffb35c',undefined,false);
-  txt(n>=REV_MAX?'You have '+n+' (the most you can hold)':'You have '+n+(n==1?' Revive':' Revives'),740,290,15,'#d8d5ea',undefined,false);
-  const key=(id,x,k,lab,tag)=>{const ok=canBuyRev(k),c=revCost(k);
-   button(id,x,308,156,56,'',{bg:ok?'#c8f5cf':'#ffffff',disabled:!ok,why:(S.rev|0)+k>REV_MAX?['That’s the most','You can hold '+REV_MAX+' Revives']:['Not enough gems',lab+' costs '+c+' gems'],draw:()=>{
-    txt(lab,0,-10,17,ok?'#1d1a2e':'#6d6982','center',false);gemShape(-16,12,7,'#20b8c9');txt(''+c,-6,13,16,ok?'#1d1a2e':'#6d6982','left',false);
-    if(tag){ctx.fillStyle='#ffd45e';rr(28,-34,58,17,8);ctx.fill();txt(tag,57,-25,12,'#3a1470','center',false)}}})};
-  key('rv_1',580,1,'1 Revive');key('rv_3',744,REV_PACK[0],REV_PACK[0]+' Revives','SAVE '+(REV_PACK[0]*REV_COST-REV_PACK[1]));
-  txt('Also found in the Day 7 daily reward chest.',740,386,14,'#d8d5ea',undefined,false)},
- prodPanel(p){
-  // the panel stacks downward from the perk list instead of on fixed rows, so the price line and the "Click again to buy"
-  // message keep a real gap however many lines the perks wrap to
-  if(p.type=='sub'){const mem=clubOn();crownIcon(740,158,24);txt(p.n,740,202,28,'#ffd45e');
-   const perks=['+10 gems every day','2x coins (3x with the Coin Doubler)','1 free Premium Wheel spin a week','3 exclusive Club skins, one unlocked each month','Gold Club name badge'];let py=230;
-   // the bullet list is centred as a BLOCK on the panel (740): left-aligned text, but equal space either side of it
-   const pl=perks.map(l=>wrapText(l,300,13)),pw=16+Math.max(...pl.flat().map(s=>txtW(s,13))),bx=Math.round(740-pw/2)+4;
-   pl.forEach(ln=>{ctx.fillStyle='#7bdc3b';ctx.beginPath();ctx.arc(bx,py-1,4,0,7);ctx.fill();ln.forEach(s=>{txt(s,bx+12,py,13,'#fff','left',false);py+=16});py+=2});
-   const prY=clamp(py+18,340,356);
-   txt(mem?'You are a Club member':priceTxt(p),740,prY,24,mem?'#7bdc3b':'#ffd45e');
-   let ny=prY+32;
-   // MEMBERS get a real button to manage or cancel, instead of being told to go dig through Settings. It
-   // opens Apple's own subscription sheet. Non-members keep the renewal terms Apple requires on a purchase screen.
-   if(mem){if(window.HopNative&&HopNative.manageSubscriptions)button('manage',580,ny-14,320,34,'Manage / Cancel Subscription',{fs:14})}
-   else if(this.mt>0)txt(this.msg,740,ny,14,'#ffd45e',undefined,false);
-   else{const rl=wrapText('Renews monthly. Cancel anytime in Settings > Apple ID > Subscriptions.',330,13);rl.forEach((l,i)=>txt(l,740,ny-5+i*15,13,'#b9b6c6',undefined,false));ny+=(rl.length-1)*15}
-   // The daily-gems timer used to sit at y<=410, right on top of the Terms/Privacy row at 412. It only draws
-   // now when it genuinely clears that row, and never in the member view where the Manage button lives.
-   if(!mem&&dayNum(S.clubDay)>=todaySeed()&&ny+20<=396)txt('Next +10 gems in '+cdStr(),740,ny+20,13,'#ffd45e',undefined,false);
-   // Apple requires Terms of Use + Privacy Policy links on the subscription screen
-   // 34 tall, not 28: at landscape-phone scale a 28px row is about 19 CSS px, too small to hit reliably
-   button('terms',580,412,156,36,'Terms of Use',{fs:14});button('privacy',744,412,156,36,'Privacy Policy',{fs:14}); // 580..900, centred on the panel's 740
-   if(S.dev)button('devclub',660,94,160,26,clubOn()?'DEV: unsub':'DEV: sub free',{fs:12,bg:'#c8f5cf'});return}
-  const own=prodOwned(p);txt(p.n,740,126,26,'#fff');
-  // a pack shows every cosmetic in it, ticked off one by one, so "what am I actually buying" is answered on the card
-  if(p.pk){const its=(p.items||[]).map(i=>ITEMS.find(x=>x.id==i)).filter(Boolean),per=Math.min(6,its.length),cw2=Math.min(60,Math.floor(330/Math.max(1,per)));
-   txt(WORLDS[bwWorldOf(p)].n+'  ·  '+LEVELS.filter(l=>l.wd==bwWorldOf(p)).length+' bonus levels',740,150,14,'#ffd45e',undefined,false);
-   its.forEach((it,i)=>{const x=740+(i-(its.length-1)/2)*cw2,y=200-Math.abs(Math.sin(gtime*3+i))*10;
-    const g=!!S.own[it.id];ctx.save();if(!g&&!own)ctx.globalAlpha=0.85;
-    if(it.cat=='t')drawItemPreview(it,x,y,20);else if(it.cat=='h')drawSq(x,y+14,26,gtime+i,{c:S.eq.c,h:it.id});else drawSq(x,y+6,34,gtime+i,{c:it.id,h:'h_none'});
-    ctx.restore();
-    // NO 11px name under each icon. Six of them in 330px meant every one but "Moon" was a truncated 11px stub
-    // ("Astronau…", "Space H…", "Meteor …"), which is about 7 CSS px on a landscape phone - the worst text in the
-    // shop. The art says which item it is, the tick says whether it is yours, and p.d below names them all in full.
-    if(g){ctx.strokeStyle='#7bdc3b';ctx.lineWidth=2;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x+cw2/2-13,y-16);ctx.lineTo(x+cw2/2-9,y-12);ctx.lineTo(x+cw2/2-2,y-21);ctx.stroke()}});
-   {const b=packBlurb(p);txt(b[b.length>1?1:0],740,240,14,'#ffd45e',undefined,false)}
-   const ln=wrapText(p.d,330,14);ln.slice(0,5).forEach((l,i)=>txt(l,740,264+i*19,14,'#d8d5ea',undefined,false));
-   if(own)button('playw_'+bwWorldOf(p),660,344,160,44,'Play',{fs:22,bg:'#7bdc3b',col:'#b6ff7a'});
-   else txt(priceTxt(p),740,366,26,'#7bdc3b')}
-  else{gemShape(740,214,34,'#5ff4ff');
-   const ln=wrapText(p.d,320,17);ln.forEach((l,i)=>txt(l,740,286+i*24,17,'#fff',undefined,false));
-   txt(priceTxt(p),740,356,26,'#7bdc3b')}},
- // ---- CONFIRM PURCHASE ---------------------------------------------------------------------------------------
- // The old rule was "tap once to select, tap again to buy", and NOTHING on screen said the first tap had armed
- // anything - so a second tap to look closer spent the coins. One tap now opens this panel instead: the thing by
- // name, what it costs, what you are left with, and two buttons that say what they do. UI.list is emptied first, so
- // while the panel is up the shop behind it cannot be clicked, hovered onto or reached with the keyboard.
+   button('pr_'+PRODUCTS.indexOf(sub),X+12,y,W-24,70,'',{bg:'#2a1450',draw:(bw,bh,sel)=>{const fh=UI.face.h,top=-fh/2,tc=sel?'#3a1470':'#ffd45e';rim(pp===sub,sel,bw,fh,top);
+    crownIcon(-bw/2+42,0,20);dtxt(sub.n,-bw/2+74,0,22,tc,'left');
+    const s=own?'Member':priceTxt(sub),pw=Math.max(104,dW(s,17)+28);
+    shopPill(bw/2-pw/2-14,0,pw,34,own?'#9a98aa':(sel?'#3a1470':'#ffd45e'),()=>dtxt(s,0,0,17,own?'#ffffff':(sel?'#ffd45e':'#3a1470')))}});y+=82}
+  // REVIVE ITEMS (see REVIVE ITEMS by the save): bought WITH gems, so it is its own row; its keys live in its panel
+  {const n=S.rev|0;button('rv',X+12,y,W-24,50,'',{bg:'#ffe3e8',draw:(bw,bh,sel)=>{const fh=UI.face.h,top=-fh/2;rim(!!pp&&pp.rv,sel,bw,fh,top);
+   uiIcon('revive',-bw/2+30,0,12);dtxt('Revive',-bw/2+52,0,20,INK,'left');
+   const s='x'+n;txt(s,bw/2-128,1,16,n?INK:'#8a87a0','right',false);
+   shopPill(bw/2-62,0,96,32,'#27b865',()=>{gemShape(-18,0,7,'#ffffff');dtxt(''+REV_COST,-6,0,17,'#ffffff','left')})}});y+=62}
+  // REWARDED AD (see REWARDED ADS for why AD_GEMS is so small): only when an ad can play now (or for a Club member)
+  if(adOn('gems'))button('adgems',X+12,y,W-24,46,'',{bg:'#cfe3ff',disabled:adBusy(),draw:bw=>{const club=clubOn();
+   uiIcon(adIc(),-bw/2+30,0,11);dtxt(club?'Club gems':'Watch an ad',-bw/2+52,0,19,INK,'left');
+   gemShape(bw/2-146,0,9,'#20b8c9');dtxt('+'+AD_GEMS,bw/2-132,0,19,INK,'left');txt(adLeft('gems')+' left',bw/2-16,1,14,'#54506a','right',false)}});
+  const R=SHR,cx=R.x+R.w/2;
+  if(!pp){resCard(R.x,R.y,R.w,R.h,SHOP_TABC.g);gemPile(3,cx,R.y+78,20);dtxt('Gems',cx,R.y+136,28,'#ffffff');
+   wrapText('For skins, hats, trails, Premium spins and Revives.',R.w-60,15).forEach((l,i)=>txt(l,cx,R.y+170+i*21,15,'#d8d5ea','center',false));
+   ctx.fillStyle='rgba(255,255,255,.06)';rr(R.x+24,R.y+232,R.w-48,84,14);ctx.fill();
+   coinIcon(R.x+50,R.y+258,9,gtime*2);txt('From playing levels',R.x+68,R.y+259,15,'#ffd45e','left',false);
+   gemShape(R.x+50,R.y+290,9,'#5ff4ff');txt('From gems, new stars and the wheel',R.x+68,R.y+291,15,'#8dd3ff','left',false);
+   txt('No forced ads.',cx,R.y+346,16,'#7bdc3b','center',false)}
+  else if(pp.rv)this.revPanel();
+  else this.prodPanel(pp);
+  if(this.mt>0&&!(pp&&(pp.type=='sub'||pp.rv)))txt(fitStr(this.msg,R.w-40,15),cx,R.y+R.h-122,15,'#ffd45e','center',false);
+  this.restoreKey()},
+ restoreKey(){const R=SHR;button('restore',R.x+R.w/2-110,R.y+R.h-58,220,40,'Restore Purchases',{fs:16})},
+ // WHICH PRODUCT THE RIGHT-HAND PANEL SHOWS: the one last tapped (or reached with the keyboard) on THIS tab. It used to
+ // be read straight off UI.selId, and the panel's own buttons (Terms of Use, Privacy Policy, Manage) vanished the
+ // moment a finger landed on them - the iPad report in smk/shoptap.js. Remembered with its tab, so a tab switch clears it.
+ panelProduct(){const p=this.pSel;return p&&p.cat===this.cat?(p.rv?{rv:1}:PRODUCTS[p.i]||null):null},
+ // ---- REVIVE: what it does, the leaderboard rule, how many you hold, and the two buys (1, or the 3-pack), each behind
+ // the same CONFIRM PURCHASE a gem cosmetic uses
+ revPanel(){const R=SHR,cx=R.x+R.w/2,n=S.rev|0;resCard(R.x,R.y,R.w,R.h,'#ff4d6d');
+  uiIcon('revive',cx,R.y+56,22);dtxt('Revive',cx,R.y+108,28,'#ffd45e');
+  wrapText('Fall in Endless and keep climbing: back on a safe ledge, lava pushed down. One per run.',R.w-50,15).slice(0,3).forEach((l,i)=>txt(l,cx,R.y+144+i*20,15,'#ffffff','center',false));
+  txt('Revived runs don’t count for the leaderboard.',cx,R.y+210,14,'#ffb35c','center',false);
+  {const s=n>=REV_MAX?'x'+n+'  (the most you can hold)':'You have x'+n,w=txtW(s,15)+30;chip(cx-w/2,R.y+232,w,28,{});txt(s,cx,R.y+247,15,'#ffffff','center',false)}
+  const key=(id,x,k,lab,tag)=>{const ok=canBuyRev(k),c=revCost(k),bw=(R.w-48)/2;
+   button(id,x,R.y+278,bw,60,'',{bg:ok?'#c8f5cf':'#ffffff',disabled:!ok,why:(S.rev|0)+k>REV_MAX?['That’s the most','You can hold '+REV_MAX+' Revives']:['Not enough gems',lab+' costs '+c+' gems'],draw:(w)=>{
+    dtxt(lab,0,-10,18,ok?INK:UIC.dis);gemShape(-14,13,7,'#20b8c9');dtxt(''+c,-4,13,17,ok?INK:UIC.dis,'left');
+    if(tag){const tw=dW(tag,12)+14;ctx.fillStyle='#ffd45e';rr(w/2-tw-4,-38,tw,19,9.5);ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.stroke();dtxt(tag,w/2-tw/2-4,-28.5,12,'#3a1470')}}})};
+  key('rv_1',R.x+16,1,'1 Revive');key('rv_3',R.x+R.w/2+8,REV_PACK[0],REV_PACK[0]+' Revives','SAVE '+(REV_PACK[0]*REV_COST-REV_PACK[1]));
+  txt('Also in the Day 7 daily reward chest.',cx,R.y+366,14,'#d8d5ea','center',false);
+  if(this.mt>0)txt(fitStr(this.msg,R.w-40,15),cx,R.y+R.h-80,15,'#ffd45e','center',false)},
+ // ---- the PRODUCT PANEL, shared by the Packs and Gems tabs: one function, so a pack and a gem tier can never drift apart
+ prodPanel(p){const R=SHR,cx=R.x+R.w/2,ax=R.x+30,aw=R.w-60,ay=R.y+R.h-130;
+  if(p.type=='sub')return this.clubPanel(p);
+  const own=prodOwned(p);
+  if(p.pk){const wd=bwWorldOf(p),its=(p.items||[]).map(i=>ITEMS.find(x=>x.id==i)).filter(Boolean),cw2=Math.min(52,Math.floor((R.w-40)/Math.max(1,its.length)));
+   resCard(R.x,R.y,R.w,R.h,SHOP_TABC.p);
+   dtxt(fitStr(p.n,R.w-36,26),cx,R.y+40,dFit(p.n,26,R.w-36),'#ffffff');
+   {const s=WORLDS[wd].n+'  ·  '+LEVELS.filter(l=>l.wd==wd).length+' levels',w=txtW(s,15)+26;uiIcon('world',cx-w/2+8,R.y+71,9);txt(s,cx-w/2+24,R.y+72,15,'#ffd45e','left',false)}
+   // every cosmetic in it, ticked off one by one - the art says which item it is, so no 11px name under each
+   ctx.fillStyle='rgba(6,3,20,.28)';rr(R.x+16,R.y+94,R.w-32,110,14);ctx.fill();
+   its.forEach((it,i)=>{const x=cx+(i-(its.length-1)/2)*cw2,y=R.y+160-Math.abs(Math.sin(gtime*3+i))*8,g=!!S.own[it.id];
+    if(it.cat=='t')drawItemPreview(it,x-4,y-12,18);else if(it.cat=='h')drawSq(x,y+12,24,gtime+i,{c:S.eq.c,h:it.id});else drawSq(x,y+10,32,gtime+i,{c:it.id,h:'h_none'});
+    if(g)tickIcon(x+cw2/2-10,R.y+112,6,'#7bdc3b')});
+   // what else it brings, counted off the product itself (packBlurb), one short line each
+   packBlurb(p).slice(1).forEach((l,i)=>txt(l,cx,R.y+236+i*28,16,i?'#ffd45e':'#d8d5ea','center',false));
+   if(own)button('playw_'+wd,ax,ay,aw,52,'Play',{fs:24,bg:UIC.green,col:'#a6f06a',ic:'play'});
+   else this.buyKey(p,ax,ay,aw);return}
+  // a gem tier: the pile, its name, its one line, Buy
+  resCard(R.x,R.y,R.w,R.h,SHOP_TABC.g);
+  const k=PRODUCTS.filter(q=>q.gems).indexOf(p);gemPile(Math.max(1,k+1),cx,R.y+90,24);
+  if(p.tag){const tw=dW(p.tag,14)+20;ctx.fillStyle='#ffd45e';rr(cx-tw/2,R.y+150,tw,24,12);ctx.fill();dtxt(p.tag,cx,R.y+162,14,'#3a1470')}
+  dtxt(p.n,cx,R.y+204,32,'#ffffff');txt(p.d,cx,R.y+238,16,'#c9c5da','center',false);
+  this.buyKey(p,ax,ay,aw)},
+ // the one Buy key a product gets: "Buy" and its localized App Store price (priceTxt - never a hard-coded string)
+ buyKey(p,x,y,w,lab){const s=priceTxt(p);lab=lab||'Buy';
+  button('buyp',x,y,w,52,'',{bg:UIC.green,col:'#a6f06a',draw:()=>{const fs=dFit(lab+'  '+s,22,w-30),W2=dW(lab,fs)+14+dW(s,fs);
+   dtxt(lab,-W2/2,0,fs,INK,'left');dtxt(s,-W2/2+dW(lab,fs)+14,0,fs,'#16602f','left')}})},
+ // ---- THE CLUB. App Store rule 3.1.2: the subscription's name, length and price, and working links to the Terms of Use
+ // (EULA) and the Privacy Policy, right by the Subscribe key. Those two links are NOT optional - never remove them.
+ clubPanel(p){const R=SHR,cx=R.x+R.w/2,mem=clubOn(),ax=R.x+30,aw=R.w-60;
+  resCard(R.x,R.y,R.w,R.h,'#ffd45e');
+  crownIcon(cx,R.y+40,20);dtxt(p.n,cx,R.y+84,26,'#ffd45e');
+  // the perks, each with its own picture, as a block centred on the panel
+  const perks=[['gem','+10 gems every day'],['coin','2x coins (3x with the Coin Doubler)'],['wheel','1 free Premium Wheel spin a week'],['sq','3 exclusive Club skins, one each month'],['crown','Gold Club name badge']];
+  {const pw=26+Math.max(...perks.map(q=>txtW(q[1],14))),bx=Math.round(cx-pw/2);
+   perks.forEach((q,i)=>{const y=R.y+116+i*25,ix=bx+8;
+    if(q[0]=='gem')gemShape(ix,y,7,'#5ff4ff');else if(q[0]=='coin')coinIcon(ix,y,7,0);else if(q[0]=='wheel')miniWheel(ix,y,8,true);else uiIcon(q[0],ix,y,8);
+    txt(q[1],bx+26,y+1,14,'#ffffff','left',false)})}
+  let y=R.y+250;
+  if(mem){shopFlat(ax,y,aw,44,'#1f8a4c',()=>{tickIcon(-70,0,8,'#ffffff');dtxt('You’re a member',10,0,20,'#ffffff')});
+   // MEMBERS get a real key to manage or cancel - Apple's own subscription sheet - instead of digging through Settings
+   if(window.HopNative&&HopNative.manageSubscriptions)button('manage',ax,y+54,aw,40,'Manage / Cancel',{fs:17});
+   else txt('Manage it in Settings > Apple ID > Subscriptions.',cx,y+74,13,'#b9b6c6','center',false)}
+  else{this.buyKey(p,ax,y,aw,'Subscribe');
+   // the renewal terms Apple wants on the purchase screen (a message from a tap takes their place for a moment)
+   if(this.mt>0)txt(fitStr(this.msg,R.w-36,14),cx,y+70,14,'#ffd45e','center',false);
+   else wrapText('Renews monthly. Cancel anytime in Settings > Apple ID > Subscriptions.',R.w-48,13).slice(0,2).forEach((l,i)=>txt(l,cx,y+66+i*16,13,'#b9b6c6','center',false));
+   if(dayNum(S.clubDay)>=todaySeed())txt('Next +10 gems in '+cdStr(),cx,y+106,13,'#ffd45e','center',false)}
+  // Terms of Use + Privacy Policy: 36 tall (at landscape-phone scale a 28px row is about 19 CSS px, too small to hit)
+  {const bw=(R.w-44)/2,by=R.y+R.h-108;button('terms',R.x+16,by,bw,38,'Terms of Use',{fs:15});button('privacy',R.x+28+bw,by,bw,38,'Privacy Policy',{fs:15})}
+  if(S.dev)button('devclub',R.x+R.w-150,R.y+14,136,26,mem?'DEV: unsub':'DEV: sub free',{fs:12,bg:'#c8f5cf'})},
+ // ---- CONFIRM PURCHASE. One tap never spends: Buy opens this - the thing, its picture, the price and what you are left
+ // with, and two keys that say what they do. UI.list is emptied first, so while it is up the shop behind it cannot be
+ // clicked, hovered onto or reached with the keyboard.
  ask(o){this.cf=Object.assign({t0:gtime},o);UI.selId='cf_yes';UI.clickId='cf_yes';sfx('click')},
- drawConfirm(){const c=this.cf,it=c.it,pr=c.p,a=clamp((gtime-c.t0)/0.16,0,1);
+ drawConfirm(){const c=this.cf,it=c.it,pr=c.p,a=clamp((gtime-c.t0)/0.16,0,1),sub=!!pr&&pr.type=='sub';
   UI.list.length=0;
   ctx.fillStyle='rgba(8,4,20,'+(0.7*a)+')';ctx.fillRect(0,0,VW,VH);
-  const w=480,h=300,x=VW/2-w/2,y=VH/2-h/2+(1-ease(a))*18;
-  uiPanel(x,y,w,h,{r:24,rim:'#ffd45e'});
-  txt('CONFIRM PURCHASE',VW/2,y+40,24,'#ffd45e');
-  txt('You are about to buy',VW/2,y+78,16,'#d8d5ea',undefined,false);
-  txt(fitStr('"'+(it?it.n:pr.n)+'"',w-72,24),VW/2,y+108,24,'#fff');
-  if(it){const coin=!!it.coins,amt=coin?it.coins:it.cost,have=coin?S.coins:S.bank,lbl=coin?'coins':'gems',pw=txtW(fmtN(amt),26)+34;
-   if(coin)coinIcon(VW/2-pw/2+13,y+148,11,gtime*2);else gemShape(VW/2-pw/2+13,y+148,11,'#5ff4ff');
-   txt(fmtN(amt),VW/2-pw/2+31,y+149,26,'#7bdc3b','left');
-   txt(fmtN(have)+' '+lbl+' now  ->  '+fmtN(have-amt)+' after',VW/2,y+182,15,'#b9b6c6',undefined,false)}
-  else txt(priceTxt(pr)+'  -  charged by the App Store',VW/2,y+156,19,'#7bdc3b');
-  txt('Are you sure?',VW/2,y+(it?208:200),17,'#fff',undefined,false);
-  button('cf_yes',x+34,y+h-64,200,52,'Yes',{fs:24,bg:'#7bdc3b',col:'#b6ff7a'});
-  button('cf_no',x+250,y+h-64,196,52,'Never mind',{fs:19});
+  const w=440,h=318,x=VW/2-w/2,y=VH/2-h/2+(1-ease(a))*18,cx=VW/2;
+  resCard(x,y,w,h,'#ffd45e');
+  txt(sub?'SUBSCRIBE':'CONFIRM PURCHASE',cx,y+30,14,'#c3bfd4','center',false);
+  const nm=it?it.n:pr.n;dtxt(fitStr(nm,w-60,28),cx,y+62,dFit(nm,28,w-60),'#ffffff');
+  // its picture
+  ctx.save();ctx.translate(cx,y+124);
+  if(it&&it.rv)uiIcon('revive',0,0,22);else if(it)shopArt(it,0,0,62);
+  else if(pr.gems)gemPile(Math.max(1,PRODUCTS.filter(q=>q.gems).indexOf(pr)+1),0,0,18);else if(sub)crownIcon(0,0,26);
+  else if(pr.pk)drawSq(0,26,52,gtime,{c:(pr.items||[])[0],h:'h_none'});else uiIcon('cart',0,0,22);
+  ctx.restore();
+  if(it){const coin=!!it.coins,amt=coin?it.coins:it.cost,have=coin?S.coins:S.bank,pw=dW(fmtN(amt),28)+30;
+   if(coin)coinIcon(cx-pw/2+11,y+182,11,gtime*2);else gemShape(cx-pw/2+11,y+182,11,'#5ff4ff');
+   dtxt(fmtN(amt),cx-pw/2+28,y+182,28,'#7bdc3b','left');
+   txt(fmtN(have)+'  →  '+fmtN(have-amt)+(coin?' coins':' gems'),cx,y+212,15,'#b9b6c6','center',false)}
+  else{dtxt(priceTxt(pr),cx,y+182,dFit(priceTxt(pr),28,w-60),'#7bdc3b');txt('Charged by the App Store',cx,y+212,15,'#b9b6c6','center',false)}
+  button('cf_yes',x+30,y+h-76,206,54,sub?'Subscribe':'Buy',{fs:24,bg:UIC.green,col:'#a6f06a'});
+  button('cf_no',x+250,y+h-76,160,54,'Cancel',{fs:20});
   if(UI.selId!='cf_yes'&&UI.selId!='cf_no')UI.selId='cf_yes'},
+ // the item's one action (the panel's key, or a second tap on its tile)
+ itemAct(it){if(S.own[it.id]){S.eq[it.cat]=it.id;save();this.msg='Equipped!';this.mt=1.2;return}
+  // Dev Mode unlocks EVERYTHING, pack and Premium Wheel cosmetics included: one action takes any locked item.
+  if(S.dev){S.own[it.id]=1;S.eq[it.cat]=it.id;sfx('buy');save();this.msg='DEV: unlocked '+it.n;this.mt=1.5;return}
+  if(it.coins&&S.coins>=it.coins)return this.ask({it});
+  if(it.cost&&S.bank>=it.cost)return this.ask({it});
+  // a locked item answers in the same words its panel uses (srcWhy), whatever its source
+  sfx('no');this.msg=it.coins?'Not enough coins':it.cost?'Not enough gems':srcWhy(it)[0];this.mt=2},
+ // a product's one action: Play an owned pack, Buy / Subscribe through CONFIRM PURCHASE
+ prodAct(p){if(prodOwned(p)){if(p.pk&&playBonusWorld(bwWorldOf(p)))return;this.msg=p.type=='sub'?'You are already a member':'You already own this';this.mt=1.5;return}
+  if(!cardPackRoom(p)){this.msg='Power-Ups full (max '+CARD_BUY_MAX+' each). Use some first';this.mt=2.5;sfx('no');return}
+  return this.ask({p})},
  // FEATURED lands ON the card, not just on its tab: shopPageOf finds the page the item flowed onto.
  onBtn(id){
   if(id=='cf_no'){this.cf=null;this.clr();return}
@@ -11370,7 +11459,7 @@ SCREENS.shop={enter(){this.pSel=null;// Ask the App Store for the catalogue the 
    if(coin)S.coins-=amt;else S.bank-=amt;
    S.own[it.id]=1;S.eq[it.cat]=it.id;sfx('buy');confetti(40);toast(it.n+' unlocked!','Equipped','ach');grant('shop');save();this.msg='Bought '+it.n+'!';this.mt=1.5;return}
   if(this.cf)return;
-  if(id=='back')return go('menu');if(id=='pick'){const dp=dailyPickItem();if(dp){this.cat=dp.cat;this.sub='all';this.pg=shopPageOf(dp.cat,'all',dp.id);this.clr();UI.selId='it_'+dp.id}return}
+  if(id=='back')return go('menu');if(id=='pick'){const dp=dailyPickItem();if(dp){this.cat=dp.cat;this.sub='all';this.pg=shopPageOf(dp.cat,'all',dp.id);this.clr();UI.selId='it_'+dp.id;this.iSel={cat:dp.cat,id:dp.id}}return}
   // the filter is KEPT across Skins/Hats/Trails - you stay on OWNED (or PACKS) while you flick between them
   if(id.startsWith('tab_')){this.cat=id.slice(4);this.pg=0;this.clr();return}
   if(id=='wheel')return go('wheel','shop');if(id=='gopw')return go('wheel',{from:'shop',prem:true});
@@ -11378,34 +11467,60 @@ SCREENS.shop={enter(){this.pSel=null;// Ask the App Store for the catalogue the 
   if(id=='gobuy'){this.sub='all';this.pg=0;this.clr();return}
   if(id=='seewheel'){this.cat='c';this.sub='spin';this.pg=0;this.clr();UI.selId=null;return}
   if(id=='od_f'||id=='od_p'){this.wp=id=='od_p';this.clr();return}
-  // "View all benefits": jump to the Packs tab with that pack already open in the detail panel
-  if(id.startsWith('vp_')){this.cat='p';this.pg=0;this.clr();UI.selId=id.replace('vp_','pr_');return}
+  // "Open pack": jump to the Packs tab with that pack already open in the panel
+  if(id.startsWith('vp_')){const i=+id.slice(3);this.cat='p';this.pg=0;this.clr();UI.selId='pr_'+i;this.pSel={cat:'p',i};return}
   if(id.startsWith('sub_')){this.sub=id.slice(4);this.pg=0;this.clr();return}
   if(id=='pg_prev'){this.pg=Math.max(0,this.pg-1);this.clr();return}
   if(id=='pg_next'){this.pg++;this.clr();return}
   if(id=='seeworlds')return go('worlds',{from:'shop'});
   if(id=='restore'){if(!restorePurchases())noNativeBuy();return}
-  if(id=='rv')return; // selecting the Revive row only opens its panel (revPanel); the buys are in there
+  if(id=='rv'){this.pSel={cat:this.cat,rv:1};return} // the Revive row only opens its panel (revPanel); the buys are in there
   if(id=='rv_1'||id=='rv_3'){const k=id=='rv_1'?1:REV_PACK[0];if(!canBuyRev(k)){sfx('no');return}
    return this.ask({it:{n:k==1?'1 Revive':k+' Revives',cost:revCost(k),rv:k}})}
   if(id=='adgems'){adClaim('gems',()=>{S.bank+=AD_GEMS;S.earned+=AD_GEMS;sfx('buy');toast('+'+AD_GEMS+' gems',clubOn()?'Club perk':'Thanks for watching','ach')});return}
   if(id=='buytix'){if(buyTix()){sfx('buy');this.msg='+1 spin ticket';this.mt=1.5}else{sfx('no');this.msg='Not enough coins';this.mt=1.5}return}
   if(id=='devclub'){setClub(!clubOn());this.msg=clubOn()?'DEV: Club active':'DEV: Club off';this.mt=1.5;return}if(id=='terms')return openURL('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/');if(id=='manage'){try{if(window.HopNative&&HopNative.manageSubscriptions)return HopNative.manageSubscriptions()}catch(e){}return openURL('https://apps.apple.com/account/subscriptions')}if(id=='privacy')return openURL('https://l3dprints26.github.io/hopscraper/privacy.html');
   if(id.startsWith('playw_')){playBonusWorld(+id.slice(6));return}
-  if(id.startsWith('pr_')){const p=PRODUCTS[+id.slice(3)];if(prodOwned(p)){if(p.pk&&UI.wasSel&&playBonusWorld(bwWorldOf(p)))return;
-    if(!p.pk){this.msg=p.type=='sub'?'You are already a member':'You already own this';this.mt=1.5}return}
-   if(!cardPackRoom(p)){this.msg='Power-Ups full (max '+CARD_BUY_MAX+' each). Use some first';this.mt=2.5;sfx('no');return}
-   return this.ask({p})}
-  const it=ITEMS.find(i=>'it_'+i.id==id);if(!it)return;if(S.own[it.id]){S.eq[it.cat]=it.id;save();this.msg='Equipped!';this.mt=1.2;return}
-  // Dev Mode unlocks EVERYTHING, pack and Premium Wheel cosmetics included: one tap takes any locked item.
-  if(S.dev){S.own[it.id]=1;S.eq[it.cat]=it.id;sfx('buy');save();this.msg='DEV: unlocked '+it.n;this.mt=1.5;return}
-  // one tap opens the confirm panel (see ask/drawConfirm); the coins only move when it is answered Yes
-  if(it.coins&&S.coins>=it.coins)return this.ask({it});
-  if(it.cost&&S.bank>=it.cost)return this.ask({it});
-  // a locked item explains its route here too, in the same words the card and the detail panel use
-  sfx('no');this.msg=it.coins?'Not enough coins':it.cost?'Not enough gems':it.wheel?'Win it on the free Prize Wheel':
-   it.pack?'Comes with the '+packLabel(it.pack):it.club?'A Hopscraper Club skin':it.ach?'Earn the trophy for it':
-   it.world!=null?'Clear World '+(it.world+1)+' for it':'Win it on the Premium Wheel';this.mt=2}};
+  // the panels' one key
+  if(id=='act'){const it=this.picked();if(it)this.itemAct(it);return}
+  if(id=='buyp'){const p=this.panelProduct();if(p&&!p.rv)this.prodAct(p);return}
+  // a TILE: the first tap picks it (the panel shows it and its one key); tapping the picked tile again is that key
+  if(id.startsWith('pr_')){const i=+id.slice(3),p=PRODUCTS[i];if(!p)return;const again=UI.wasSel&&!!this.pSel&&this.pSel.cat===this.cat&&this.pSel.i===i;
+   this.pSel={cat:this.cat,i};if(again)this.prodAct(p);return}
+  const it=ITEMS.find(i=>'it_'+i.id==id);if(!it)return;
+  const again=UI.wasSel&&!!this.iSel&&this.iSel.cat===this.cat&&this.iSel.id===it.id;this.iSel={cat:this.cat,id:it.id};
+  if(again)this.itemAct(it)}};
+// the shop's two columns: the shelf card under the tabs, and the detail panel
+const SHL={x:20,y:120,w:552,h:410},SHR={x:588,y:70,w:352,h:460};
+// an item's picture, centred on (x,y) in a box about s tall: a skin as itself, a hat on your own skin, a trail streaming
+// behind your square, No Hat / No Trail as the "none" sign
+function shopArt(it,x,y,s){if(!it)return;if(NONE_IDS[it.id])return noneIcon(x,y,s*0.32);
+ if(it.cat=='c')drawSq(x,y+s*0.38,s*0.76,gtime,{c:it.id,h:'h_none'});
+ else if(it.cat=='h')drawSq(x,y+s*0.5,s*0.6,gtime,{c:S.eq.c,h:it.id});
+ else drawItemPreview(it,x-s*0.06,y-s*0.08,s*0.46)}
+// the line under a tile's name: worn, yours, a price, or the lock and where it comes from (srcTag's own label)
+function shopTag(it,x,y,afford){const own=!!S.own[it.id],eq=S.eq[it.cat]==it.id;
+ if(eq){tickIcon(x-14,y,6.5,'#12703c');dtxt('ON',x+5,y,15,'#12703c')}
+ else if(own)tickIcon(x,y,7.5,'#4f7d5d');
+ else if(it.coins||it.cost){const s=fmtN(it.coins||it.cost),w=dW(s,16)+18,c=afford?INK:'#5b576e';
+  if(it.coins)coinIcon(x-w/2+6,y,6.5,0);else gemShape(x-w/2+6,y,6.5,'#20b8c9');dtxt(s,x-w/2+16,y,16,c,'left')}
+ else{const g=srcTag(it),lw=Math.min(txtW(g[0],14),78);lockIcon(x-lw/2-7,y,12,g[1]);txt(fitStr(g[0],78,14),x-lw/2+5,y+1,14,g[1],'left',false)}}
+// a flat plate in the action slot for a state that is not an action (Equipped, Locked, You're a member)
+function shopFlat(x,y,w,h,fill,draw){ctx.save();ctx.fillStyle=fill;rr(x,y,w,h,14);ctx.fill();ctx.translate(x+w/2,y+h/2);draw();ctx.restore()}
+// a price / status pill on a tile, centred on (x,y): one flat fill with an ink edge
+function shopPill(x,y,w,h,fill,draw){ctx.save();ctx.fillStyle=INK;rr(x-w/2-2,y-h/2-2,w+4,h+4,h/2+2);ctx.fill();ctx.fillStyle=fill;rr(x-w/2,y-h/2,w,h,h/2);ctx.fill();ctx.translate(x,y);draw();ctx.restore()}
+// n gems in a little heap (1 = a handful ... 4 = a vault), centred on (x,y)
+function gemPile(n,x,y,s){const P=[[[0,0]],[[-0.55,0.2],[0.55,-0.1]],[[-0.8,0.35],[0.8,0.35],[0,-0.25]],[[-1.15,0.45],[0,0.55],[1.15,0.45],[0,-0.45]]][clamp(n,1,4)-1];
+ for(const q of P)gemShape(x+q[0]*s,y+q[1]*s,s,'#20b8c9')}
+// a pack's contents as pictures and numbers: [world] levels, [skin] n, [hat] n, [trail] n - and a gold "+N perks" line
+// when it carries more than cosmetics (the panel names them)
+function packIcons(p,x,y){const its=(p.items||[]).map(i=>ITEMS.find(q=>q.id==i)).filter(Boolean),L=[['world',LEVELS.filter(l=>l.wd==bwWorldOf(p)).length]];
+ for(const k of['c','h','t']){const n=its.filter(i=>i.cat==k).length;if(n)L.push([{c:'sq',h:'hat',t:'trail'}[k],n])}
+ const gap=10,P=L.map(q=>({q,w:20+dW(''+q[1],17)}));let W=-gap;for(const q of P)W+=q.w+gap;let cx=x-W/2;
+ for(const q of P){uiIcon(q.q[0],cx+8,y,8.5);dtxt(''+q.q[1],cx+19,y,17,INK,'left');cx+=q.w+gap}
+ const k=(p.dbl?1:0)+(p.goldrush?1:0);if(k>0)dtxt('+'+k+(k>1?' perks':' perk'),x,y+26,15,'#b5650a')}
+// the Packs panel's three reasons, each with its picture
+function shopLines(L,x,y){L.forEach((q,i)=>{const yy=y+i*34;if(q[0]=='tick')tickIcon(x,yy,7,'#7bdc3b');else uiIcon(q[0],x,yy,10);txt(q[1],x+22,yy+1,16,'#ffffff','left',false)})}
 
 // ================= PRIZE WHEEL =================
 // (wheelPick/wheelSeg used to live here: a weighted roll that chose the prize, and an equal-wedge lookup that only
