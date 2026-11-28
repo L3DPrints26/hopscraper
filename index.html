@@ -5817,6 +5817,9 @@ function step(dt){if(G.L.es)endFeed();const L=G.L,p=G.player;G.t+=dt;traceTick(d
  S.st.time+=dt;
  const M=G.mods,hardRun=G.mode=='hard'||G.mode=='hspeed',has=k=>!!M&&M.has(k),gs=G.gs||1,ice=has('ice');
  let gmul=1,jmul=1,fmul=1,ajn=hardRun?1:AIRJ+(G.mode=='story'?(G.xjumpBonus||0):0);
+ // PLAYTEST (temporary): a level's own physics override, L.def.px - null on every real level, so each X/WA branch below
+ // is skipped there and the arithmetic is the same as it always was. See PT_PX / PT_WA in the PLAYTEST block.
+ const X=L.def.px||null,WA=X&&X.wa||null,ajv=X&&X.aj?AJV*X.aj:AJV;
  if(has('moon')){gmul=0.55;jmul=0.8}if(has('heavy')){gmul=1.5;jmul=1.16}if(ice)fmul=0.035;
  // World 6 (Low-G Zone): base low gravity for the WHOLE world, independent of the hard-mode modifier system above -
  // set per-level via def.grav/def.jmul, not gated by hard mode. Multiplies (not overrides) whatever the modifiers above set.
@@ -5844,20 +5847,26 @@ function step(dt){if(G.L.es)endFeed();const L=G.L,p=G.player;G.t+=dt;traceTick(d
  const wl=solidAt(L,p.x-3,p.y+3)||solidAt(L,p.x-3,p.y+p.h-3),wr=solidAt(L,p.x+p.w+3,p.y+3)||solidAt(L,p.x+p.w+3,p.y+p.h-3);
  p.wall=p.onG?0:(has('walljump')?(wl?-1:wr?1:0):(wl&&iL?-1:wr&&iR?1:0));
  if(p.wall){p.wallT=0.11;p.wallDir=p.wall}else p.wallT=(p.wallT||0)-dt;
- const wj=p.onG?0:(p.wall||(p.wallT>0?p.wallDir:0));
+ let wj=p.onG?0:(p.wall||(p.wallT>0?p.wallDir:0));
+ if(WA)wj=waStep(L,p,WA,iL,iR,down,dt); // PLAYTEST wall assist: touching is enough to kick (see waStep)
+ if(X&&p.onG)p.ajr=0; // PLAYTEST: a landing ends the short air-jump hold (PT_PX.ajh)
  if(p.onG)p.aj=ajn; // ground only: touching a wall no longer hands the air jumps back
  p.coy=p.onG?0.1:p.coy-dt;if(p.buf>0)p.buf-=dt;if(p.ajFx>0)p.ajFx-=dt;
  if(p.buf>0){
   if(p.coy>0&&!has('walljump')){p.vy=-JV*jmul*gs;p.coy=0;p.buf=0;p.onG=false;p.aj=ajn;p.jt=0.07;onJump('g')}
-  else if(wj&&!p.inN){p.vy=-WJY*jmul*gs;p.vx=-wj*WJX;p.lock=0.05;p.lockDir=-wj;p.face=-wj;p.buf=0;p.wallT=0;p.jt=0.07;onJump('w')}
+  else if(wj&&!p.inN){p.vy=-WJY*jmul*gs;p.vx=-wj*(WA?WA.kx:WJX);p.lock=WA?WA.lock:0.05;p.lockDir=-wj;p.face=-wj;p.buf=0;p.wallT=0;p.jt=WA?WA.jt:0.07;if(WA)waKick(p,WA);onJump('w')}
   // air jump: only replace vy (and drop a bounce-pad launch) if it actually sends you up faster
-  else if(!p.inN&&p.aj>0){p.aj--;p.ajFx=0.25;const nv=gs>0?Math.min(p.vy,-AJV*jmul):Math.max(p.vy,AJV*jmul);if(nv!==p.vy){p.vy=nv;p.bnc=false;p.jt=0.07}p.buf=0;onJump('a')}}
+  // (PLAYTEST: with wall assist a press made just before you reach a wall waits for it - see waAhead)
+  else if(!p.inN&&p.aj>0&&!(WA&&p.buf>dt&&waAhead(L,p,WA))){p.aj--;p.ajFx=0.25;const nf=X&&X.fall&&p.vy*gs>0?p.vy*X.fall:0,nv=gs>0?Math.min(p.vy,-ajv*jmul+nf):Math.max(p.vy,ajv*jmul+nf);if(nv!==p.vy){p.vy=nv;p.bnc=false;p.jt=0.07;if(X&&X.ajh){p.ajr=1;p.ajh=X.ajh}}p.buf=0;onJump('a')}}
+ if(X&&p.ajh>0)p.ajh-=dt; // PLAYTEST: what is left of an air jump's hold boost
+ const hold=X&&X.ajh&&p.ajr?jh&&p.ajh>0:jh; // (PLAYTEST: = jh on every real level)
  // variable jump height: releasing jump cuts the rise, but only after a minimum jump time (a quick/buffered tap isn't a 14px hop)
  if(p.jt>0)p.jt-=dt;else if(!jh&&p.vy*gs<-200&&!p.bnc)p.vy=-200*gs;
  if(p.vy*gs>=0)p.bnc=false;
- p.vy+=gs*((p.vy*gs<0&&(jh||p.bnc||p.jt>0))?GRAVU*(wz&&!p.bnc?wz.gu:1):GRAVD)*gmul*dt;if(p.vy*gs>MAXF)p.vy=MAXF*gs; // (wz.gu: LOW GRAVITY, the held rise only)
+ p.vy+=gs*((p.vy*gs<0&&(hold||p.bnc||p.jt>0))?GRAVU*(wz&&!p.bnc?wz.gu:1):GRAVD)*gmul*dt;if(p.vy*gs>MAXF)p.vy=MAXF*gs; // (wz.gu: LOW GRAVITY, the held rise only)
  if(wz&&wz.gf>0&&p.vy<-WZ_GF_VMAX)p.vy=-WZ_GF_VMAX; // a gravity flip floats you up, slowly - it never throws you
  if(p.wall&&p.vy*gs>SLIDE){p.vy=SLIDE*gs;if(Math.random()<0.18)G.parts.push({x:p.x+(p.wall>0?16:0),y:p.y+12,vx:-p.wall*20,vy:-20,l:0.3,ml:0.3,c:'rgba(255,255,255,.8)',s:3,g:0,sh:'ci'})}
+ if(WA&&p.wall)waSlide(p,WA,gs,dt); // PLAYTEST wall assist: a short cling, then a slow slide
  if((L.vents&&L.vents.length)||(L.wells&&L.wells.length))w6Forces(L,p,dt); // World 6 vents / gravity wells (position-only)
  // MOVING PLATFORMS. A rider is carried by the platform's exact displacement this step - never by adding to vx - with
  // the sideways part run through colX the way a belt is, so a platform can never shove you into (and up out of) a
@@ -8670,7 +8679,7 @@ function tixTxt(){return 'x'+curTxt(S.tix)+((!S.dev&&S.tix==1)?' ticket':' ticke
 const HUDX=20; // left inset for the top-left chips, so the pill's rounded cap always clears the screen edge
 // In-level hint banner, measured from the text instead of guessed: it wraps rather than running off either edge, and in
 // mobile mode it stays inside a narrower band so it can never slide under the restart/pause buttons.
-function hintGeom(){if(!G||!(G.tipT>0))return null;const md=G.mode,d=LEVELS[G.idx]||{};
+function hintGeom(){if(!G||!(G.tipT>0))return null;const md=G.mode,d=md=='ptest'?G.L.def:LEVELS[G.idx]||{}; // (PLAYTEST: its own def)
  const tip=(md=='endless'||md=='daily')?'Climb as high as you can. The lava never stops.':((touchOn()&&d.tipM)?d.tipM:d.tip);
  if(!tip)return null;
  const side=touchOn()?150:24,maxW=Math.min(700,VW-side*2);
@@ -8868,7 +8877,7 @@ function drawHUD(){const L=G.L,md=G.mode;
   const dist=Math.max(0,Math.floor((G.lavaY-(G.player.y+16))/TS));hudPill(VW/2-90,12,180,30);txt('LAVA '+dist+'m below',VW/2,27,15,dist<5?'#ff6b4a':'#ffd2b0')}
  else if(md=='tut'){hudPill(HUDX,10,170,40);txt('TUTORIAL',HUDX+18,31,18,'#ffd45e','left');const sg=tutSign();
   if(sg)thSign(sg)} // see THE TUTORIAL'S DIRECTIONS, IN THE WORLD
- else{const isC=md=='course';let lab=isC?'COURSE':md=='speed'?'MARATHON':md=='hspeed'?('HARD RUN · '+modLabel(G.idx)):md=='hard'?('HARD · '+modLabel(G.idx)):md=='chaos'?('CHAOS · '+[...(G.mods||[])].map(k=>MODN[k]).join(' + ')):lvLabel(G.idx);let nm=isC?COURSES[G.idx].n:LEVELS[G.idx].n;
+ else{const isC=md=='course';let lab=isC?'COURSE':md=='speed'?'MARATHON':md=='hspeed'?('HARD RUN · '+modLabel(G.idx)):md=='hard'?('HARD · '+modLabel(G.idx)):md=='chaos'?('CHAOS · '+[...(G.mods||[])].map(k=>MODN[k]).join(' + ')):md=='ptest'?G.L.def.lab:lvLabel(G.idx);let nm=isC?COURSES[G.idx].n:md=='ptest'?G.L.def.n:LEVELS[G.idx].n; // (PLAYTEST: its own label)
   if(lab=='TOP'&&String(nm).toUpperCase()=='THE TOP'){lab=nm;nm=''} // "TOP  THE TOP" read as a stutter
   // the chip fits itself to the space left of the coin chip instead of running off the right, and keeps HUDX of clearance
   // at the left edge so its rounded cap is always visible (a long CHAOS label used to bury both ends)
@@ -8913,7 +8922,7 @@ function drawHUD(){const L=G.L,md=G.mode;
  drawHint();
  ftDraw(); // a field tip, if one is up (see FIELD TIPS) - under the hint, so they never meet
  if(G.intro>0){const k=G.intro>2?ease((2.4-G.intro)/0.4):G.intro<0.4?G.intro/0.4:1;ctx.globalAlpha=clamp(k,0,1);const x=VW/2+(1-k)*-200;
-  const en=md=='endless'||md=='daily';let big=en?(md=='daily'?'WEEKLY CLIMB':'ENDLESS'):md=='course'?COURSES[G.idx].n:lvLabel(G.idx);let sub=en?(md=='daily'?'Same tower for everyone this week':'How high can you go?'):md=='course'?'GO GO GO':LEVELS[G.idx].n;
+  const en=md=='endless'||md=='daily';let big=en?(md=='daily'?'WEEKLY CLIMB':'ENDLESS'):md=='course'?COURSES[G.idx].n:md=='ptest'?G.L.def.lab:lvLabel(G.idx);let sub=en?(md=='daily'?'Same tower for everyone this week':'How high can you go?'):md=='course'?'GO GO GO':md=='ptest'?G.L.def.n:LEVELS[G.idx].n; // (PLAYTEST: its own banner)
   const hardMod=(md=='hard'||md=='hspeed');if(hardMod)sub=LEVELS[G.idx].n;
   if(big=='TOP'&&String(sub).toUpperCase()=='THE TOP'){big=sub;sub=''} // same "TOP / THE TOP" stutter the HUD chip had
   ctx.fillStyle='rgba(15,12,30,.55)';ctx.fillRect(0,VH/2-70,VW,hardMod?190:120);txt(big,x,VH/2-30,44,themeOf().acc);txt(sub,x,VH/2+18,26,'#fff');
@@ -10744,7 +10753,7 @@ SCREENS.play={enter(){},
   if(G.mode=='story'&&G.cardActive){G.cardT-=dt;if(G.cardT<=0){if(G.cardActive=='goldrush'&&G.L)G.L.grCoins=[];G.cardActive=null;G.cardT=0}}
   // digit presses are ignored while a movement/jump key is held (fat-fingering 1-4 mid-run shouldn't burn a card)
   if(G.mode=='story'&&typedDigit!=null){const idx=+typedDigit-1;typedDigit=null;if(!(keys.L||keys.R||keys.U||keys.D||keys.J)&&idx>=0&&idx<CARD_TYPES.length)useCard(CARD_TYPES[idx])}
-  const p=G.player;if(p&&!p.dead&&(pressed.J||pressed.U))p.buf=0.13;
+  const p=G.player;if(p&&!p.dead&&(pressed.J||pressed.U))p.buf=G.L.def.px&&G.L.def.px.wa?G.L.def.px.wa.buf:0.13; // (PLAYTEST: wall assist's longer press buffer)
   // hm = the death slow-mo (1 the rest of the time, see DEATH POP): it slows the world and its particles together
   const hm=hitMul(dt);G.acc+=dt*cardTimeMul()*hm;let n=0;while(G.acc>=DT&&n<12){step(DT);G.acc-=DT;n++;if(SCR!==SCREENS.play)return}
   if(G.mode=='tut')thUpd(dt); // the tutorial's directions: what's lit, done checks, the ghost (never pauses anything)
@@ -10760,7 +10769,7 @@ SCREENS.load={enter(a){this.t=0;this.song=a&&a.song;if(mus.song!==this.song)musi
  update(dt){this.t+=dt;if(this.t>=LOAD_T){musicPlay(this.song);go('play')}},
  draw(){ctx.fillStyle='#120e26';ctx.fillRect(0,0,VW,VH);if(!G)return;
   const m=G.mode,lab=m=='endless'?'ENDLESS CLIMB':m=='daily'?'WEEKLY CLIMB':m=='course'?COURSES[G.idx].n:m=='tut'?'TUTORIAL':
-   m=='speed'?'MARATHON':m=='hspeed'?'HARD MARATHON':G.idx>=0?lvTitle(G.idx,'  '):'';
+   m=='speed'?'MARATHON':m=='hspeed'?'HARD MARATHON':m=='ptest'?G.L.def.lab+'  '+G.L.def.n:G.idx>=0?lvTitle(G.idx,'  '):''; // (PLAYTEST: its own title)
   txt(lab,VW/2,VH/2-56,30,'#ffffff');
   // (second pass) a proper bounce: squashed flat for the frames it's on the floor, stretched as it shoots up and comes
   // down fast, round at the top (not with Reduce Motion)
@@ -13573,7 +13582,7 @@ function rsNet(){return{kind:'net',fin:null,q:[],
  ajAge(t){const q=this.q,tt=t-RS_NET_LAG;for(let i=q.length-1;i>=0&&q[i][0]>tt-RG_FLIP;i--)if(q[i][0]<=tt&&q[i][3]&2)return tt-q[i][0];return 9}}}
 
 // ---- TRACKS ----------------------------------------------------------------------------------------------------------
-function raceDef(key){const i=+String(key).slice(1);return key[0]=='c'?(COURSES[i]?makeCourse(i):null):(LEVELS[i]||null)}
+function raceDef(key){const i=+String(key).slice(1);return key[0]=='c'?(COURSES[i]?makeCourse(i):null):key[0]=='p'?(PLAYTEST[i]||null):(LEVELS[i]||null)} // ('p': PLAYTEST, for smk/playtest.js's bot proof only - never in raceTracks)
 // geometry fingerprint: a baked bot only races on the exact layout it was recorded on (edit a level, it drops out of Race
 // until smk/racebake.js is run again - never a ghost running through a wall that moved)
 function raceHash(def){const s=JSON.stringify([def.W,def.H,def.r,def.m,def.s,def.e,def.k,def.key,def.pt,def.ch,def.rise,def.grav,def.jmul,def.lp,def.pp]);
@@ -14019,6 +14028,191 @@ s64:{h:'1qzqkfg',o:5.992,p:42,b:[[5.992,'w%la%r^z|V8d|KU|LU_Cz|O.dDCa|O=z|OHz|RY
 };
 //==RACEBOTS-END==
 //==RACE-END==
+
+//==PLAYTEST-BEGIN== ============== PLAYTEST (TEMPORARY - take it out before an App Store release) ==============
+// The owner's two candidate fixes, each as one test level to play before the real game changes (More Modes > Playtest):
+//   "2 air jumps + hold-to-go-higher floats you over most obstacles (conveyors, spike rows...)", and
+//   "bouncing between two walls is how levels are climbed, but it's only robotically possible".
+//   TEST A  Low Jumps      still 2 air jumps, each one smaller and with a short hold boost; ordinary-sized obstacles
+//   TEST B  Big Obstacles  today's jumps; obstacles built so they can't be floated over
+// Both have WALL ASSIST on. Nothing about a playtest run counts (G.mode 'ptest', which no scoring path knows): no stars,
+// records, leaderboard, trophies (the jump/death counters the trophies read are put back), gems, coins or race bots.
+// TO REMOVE IT: delete this block, the lines tagged PLAYTEST in step() (X / WA / ajv / nf / hold / waStep / waSlide - with
+// X null each one is a no-op, so put the originals back as they read with X null), and the other PLAYTEST-tagged lines:
+// SCREENS.play's press buffer, hintGeom, drawHUD (chip + intro), SCREENS.load's title, and raceDef's 'p' key (used only
+// by smk/playtest.js to prove both levels with the race-bot search). Then delete smk/playtest.js.
+//
+// ---- WALL ASSIST (both test levels) ----
+// What made two-wall bouncing robotic, read off step():
+//  1. a wall only counted while you HELD toward it, so after every kick you had to switch keys before the next wall -
+//     and the kick only carried you for 0.05 s, so still holding the old way pulled you straight back;
+//  2. a jump pressed a moment before you reached the wall was spent as an AIR JUMP, not saved for the wall;
+//  3. you slid down at 215 px/s, so the moment to press was short.
+// With the assist:
+//  buf   0.15 s   a press up to this long before you touch a wall still kicks: it waits for the wall instead of being
+//                 spent as an air jump (waAhead), and if no wall comes it is an air jump after all
+//  coy   0.12 s   touching is enough (no key held), and a press up to this long after you leave the wall still kicks
+//  reach 5 px     how close counts as touching (was 3)
+//  cling 0.15 s   arriving at a wall while falling, holding toward it (or mid-bounce, holding nothing), you stop ...
+//  slide 90 px/s  ... then slide at this speed (was 215). Holding away from the wall or holding down lets go.
+//  kx    250      the kick's sideways speed (was 195), and
+//  lock  0.20 s   how long the kick carries you whatever you hold (was 0.05). 250 x 0.2 = 50 px: a 3-tile shaft is 56 px
+//                 wall to wall, less the 5 px reach, so you get across even still holding the old way; 2 tiles in 0.11 s
+//  jt    0.10 s   a tapped kick rises at full strength this long (was 0.07): tap-tap-tap climbs ~2 tiles a kick
+//  chain 0.6 s    for this long after a kick the next wall grabs you even with no key held
+// smk/playtest.js plays a sloppy "human" (presses up to 0.2 s early or late, slow key swaps, four ways of holding the
+// arrows) up 2- and 3-tile shafts: with the assist 85-95% of its presses kick and every run climbs; without, 46-78%
+// kick, and holding no arrow never climbs at all.
+const PT_WA={buf:0.15,coy:0.12,reach:5,cling:0.15,slide:90,kx:250,lock:0.2,jt:0.1,chain:0.6};
+// ---- TEST A: LOW JUMPS ----
+// aj   0.62  each air jump pushes up at 0.62 x AJV = 239 px/s (was 385)
+// ajh  0.08  holding jump keeps the light rising gravity (GRAVU) for only 0.08 s of an air jump - then GRAVD, as if
+//            let go (today it lasts the whole rise, ~0.38 s). The ground jump is untouched: same speed, same full hold.
+// fall 1     the push has to cancel a fall first: falling at v, an air jump leaves you at v - 239 (still falling if v was
+//            over 239). Today an air jump resets ANY fall to a full jump, and that - not its height - is most of the
+//            float: 0.62 alone still floats 16.6 tiles. Set fall:0 to try the smaller jump without it.
+// Measured with step() (node smk/playtest.js --nums), in tiles:
+//                                     today          TEST A
+//   ground jump                       3.57           3.57 (the same)
+//   + one air jump at the top         +2.99 held     +1.00 held or tapped
+//   ground jump + both air jumps      9.55           5.56
+//   longest float (run, jump, both    22.8           13.2   (ground jump alone: 8.1)
+//   air jumps at the best moments, flat ground)
+// So TEST A's 10-tile belt into 3 spikes can no longer be floated over from the floor before it - smk/playtest.js tries
+// every take-off frame and every pair of air-jump moments, and none clears it without landing on the belt - while with
+// today's jumps it can. A normal 4-6 tile gap is still one ground jump (a 5-tile one from every take-off frame tried).
+const PT_PX_A={aj:0.62,ajh:0.08,fall:1,wa:PT_WA},PT_PX_B={wa:PT_WA};
+// touching a wall (within reach, any keys), the cling state (p.wall) and the coyote; returns the wall a press would kick
+function waStep(L,p,WA,iL,iR,down,dt){if(p.wkT>0)p.wkT-=dt;
+ if(p.onG){p.wall=0;p.wallOn=0;return 0}
+ const r=WA.reach,wl=solidAt(L,p.x-r,p.y+3)||solidAt(L,p.x-r,p.y+p.h-3),wr=solidAt(L,p.x+p.w+r,p.y+3)||solidAt(L,p.x+p.w+r,p.y+p.h-3);
+ const t=wl&&wr?(iL?-1:iR?1:p.face<0?-1:1):wl?-1:wr?1:0;
+ if(t){p.wallT=WA.coy;p.wallDir=t}
+ const tow=t<0?iL:iR,away=t<0?iR:iL;
+ p.wall=t&&!down&&!away&&(tow||p.wkT>0)?t:0;
+ if(!p.wall)p.wallOn=0;else if(!p.wallOn){p.wallOn=1;p.wcl=WA.cling}
+ return t||(p.wallT>0?p.wallDir:0)}
+function waKick(p,WA){p.wkT=WA.chain;p.wallOn=0;p.wcl=0;p.ajr=0;if(G)G.wk=(G.wk||0)+1}
+function waSlide(p,WA,gs,dt){if(p.vy*gs<=0)return;if(p.wcl>0){p.wcl-=dt;p.vy=0}else if(p.vy*gs>WA.slide)p.vy=WA.slide*gs}
+// is a wall coming up before this press runs out? (moving sideways - or carried by a kick - toward a solid tile that is
+// at most the buffer's worth of travel away)
+function waAhead(L,p,WA){const d=p.lock>0?p.lockDir:p.vx>30?1:p.vx<-30?-1:0;if(!d)return false;
+ const far=WA.reach+Math.max(Math.abs(p.vx),RUN*0.5)*p.buf,x0=d>0?p.x+p.w:p.x;
+ for(let s=WA.reach;;s+=4){const q=Math.min(s,far),x=x0+d*q;if(solidAt(L,x,p.y+3)||solidAt(L,x,p.y+p.h-3))return true;if(q>=far)return false}}
+// ---- THE TWO LEVELS ----
+// Drawn as text so they are easy to edit: # solid  = thin platform  ^ v < > spikes  c belt (pushes left)  C belt (right)
+// X crumble  S start  E exit  1-9 flags, in the order you reach them (checkpoints only move forward). Saws in m, in
+// tiles: ['saw', x1,y1, x2,y2, speed, phase]. The border is always solid. Same obstacles in the same order in both:
+// a spike pit, a belt into 3 spikes, spikes under a low ceiling, a wall-jump shaft, a saw corridor, a thin-platform stack.
+function ptLevel(o){const R=o.rows,H=R.length,W=R[0].length,r=[],k=[];let s=null,e=null;
+ for(let y=1;y<H-1;y++){const row=R[y];let x=1;
+  while(x<W-1){let c=row[x];
+   if(c=='S'){s=[x,y];c='.'}else if(c=='E'){e=[x,y];c='.'}else if(c>='1'&&c<='9'){k[+c-1]=[x,y];c='.'}
+   if(c=='.'){x++;continue}let n=1;while(x+n<W-1&&row[x+n]==c)n++;r.push([c,x,y,n,1]);x+=n}}
+ return Object.assign({W,H,s,e,k:k.filter(Boolean),r,g:[],m:o.m||[],t:30},o)}
+const PLAYTEST=[
+ ptLevel({lab:'TEST A',n:'Low Jumps',wd:0,px:PT_PX_A,
+  tip:'TEST A: smaller air jumps + easier wall jumps. Hold toward a wall and tap jump to bounce up.',
+  rows:[
+   '##############################################',
+   '#.............###################..........###',
+   '#.............###################..........###',
+   '#.............###################..........###',
+   '#..E..........###################..........###',
+   '#.=====.......###################..........###',
+   '#.............###################..........###',
+   '#.............###################..........###',
+   '#.............##...............##..........###',
+   '#......=====..##...............##..........###',
+   '#.............##...............##..........###',
+   '#.....................................##...###',
+   '#.............4.................3.....##...###',
+   '########################################...###',
+   '########################################...###',
+   '#.............................##########...###',
+   '#.............................##########...###',
+   '#.............................##########...###',
+   '#.............................##########...###',
+   '#.............................##########...###',
+   '#.............................##########...###',
+   '#.............................##########...###',
+   '#.....................................##...###',
+   '#..........................................###',
+   '#..........................................###',
+   '#.S.....................^^^.1...^^^^...2...###',
+   '######.....###cccccccccc######################',
+   '######^^^^^###################################',
+   '##############################################',
+   '##############################################'],
+  m:[['saw',19,8,19,12,3,0],['saw',23,12,23,8,3.4,0.4],['saw',27,8,27,12,3.2,0.7]]}),
+ ptLevel({lab:'TEST B',n:'Big Obstacles',wd:1,px:PT_PX_B,
+  tip:'TEST B: normal jumps, bigger obstacles + easier wall jumps. Hold toward a wall and tap jump to bounce up.',
+  rows:[
+   '##############################################',
+   '#............#####################..........##',
+   '#..E.........#####################..........##',
+   '#.=====......#####################..........##',
+   '#............#####################..........##',
+   '#............#####################..........##',
+   '#............#####################..........##',
+   '#............#####################..........##',
+   '#.....=====..##.................##..........##',
+   '#............##.................##......##..##',
+   '#............##.................##......##..##',
+   '#.......................................##..##',
+   '#............4...................3......##..##',
+   '##########################################..##',
+   '##########################################..##',
+   '#...................######################..##',
+   '#...................######################..##',
+   '#...................######################..##',
+   '#...................######################..##',
+   '#...................######################..##',
+   '#...................######################..##',
+   '#...................######################..##',
+   '#...................############.vvvvvvv##..##',
+   '#...................#########...........##..##',
+   '#...........................................##',
+   '#.S...............1..........^^^.^^^..^^.2..##',
+   '#####............###ccccccccc#################',
+   '#####^^^^^^^^^^^^#############################',
+   '##############################################',
+   '##############################################'],
+  m:[['saw',17,8,17,12,3.2,0],['saw',21,12,21,8,3.6,0.3],['saw',25,8,25,12,4,0.6],['saw',29,12,29,8,3.4,0.1]]})];
+// the run: no gems, no coins, nothing banked; Quit and Restart come back here, a clear goes to SCREENS.ptdone
+function startPlaytest(i){const def=PLAYTEST[i],L=buildLevel(def,{});L.gems.length=0;L.coins.length=0;
+ G=newG({mode:'ptest',idx:i,L,intro:2.6,tipT:8,mods:new Set(),gs:1});spawn();updCam(0,true);enterPlay(WORLDS[def.wd].song)}
+const PT_BEST=[null,null]; // this session's fastest clears - shown, never saved
+const PT_MENU={title:'PLAYTEST',wd:0,sub:'Test levels for new jump ideas. Nothing here is saved or ranked.',
+ foot:'Both have easier wall jumps: hold toward a wall, tap jump.',
+ items:[0,1].map(i=>({n:PLAYTEST[i].lab+'  ·  '+PLAYTEST[i].n.toUpperCase(),d:i?'Today’s jumps. Obstacles you can’t float over.':'Smaller air jumps, shorter hold. Normal obstacles.',
+  ok:()=>true,stat:()=>PT_BEST[i]!=null?'Best '+fmtT(PT_BEST[i]):'',go:()=>startPlaytest(i)}))};
+modeCards=(f=>function(){const a=f.apply(this,arguments);
+ a.push({k:'ptest',ic:'ptest',c:'#9b7bd8',n:'PLAYTEST',d:'Two test levels: smaller jumps, or bigger obstacles.',ok:true,stat:'Not saved',go:()=>go('sub',PT_MENU)});return a})(modeCards);
+// a lab flask: a test
+modeIcon=(f=>function(k,s,ink,paper){if(k!='ptest')return f.apply(this,arguments);ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(-s*0.28,-s*0.95);ctx.lineTo(-s*0.28,-s*0.25);ctx.lineTo(-s*0.85,s*0.72);ctx.quadraticCurveTo(-s*0.9,s*0.95,-s*0.6,s*0.95);
+ ctx.lineTo(s*0.6,s*0.95);ctx.quadraticCurveTo(s*0.9,s*0.95,s*0.85,s*0.72);ctx.lineTo(s*0.28,-s*0.25);ctx.lineTo(s*0.28,-s*0.95);ctx.closePath();
+ ctx.fillStyle=paper;ctx.fill();ctx.save();ctx.clip();ctx.fillStyle=ink;ctx.fillRect(-s,s*0.22,s*2,s);ctx.restore();
+ ctx.strokeStyle=ink;ctx.lineWidth=s*0.16;ctx.stroke();ctx.beginPath();ctx.moveTo(-s*0.42,-s*0.95);ctx.lineTo(s*0.42,-s*0.95);ctx.stroke();
+ ctx.fillStyle=paper;ctx.beginPath();ctx.arc(-s*0.2,s*0.55,s*0.1,0,7);ctx.arc(s*0.22,s*0.42,s*0.07,0,7);ctx.fill();ctx.restore()})(modeIcon);
+onWinDone=(f=>function(){if(G&&G.mode=='ptest')return go('ptdone',{i:G.idx,time:G.time,deaths:G.deaths,wk:G.wk|0});return f.apply(this,arguments)})(onWinDone);
+restartLevel=(f=>function(){if(G&&G.mode=='ptest'){startPlaytest(G.idx);fadeA=1;return}return f.apply(this,arguments)})(restartLevel);
+SCREENS.pause.onBtn=(f=>function(id){if(id=='quit'&&G&&G.mode=='ptest')return go('sub',PT_MENU);return f.apply(this,arguments)})(SCREENS.pause.onBtn);
+// the trophy counters (500 jumps, 100 falls...) don't move in a playtest
+onJump=(f=>function(){const pt=G&&G.mode=='ptest',j=S.st.jumps;f.apply(this,arguments);if(pt)S.st.jumps=j})(onJump);
+die=(f=>function(){const pt=G&&G.mode=='ptest',d=S.st.deaths;f.apply(this,arguments);if(pt)S.st.deaths=d})(die);
+SCREENS.ptdone={enter(r){this.r=r;this.t=0;FX.length=0;musicPlay(7);confetti(40);if(PT_BEST[r.i]==null||r.time<PT_BEST[r.i])PT_BEST[r.i]=r.time},
+ update(dt){this.t+=dt;updParts(FX,dt);if(this.t>0.4)uiNav(this);if(pressed.RST)this.onBtn('again');else if(pressed.ESC&&this.t>0.4)this.onBtn('list')},
+ draw(){winBack(.5);const r=this.r,d=PLAYTEST[r.i],t=resNow(this);
+  const rows=[{h:76,draw:y=>resTime(r.time,y+36,t,0.35,60)},{h:14,draw:y=>resRule(y+4)},
+   {h:80,draw:y=>resTiles([['FALLS',''+r.deaths],['WALL KICKS',''+r.wk],['BEST',fmtT(PT_BEST[r.i])]],y+38,t,1.1)},
+   {h:26,draw:y=>{ctx.save();ctx.globalAlpha*=resA(t,1.3);txt('Playtest - nothing is saved or ranked.',VW/2,y+12,14,'#a9a4c4','center',false);ctx.restore()}}];
+  const ky=resBoard({head:d.lab+' CLEAR',hc:'#c9b6ff',sub:d.n,acc:'#9b7bd8',t,rows});
+  resKeys(ky,[['again','Again',170,{ic:'restart'}],['other','Play '+PLAYTEST[1-r.i].lab,200],['list','Back',150]],'again');
+  drawParts(FX)},
+ onBtn(id){if(id=='again')return startPlaytest(this.r.i);if(id=='other')return startPlaytest(1-this.r.i);go('sub',PT_MENU)}};
+//==PLAYTEST-END==
 
 // ================= LOOP =================
 // coming back from a backgrounded tab: the throttled frames it produced are not evidence of a slow device, so the
