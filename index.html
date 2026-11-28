@@ -3563,12 +3563,15 @@ function weirdLevel(h){if(!(h>WEIRD_START))return 0;if(h<WEIRD_FULL)return(h-WEI
 // once behind the mode's fade-in.
 // The generator's state, carried from chunk to chunk: the section cursor and everything the next section reads.
 // draws counts R() calls (the RNG is mulberry32, period 2^32 - see youtube/v3/ENDLESS-FACTS.md).
-function endStream(seed){const R0=mulberry(seed),R2=mulberry((seed^0x2c1b3c6d)|0),H=END_GB;
+// opt (see GENERATOR v2 below): {v:2, vocab:[kinds]} builds the v2 tower out of designed pieces; without it (v1) the
+// stream is exactly the one every tower before v2 was built from, field for field.
+function endStream(seed,opt){const R0=mulberry(seed),R2=mulberry((seed^0x2c1b3c6d)|0),H=END_GB;
  const st={seed,R2,gap:()=>36+Math.floor(R2()*24),H,y:H-9,last:'',calm:0,fy:H-3,fx:11,rp:0,r:[['#',1,H-3,22,2]],emit:0,tail:[],gl:H-4,need:0,draws:0,chunks:0};
+ if(opt&&opt.v==2){st.v=2;st.voc=new Set(opt.vocab||END_TUT);st.y=H-4;st.k=0;st.last2='';st.nextRest=8;st.lb=18}
  st.R=()=>{st.draws++;return R0()};st.need=st.gap();return st}
 // One chunk: whole sections until the cursor has climbed END_CHUNK rows, then the fairness sweep and the gems for
 // them. Returns the new rects (in the order they apply), movers and gems, in END_GB rows.
-function endChunk(st,yMin){const R=st.R,W=24,H=st.H,r=st.r,m=[],g=[],cand=[];const ri=(a,b)=>a+Math.floor(R()*(b-a+1));
+function endChunk(st,yMin){if(st.v==2)return endChunk2(st,yMin);const R=st.R,W=24,H=st.H,r=st.r,m=[],g=[],cand=[];const ri=(a,b)=>a+Math.floor(R()*(b-a+1));
  // the last section's rects stay in st.r (the next section's ledge placement reads them via rp); the rest are history
  if(st.rp>0){r.splice(0,st.rp);st.emit-=st.rp;st.rp=0}
  const e0=st.emit,y0=st.y;
@@ -3714,19 +3717,202 @@ function endChunk(st,yMin){const R=st.R,W=24,H=st.H,r=st.r,m=[],g=[],cand=[];con
 // The whole tower up to `rows` metres as one plain level def (rows 0..rows-1, start floor at the bottom, exactly the
 // old layout), recorded off the same stream the game plays. For the headless tools (smk/endless.js, smk/climbbot.js),
 // which want one big static level; the game itself never builds this - it plays the window (endLevel).
-function genEndless(seed,rows){rows=rows||END_OH;const st=endStream(seed),off=END_GB-rows,r=[],m=[],g=[];
+function genEndless(seed,rows,opt){rows=rows||END_OH;const st=endStream(seed,opt),off=END_GB-rows,r=[],m=[],g=[];
  // (sections stop at row 14, where the old one-shot tower's did)
  while(st.y>off+14){const c=endChunk(st,off+14);for(const q of c.r)r.push([q[0],q[1],q[2]-off,q[3],q[4]]);
   for(const q of c.m){const k=q.slice();k[2]-=off;if(k[0]=='saw')k[4]-=off;if(k[2]>0)m.push(k)}
   for(const q of c.g)if(q[1]-off>0)g.push([q[0],q[1]-off])}
  return{wd:0,n:'Endless',W:24,H:rows,r,m,g,s:[11,rows-4],e:[11,-1],rise:{d:3,v:0.8,endless:1},t:0,draws:st.draws}}
 
+// ================= GENERATOR v2: DESIGNED PIECES =================
+// Owner (2026-11-28): "things are out of place, doesnt seem like its meant too be there, doesnt seem like its getting
+// harder as you go on" and "dont show all the things you havnt discovered yet". v1 rolled a section type and then
+// scattered its parts (a full-width saw lane here, a lone wall spike there, a laser across the whole shaft) and patched
+// footing in afterwards; measured with a human-like bot (smk/hbot.js) its 50 m stretches were about as hard at 50 m as
+// at 2000 m. v2 builds the tower out of PIECES: each one a small designed challenge with an entry, the challenge and an
+// exit - a saw run along a floor, a belt into a gap, a wall shaft with notches, a crumble bridge over lava - drawn from
+// the side the climber comes in on, so the climb zig-zags across the shaft. Every piece has 4 TIERS (0 gentle .. 3
+// nasty), and each piece x tier has a MEASURED human success rate (END_PSR, from `node smk/hbot.js pat`: the human bot
+// plays it many times with different hands). The picker then chooses pieces whose success rate sits on the target curve
+// for the height (END_TGT): easy and forgiving low down, steadily harder, with a short breather every 6-10 pieces.
+// What it never touches: the lava, the crumble timer, the weird stuff (THE WEIRD STUFF), the window, the gems' spacing.
+// Rows count DOWN as you climb (END_GB frame). A piece gets the cursor y (a clear row: the body row over the last exit)
+// and the last exit (fy = the row you stand ON, fx = its column) and builds upward. RULE: nothing solid and nothing
+// that hurts in rows y-1 and y-2 - only thin platforms. The last exit can be a long walkway (a lava-island slab, a
+// roof); three rows of air over it is what lets you hop along it (a crumble pool's lid once sat right on top of one).
+// THE WEEKLY CLIMB IS THE SAME TOWER FOR EVERYONE, so it is built from END_TUT only (never from a player's discoveries),
+// and only from week END_V2_WEEK on: this week's board was started on v1 and keeps it.
+const END_V2_WEEK=2970; // climbWeek() of the week starting Mon 2026-11-30 (UTC)
+// what the tutorial teaches (TUT): every player has been shown these, so any tower may use them
+const END_TUT=['thin','spike','pad','crumble','laser','saw','belt','lava','gem','rise'];
+// what v2 can build that the tutorial doesn't teach: Endless uses one only once you've met it (S.meet), so the story
+// levels still get to introduce it
+const END_KINDS=END_TUT.concat(['orb','nojump']);
+function endVocab(){const M=S.meet||{},o=END_TUT.slice();for(const k of END_KINDS)if(M[k]&&o.indexOf(k)<0)o.push(k);return o}
+// the generator a run uses: fixed at the start of the run, so meeting something mid-climb never changes the tower ahead
+function endOpts(daily){return daily?(climbWeek()>=END_V2_WEEK?{v:2,vocab:END_TUT.slice()}:null):{v:2,vocab:endVocab()}}
+// TARGET: the human bot's success rate on one piece, by metres climbed. Every piece+tier near the target is a candidate.
+const END_TGT=[[0,.995],[100,.975],[300,.945],[600,.91],[1000,.87],[1500,.83],[2500,.78],[5000,.72]];
+function endTarget(h){const A=END_TGT;if(!(h>0))return A[0][1];for(let i=1;i<A.length;i++)if(h<A[i][0]){const a=A[i-1],b=A[i];return a[1]+(b[1]-a[1])*(h-a[0])/(b[0]-a[0])}return A[A.length-1][1]}
+// MEASURED human success per piece, tiers 0..3: `node smk/hbot.js pat 8 3` at 300 m and again with HB_H=1200 (wind
+// on, lava at its cap), 48 attempts per cell in all (8 layouts x 3 people x 2 heights), 1.0 capped at .99 and each row
+// made non-increasing (a harder tier never reads easier than an easier one)
+const END_PSR={rest:[.99,.99,.99,.99],stairs:[.99,.958,.958,.896],spikes:[.958,.917,.917,.792],sawrun:[.99,.875,.708,.708],
+ belt:[.979,.979,.844,.844],crumble:[.99,.99,.99,.917],lasers:[.875,.75,.708,.708],lavahop:[.944,.944,.944,.79],
+ sawgate:[.99,.854,.854,.563],pad:[.958,.917,.531,.531],shaft:[.99,.99,.75,.5],orb:[.958,.854,.563,.521],nojump:[.938,.917,.667,.625]};
+// PACE. Up high the lava rises at its cap (LAVA_MAX) and never sits more than 18 tiles under you, so a stretch of
+// slow pieces kills a run however clean it is - and v2's first measurements said exactly that (the human bot's deaths
+// above 1500 m were almost all lava). So the picker also keeps a LAVA BUDGET: tiles of lead over the lava a decent
+// climber would have (starts at the 18-tile leash). Each piece spends it by its measured climb rate (END_PRATE, m/s,
+// from the same human-bot runs, at 1200 m; END_PRISE = its usual height in rows) against the lava's speed at that
+// height for a 3.5 m/s climber (endLavaV, the updLava formula). The rates are taken at 85% (a run has its wobbles: a
+// short landing, a wait that runs long). A piece that would leave under 13 tiles is half as likely, under 9 a fifth,
+// under 4 almost never. Low down the lava is slow and the budget never binds; up high slow tricky pieces get
+// followed by quick vertical ones (pads, shafts, steps) - which is also just good rhythm.
+const END_PRATE={rest:[2.1,2.1,2.1,2.1],stairs:[2.7,2.3,3.3,3.0],spikes:[2.7,2.5,2.4,2.8],sawrun:[2.1,1.7,1.9,1.6],belt:[3.1,2.2,1.8,1.9],
+ crumble:[4.0,2.9,3.5,3.1],lasers:[2.3,2.5,2.6,2.1],lavahop:[3.3,3.4,2.9,3.1],sawgate:[2.4,2.2,2.5,1.9],pad:[4.5,5.3,4.3,4.3],
+ shaft:[3.1,3.3,3.5,3.2],orb:[2.5,2.5,2.5,2.3],nojump:[3.9,3.6,5.5,4.7]};
+const END_PRISE={rest:[3,3,3,3],stairs:[10,10,12,17],spikes:[8,8,8,9],sawrun:[6,6,6,6],belt:[6,8,8,9],crumble:[6,10,10,10],lasers:[10,10,11,11],
+ lavahop:[8,7,8,8],sawgate:[8,8,8,8],pad:[15,16,17,18],shaft:[13,15,16,18],orb:[9,9,9,9],nojump:[15,15,16,17]};
+function endLavaV(cl){return Math.min(LAVA_MAX,0.8+Math.max(0,cl/3.5)*0.013+endDiff(cl)*LAVA_HGAIN)}
+const endKeep=(st,nm,t,vl)=>{const r=END_PRISE[nm][t];return Math.min(18,st.lb+r-vl*r/(0.85*END_PRATE[nm][t]))},endPace=b=>b<4?0.02:b<9?0.2:b<13?0.5:1;
+// A piece's context: everything is written left to right from the entry side; mir flips it (and the belts' and the
+// side spikes' direction with it) when the climber comes in on the right.
+function endPc(st,R,r,m,cand,y,t,mir,cl){const fl=c=>!mir?c:c=='C'?'c':c=='c'?'C':c=='<'?'>':c=='>'?'<':c;
+ return{R,y,t,cl,fy:st.fy,fx:mir?23-st.fx:st.fx,ri:(a,b)=>a+Math.floor(R()*(b-a+1)),
+  rect(ch,x,yy,w,h){h=h||1;if(x<1){w+=x-1;x=1}if(x+w>23)w=23-x;if(w>0)r.push([fl(ch),mir?24-x-w:x,yy,w,h])},
+  saw(ax,ay,bx,by,sp){m.push(['saw',mir?23-ax:ax,ay,mir?23-bx:bx,by,sp,R()])},
+  orb(cx,cy,rr,n,sp){m.push(['orb',mir?23-cx:cx,cy,rr,n,mir?-sp:sp])},
+  gem(x,yy){cand.push([mir?23-x:x,yy])}}}
+// THE PIECES. min = metres before it can appear (variety arrives over the first ~350 m), need = the kinds it is made of,
+// calm = allowed straight after a launch (no roof, beam or blade over a pad's flight), calm2 = it launches you,
+// wd(t) = how many columns it runs across from its entry (endChunk2 puts a lead-in step first when that doesn't fit).
+// f(c,t) builds tier t and returns its exit {fy,fx} (and top, when something sits above the exit).
+const END_P={
+ // a wide platform with a gem on it: a breath
+ rest:{min:0,need:['thin'],calm:1,f(c){const w=c.ri(7,10),x=clamp(c.fx-2-c.ri(0,2),1,23-w);c.rect('=',x,c.y-2,w);c.gem(x+(w>>1),c.y-3);return{fy:c.y-2,fx:x+(w>>1)}}},
+ // thin steps zig-zagging up: narrower, further apart and taller per step by tier
+ stairs:{min:0,need:['thin'],calm:1,f(c,t){const rs=[3,3,4,5][t],w=[6,5,3,2][t],dx=[4,5,6,6][t],n=c.ri(3,4),gi=c.ri(1,n-1);
+  let x=clamp(c.fx-(w>>1),1,23-w),row=c.y-2,dir=1;
+  for(let i=0;i<n;i++){c.rect('=',x,row,w);if(i==gi)c.gem(x+(w>>1),row-1);if(i==n-1)break;
+   let nx=x+dir*dx;if(nx<1||nx+w>23){dir=-dir;nx=x+dir*dx}x=clamp(nx,1,23-w);row-=rs}
+  return{fy:row,fx:x+(w>>1)}}},
+ // a step up onto a block with a strip of spikes standing on it: run, hop the spikes, step up off the far end
+ spikes:{min:0,need:['spike','thin'],calm:1,wd:t=>3+[8,9,10,12][t],f(c,t){const sw=[2,2,3,3][t],ew=[4,4,3,3][t];let W=[8,9,10,12][t],sx=clamp(c.fx-1,1,20);
+  if(sx+3+W>23)sx=Math.max(1,20-W);const bx=sx+3;W=Math.min(W,23-bx);
+  c.rect('=',sx,c.y-2,3);c.rect('#',bx,c.y-4,W);let ps=bx+3+c.ri(0,Math.max(0,W-sw-6));if(t>=3){ps=bx+2;c.rect('^',ps,c.y-5,2);ps+=4}c.rect('^',ps,c.y-5,sw);c.gem(ps+(sw>>1),c.y-7);
+  const ex=Math.max(ps+sw,bx+W-ew);c.rect('=',ex,c.y-7,ew);return{fy:c.y-7,fx:ex+(ew>>1)}}},
+ // a blade running back and forth along a floor between you and the way up; from tier 2 under a low roof
+ sawrun:{min:25,need:['saw','thin'],f(c,t){c.rect('=',1,c.y-2,22);const xa=clamp(c.fx+3,4,12);c.saw(xa,c.y-3,21,c.y-3,[3.4,4.2,5,6.4][t]);c.gem(c.ri(xa+2,18),c.y-3);
+  let top=c.y-5;if(t>=2){c.rect('#',1,c.y-7,17);top=c.y-7}const ew=t>=3?3:4;c.rect('=',23-ew,c.y-5,ew);return{fy:c.y-5,fx:21,top}}},
+ // a belt carrying you to a gap, then the jump; from tier 2 the belt runs against you and the pit has spikes
+ belt:{min:30,need:['belt','thin'],calm:1,wd:t=>3+[5,6,6,6][t]+[3,4,4,6][t]+[4,4,3,2][t],f(c,t){const Lb=[5,6,6,6][t],g=[3,4,4,6][t],dr=[0,1,1,2][t],lw=[4,4,3,2][t],tot=3+Lb+g+lw;
+  const sx=clamp(c.fx-1,1,23-tot),bx=sx+3,gx=bx+Lb,lx=gx+g,ly=c.y-5-dr;
+  c.rect('=',sx,c.y-2,3);c.rect(t>=2?'c':'C',bx,c.y-5,Lb);c.rect('#',gx,c.y-3,g);if(t>=2)c.rect('^',gx,c.y-4,g);
+  c.rect('#',lx,ly,lw);c.gem(gx+(g>>1),c.y-7);return{fy:ly,fx:lx+(lw>>1)}}},
+ // a bridge of crumbling blocks over a lava pool; from tier 1 under a low roof, tier 2 has cracks, tier 3 gaps to hop
+ crumble:{min:60,need:['crumble','lava','thin'],calm:1,wd:t=>7+[6,8,10,12][t],f(c,t){const Lc=[6,8,10,12][t],hw=[0,0,1,2][t],tot=3+Lc+4,sx=clamp(c.fx-1,1,23-tot),bx=sx+3,ex=bx+Lc;
+  c.rect('=',sx,c.y-2,3);c.rect('=',sx,c.y-5,3);c.rect('#',bx-1,c.y-3,Lc+2);c.rect('#',bx-1,c.y-4,1);c.rect('#',ex,c.y-4,1);c.rect('~',bx,c.y-4,Lc);
+  for(let i=0;i<Lc;){if(hw&&i%4==2){i+=hw;continue}let j=i;while(j<Lc&&!(hw&&j%4==2))j++;c.rect('X',bx+i,c.y-5,j-i);i=j}
+  c.rect('#',ex,c.y-5,4);c.gem(bx+(Lc>>1),c.y-7);
+  // from tier 1 a low roof over the bridge (three rows of air), so it gets crossed, not jumped over in one go; a thin
+  // step up off the far bank gets you out from under it
+  if(t>=1){c.rect('#',bx-1,c.y-9,Lc+1);c.rect('=',ex+1,c.y-8,3);return{fy:c.y-8,fx:ex+2,top:c.y-9}}
+  return{fy:c.y-5,fx:ex+2}}},
+ // steps through laser curtains; tier 2 adds a second curtain out of step with the first, tier 3 splits the first
+ lasers:{min:70,need:['laser','thin'],f(c,t){const w=[5,4,4,3][t],dx=[3,4,5,5][t];let x=clamp(c.fx-(w>>1),1,23-w),dir=1;
+  const nx=()=>{let n=x+dir*dx;if(n<1||n+w>23){dir=-dir;n=x+dir*dx}x=clamp(n,1,23-w)};
+  c.rect('=',x,c.y-2,w);const l1=c.R()<0.5?'l':'L',l2=l1=='l'?'L':'l';c.rect(l1,1,c.y-4,22);
+  if(t>=3){const sx=c.ri(7,16);if(c.R()<0.5)c.rect(l2,1,c.y-4,sx-1);else c.rect(l2,sx,c.y-4,23-sx)}
+  nx();c.rect('=',x,c.y-6,w);c.gem(x+(w>>1),c.y-7);let top=c.y-9;if(t>=2){c.rect(l2,1,c.y-8,22);top=c.y-10}
+  nx();c.rect('=',x,top,w);return{fy:top,fx:x+(w>>1)}}},
+ // islands in a lava pool, banks either side
+ lavahop:{min:150,need:['lava','thin'],calm:1,wd:t=>9+2*[3,2,2,2][t]+3*[2,2,3,3][t],f(c,t){const iw=[3,2,2,2][t],g=[2,2,3,3][t];let k=3,Lp=k*iw+(k+1)*g;if(9+Lp>22){k=2;Lp=k*iw+(k+1)*g}
+  const sx=clamp(c.fx-1,1,23-(9+Lp)),bx=sx+3,px=bx+3;
+  c.rect('=',sx,c.y-2,3);c.rect('#',bx,c.y-4,Lp+6,2);c.rect('~',px,c.y-4,Lp);
+  for(let i=0;i<k;i++){const ix=px+g+i*(iw+g);c.rect('#',ix,c.y-4,iw);if(i==1)c.gem(ix+(iw>>1),c.y-5)}
+  return{fy:c.y-4,fx:px+Lp+1}}},
+ // a roof with one gap and a blade sliding back and forth inside the gap: go when it's at the far end
+ sawgate:{min:110,need:['saw','thin'],f(c,t){const gw=[5,4,4,3][t],gx=c.ri(12,23-gw),yb=c.y-7;
+  c.rect('=',1,c.y-2,22);c.rect('#',1,yb,gx-1);c.rect('#',gx+gw,yb,23-gx-gw);
+  if(t>=2){if(gx-3>0)c.rect('v',2,yb+1,gx-3);if(21-(gx+gw)>0)c.rect('v',gx+gw+1,yb+1,21-(gx+gw))}
+  if(t>=1)c.saw(gx,yb,gx+gw-1,yb,[0,1.6,2,2.4][t]);c.gem(gx+(gw>>1),yb-1);
+  return{fy:yb,fx:gx+gw+2<=21?gx+gw+2:gx-3}}},
+ // a bounce pad on a floor and a ledge high above it, off to the side; from tier 2 there are spikes before the pad
+ pad:{min:140,need:['pad','thin'],calm2:1,wd:()=>9,f(c,t){const fx0=clamp(c.fx-1,1,14),pxp=fx0+8;c.rect('=',fx0,c.y-2,9);
+  if(t>=2){c.rect('#',fx0+4,c.y-2,2);c.rect('^',fx0+4,c.y-3,2)}
+  c.rect('B',pxp,c.y-3,1);const er=c.y-[14,15,16,17][t],ew=[4,4,3,3][t],o=[2,3,3,4][t];let ex=pxp+o;if(ex+ew>23)ex=pxp-o-ew+1;
+  c.rect('=',ex,er,ew);c.gem(pxp,c.y-9);return{fy:er,fx:ex+(ew>>1)}}},
+ // a narrow shaft between two walls, notches on alternate sides (wall jumps make it quick); tier 3 has wall spikes
+ shaft:{min:180,need:['thin'],f(c,t){const iw=[4,4,3,3][t],Hs=[10,12,13,15][t],nsp=[3,3,4,4][t],nw=t<2?2:1;
+  const xl=clamp(c.fx-(iw>>1)-1,1,21-iw),xr=xl+iw+1,bot=c.y-3,tp=bot-Hs+1;
+  c.rect('#',xl,tp,1,Hs);c.rect('#',xr,tp,1,Hs);let side=0;
+  for(let n=c.y-3;n>=tp+2;n-=nsp){if(side==0)c.rect('#',xl+1,n,nw);else c.rect('#',xr-nw,n,nw);
+   if((t>=3||(t==2&&side==0))&&n-2>tp+1)c.rect(side==0?'<':'>',side==0?xr-1:xl+1,n-2,1);side^=1}
+  const ex=xr+4<=22?xr+1:xl-4;c.rect('=',ex,tp,4);c.gem(xl+1+(iw>>1),tp+1);return{fy:tp,fx:ex+2}}},
+ // a roof with a ring of blades spinning in its one gap (only once you've met a saw ring)
+ orb:{min:250,need:['orb','thin'],f(c,t){const rr=t<3?2:3,gw=2*rr+1,cx=c.ri(rr+2,21-rr),yb=c.y-8;
+  c.rect('=',1,c.y-2,22);c.rect('#',1,yb,cx-rr-1);c.rect('#',cx+rr+1,yb,22-cx-rr);
+  c.orb(cx,yb,rr,[2,2,3,3][t],[1,1.25,1.5,1.8][t]*(c.R()<0.5?-1:1));c.gem(cx,yb);
+  return{fy:yb,fx:cx+rr+3<=21?cx+rr+3:cx-rr-3}}},
+ // a no-jump zone over a floor with a pad in it: only the pad gets you out (only once you've met a no-jump zone)
+ nojump:{min:350,need:['nojump','pad','thin'],calm2:1,f(c,t){const nh=[3,4,4,5][t];c.rect('=',1,c.y-2,22);c.rect('N',1,c.y-2-nh,22,nh);
+  const pxp=clamp(c.fx+c.ri(6,9),7,20);c.rect('B',pxp,c.y-3,1);if(t>=2){const sw=t>=3?3:2;c.rect('#',pxp-2-sw,c.y-2,sw);c.rect('^',pxp-2-sw,c.y-3,sw)}
+  const er=c.y-[14,14,15,16][t],ew=[4,4,3,3][t],o=[2,3,3,4][t];let ex=pxp+o;if(ex+ew>23)ex=pxp-o-ew+1;
+  c.rect('=',ex,er,ew);c.gem(pxp,c.y-10);return{fy:er,fx:ex+(ew>>1)}}}};
+const END_PN=Object.keys(END_P);
+// Build piece nm at tier t on the cursor y. LEAD-IN: a piece that runs across the shaft needs its width from the entry
+// column; coming in nearer the middle, a short step toward the near wall comes first (3 up, at most ~9 across) and the
+// piece starts from that.
+function endPiece(st,R,r,m,cand,y,nm,t,mir,cl){const P=END_P[nm],c=endPc(st,R,r,m,cand,y,t,mir,cl);
+ if(P.wd){const sxMax=23-P.wd(t);if(c.fx-1>sxMax){const lx=Math.max(1,sxMax);c.rect('=',lx,y-2,3);c.fy=y-2;c.fx=lx+1;c.y=y-3}}
+ return P.f(c,t)}
+// Which piece next: the breather when it's due, otherwise any piece + tier the vocab allows whose measured success is
+// near the target for this height (never more than 0.08 under it), weighted by how near, and not the same piece twice
+// running. Deterministic in R, so the same seed + vocab is the same tower.
+function endPick(st,R,cl){const vl=endLavaV(cl),can=nm=>{const P=END_P[nm];if(cl<P.min||(st.calm&&!P.calm))return 0;for(const k of P.need)if(!st.voc.has(k))return 0;return 1};
+ // the breather: a rest platform or easy steps - or, when the lava is close, the easiest piece that gains height fast
+ if(st.k>=st.nextRest&&cl>40){st.nextRest=st.k+6+Math.floor(R()*5);const b=R()<0.6?'rest':'stairs';if(endKeep(st,b,0,vl)>=9)return[b,0];
+  let best='stairs',bk=endKeep(st,'stairs',0,vl);for(const nm of['pad','shaft'])if(can(nm)&&endKeep(st,nm,0,vl)>bk){best=nm;bk=endKeep(st,nm,0,vl)}return[best,0]}
+ const T=endTarget(cl),o=[];let tot=0;
+ for(const nm of END_PN){if(!can(nm))continue;
+  for(let t=0;t<4;t++){const sr=END_PSR[nm][t];if(sr<T-0.08)continue;let w=Math.exp(-Math.abs(sr-T)/0.03)*endPace(endKeep(st,nm,t,vl));if(nm==st.last)w*=0.04;else if(nm==st.last2)w*=0.3;if(nm=='rest')w*=0.15;o.push(nm,t,w);tot+=w}}
+ if(!o.length)return['stairs',0];
+ let u=R()*tot;for(let i=0;i<o.length;i+=3){u-=o[i+2];if(u<=0)return[o[i],o[i+1]]}return[o[o.length-3],o[o.length-2]]}
+// v2's endChunk: whole pieces until the cursor has climbed END_CHUNK rows, then v1's own fairness sweep and gem pass.
+function endChunk2(st,yMin){const R=st.R,W=24,H=st.H,r=st.r,m=[],g=[],cand=[];
+ if(st.chunks>0)r.length=0; // (the first chunk still emits the start floor endStream put in st.r)
+ const y0=st.y;let y=st.y;const yEnd=Math.max(y-END_CHUNK,yMin==null?-Infinity:yMin);
+ while(y>yEnd){const cl=H-4-y,pk=endPick(st,R,cl),P=END_P[pk[0]],mir=st.fx>11.5?true:st.fx<11.5?false:R()<0.5;
+  const o=endPiece(st,R,r,m,cand,y,pk[0],pk[1],mir,cl),rise=st.fy-o.fy,vl=endLavaV(cl);
+  st.lb=Math.min(18,st.lb+rise-vl*Math.max(0,rise)/(0.85*END_PRATE[pk[0]][pk[1]])); // the lava budget this piece spent (see PACE)
+  st.fy=o.fy;st.fx=mir?23-o.fx:o.fx;st.calm=P.calm2?1:0;st.last2=st.last;st.last=pk[0];st.k++;if(st.log)st.log.push([pk[0],pk[1],cl,y]);
+  y=Math.min(o.fy,o.top==null?o.fy:o.top)-1}
+ st.y=y;st.chunks++;
+ const nr=r.slice(0),clears=[];
+ // ---- the same occupancy band + FAIRNESS SWEEP + gem pass as endChunk (see there) ----
+ let lo=y;for(const q of nr)if(q[2]<lo)lo=q[2];lo--;const hi=y0+END_SEAM;
+ {const BH=hi-lo+1,occ=new Uint8Array(W*BH),put=q=>{const cc=q[0].charCodeAt(0);
+   for(let j=0;j<q[4];j++){const yy=q[2]+j;if(yy<lo||yy>hi)continue;const b=(yy-lo)*W+q[1];for(let i=0;i<q[3];i++)occ[b+i]=cc}};
+  for(const q of st.tail)put(q);for(const q of nr)put(q);
+  {const gt=(x,yy)=>(x<1||x>22)?35:(yy<lo||yy>hi)?46:(occ[(yy-lo)*W+x]||46);
+   const lth=c=>c==94||c==118||c==60||c==62||c==108||c==76,std=c=>c==35||c==61||c==88||c==66;
+   const clr=(x,yy)=>{if(yy>=lo&&yy<=hi&&yy<H-1){occ[(yy-lo)*W+x]=46;clears.push(['.',x,yy,1,1])}};
+   for(const q of st.tail.concat(nr)){if(!std(q[0].charCodeAt(0)))continue;
+    for(let j=0;j<q[4];j++)for(let i=0;i<q[3];i++){const x=q[1]+i,yy=q[2]+j;if(x<1||x>22||yy<lo||yy>hi)continue;
+     const c=gt(x,yy);if(!std(c))continue;const a=gt(x,yy-1);if(lth(a)&&a!=94)clr(x,yy-1);
+     if(c==66)for(let k2=1;k2<=END_BNC;k2++){const c2=gt(x,yy-k2);if(c2==35||c2==88)break;if(lth(c2))clr(x,yy-k2)}}}}
+  for(const c of cand){const ch=c[1]>=lo&&c[1]<=hi?occ[(c[1]-lo)*W+c[0]]:0;if(ch&&ch!=46)continue;if(st.gl-c[1]<st.need)continue;g.push(c);st.gl=c[1];st.need=st.gap()}}
+ const out=nr.concat(clears);
+ st.tail=st.tail.concat(out).filter(q=>q[2]<=st.y+END_SEAM);
+ return{r:out,m,g,lo}}
+
 // ---- THE WINDOW ----
 // es (on L.es) is the run's tower: the stream, the window's top row (END_GB frame), every rect/mover/gem generated
 // that has not yet scrolled out below it, and the gems already picked up (by tower position, so a rebuild can't
 // bring one back). endBuildWin turns the rows top..top+END_WIN-1 into an ordinary level with buildLevel - every
 // structure the rest of the game reads (L.g, L.cr, L.lo, L.dyn, movers, gems) comes out exactly as for any level.
-function endLevel(seed){const st=endStream(seed),es={st,top:END_GB-END_WIN,rects:[],m:[],g:[],got:new Set(),start:END_GB-4,shifts:0,rise:{d:3,v:0.8,endless:1}};
+function endLevel(seed,opt){const st=endStream(seed,opt),es={st,top:END_GB-END_WIN,rects:[],m:[],g:[],got:new Set(),start:END_GB-4,shifts:0,rise:{d:3,v:0.8,endless:1}};
  while(st.y>es.top-END_AHEAD)endPull(es);
  return endBuildWin(es,null,0)}
 function endPull(es){const c=endChunk(es.st);for(const q of c.r)es.rects.push(q);for(const q of c.m)es.m.push(q);for(const q of c.g)es.g.push(q)}
@@ -4443,8 +4629,9 @@ const MEET=[
  {k:'revive',g:'u',n:'Revive',d:'Fall in Endless and use one to keep climbing: back on a ledge, lava pushed down. One per run, and that run won’t count for the leaderboard.',
   p:{w:3,pl:[12,9],pv:1,ov:'revive'}},
 ];
-// Endless and the Weekly Climb build their towers from these (see the ENDLESS GENERATOR) - used to mark a returning
-// climber's things as met, since a random tower can't be rebuilt to look inside it
+// Endless and the Weekly Climb built their towers from these before GENERATOR v2 (see there: v2 builds only what the
+// tutorial teaches plus what you've met) - used to mark a returning climber's things as met, since a random tower
+// can't be rebuilt to look inside it
 const MEET_ENDLESS=['spike','thin','pad','crumble','laser','nojump','saw','orb','gem','rise'];
 // TUTORIAL: one long level that shows every good and bad thing, with a sign for each part
 const TUT={wd:0,n:'Tutorial',W:112,H:22,t:60,s:[3,18],e:[108,18],k:[[33,18]],key:[84,18],g:[[40,5],[52,11],[64,6]],
@@ -4524,7 +4711,7 @@ function startTutorial(){const L=buildLevel(TUT);G=newG({mode:'tut',idx:-1,L,int
 // Weekly Climb key, which comes back to the menu. Callers that start a fresh run say which; a retry (Climb Again, R)
 // passes nothing and keeps it.
 let endHome='modes';
-function startEndless(daily,home){if(home)endHome=home;TRACE.lvl=daily?'daily':'endless';traceEv('start',{mode:daily?'daily':'endless'});const seed=daily?climbWeek()*7919+20261:(Math.random()*1e9|0);const L=endLevel(seed);
+function startEndless(daily,home){if(home)endHome=home;TRACE.lvl=daily?'daily':'endless';traceEv('start',{mode:daily?'daily':'endless'});const seed=daily?climbWeek()*7919+20261:(Math.random()*1e9|0);const L=endLevel(seed,endOpts(daily)); // endOpts: v2 + what you've met (Endless) / v2 from END_V2_WEEK, tutorial kinds only (Weekly)
  G=newG({mode:daily?'daily':'endless',idx:-1,L,lavaY:(L.start.y+7)*TS,tipT:6,dailyDay:daily?weekStr():''});
  if(devOn()&&DEVW.god){G.god=true;G.devRun=true} // DEV god mode carries over to the next run (see devJump)
  if(!daily)holiEndStart(L); // the run's holiday presents (see HOLIDAY SEASON) - Endless only, never the Weekly Climb
