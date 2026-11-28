@@ -3742,7 +3742,7 @@ function genEndless(seed,rows,opt){rows=rows||END_OH;const st=endStream(seed,opt
 // roof); three rows of air over it is what lets you hop along it (a crumble pool's lid once sat right on top of one).
 // THE WEEKLY CLIMB IS THE SAME TOWER FOR EVERYONE, so it is built from END_TUT only (never from a player's discoveries),
 // and only from week END_V2_WEEK on: this week's board was started on v1 and keeps it.
-const END_V2_WEEK=2970; // climbWeek() of the week starting Mon 2026-11-30 (UTC)
+const END_V2_WEEK=2971; // climbWeek() of the week starting Mon 2026-12-07 (UTC): moved a week on so 2.1 (sent to Apple 2026-11-28) is live first and no Weekly board changes mid-week
 // what the tutorial teaches (TUT): every player has been shown these, so any tower may use them
 const END_TUT=['thin','spike','pad','crumble','laser','saw','belt','lava','gem','rise'];
 // what v2 can build that the tutorial doesn't teach: Endless uses one only once you've met it (S.meet), so the story
@@ -14566,7 +14566,8 @@ const PT_MENU={title:'PLAYTEST',wd:0,sub:'Test levels for new jump ideas. Nothin
  items:[0,1].map(i=>({n:PLAYTEST[i].lab+'  ·  '+PLAYTEST[i].n.toUpperCase(),d:i?'Today’s jumps. Obstacles you can’t float over.':'Smaller air jumps, shorter hold. Normal obstacles.',
   ok:()=>true,stat:()=>PT_BEST[i]!=null?'Best '+fmtT(PT_BEST[i]):'',go:()=>startPlaytest(i)}))};
 modeCards=(f=>function(){const a=f.apply(this,arguments);
- a.push({k:'ptest',ic:'ptest',c:'#9b7bd8',n:'PLAYTEST',d:'Two test levels: smaller jumps, or bigger obstacles.',ok:true,stat:'Not saved',go:()=>go('sub',PT_MENU)});return a})(modeCards);
+ // App Store build: hidden (the iOS app serves the game from capacitor://). The web page keeps it so the owner can keep testing.
+ if(location.protocol!=='capacitor:')a.push({k:'ptest',ic:'ptest',c:'#9b7bd8',n:'PLAYTEST',d:'Two test levels: smaller jumps, or bigger obstacles.',ok:true,stat:'Not saved',go:()=>go('sub',PT_MENU)});return a})(modeCards);
 // a lab flask: a test
 modeIcon=(f=>function(k,s,ink,paper){if(k!='ptest')return f.apply(this,arguments);ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
  ctx.beginPath();ctx.moveTo(-s*0.28,-s*0.95);ctx.lineTo(-s*0.28,-s*0.25);ctx.lineTo(-s*0.85,s*0.72);ctx.quadraticCurveTo(-s*0.9,s*0.95,-s*0.6,s*0.95);
