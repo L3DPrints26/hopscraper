@@ -69,6 +69,7 @@ const CHANGELOG=[
  {v:'2.1',n:'Meet Pip',date:'November 2026',items:[
   'Meet Pip! The hidden notes are gone. Pip is climbing the tower too, to see her grandpa at the top, and you’ll run into her on the way up. Get close and she talks.',
   'Everything she tells you goes in the new Story log, so you can read it again any time.',
+  'Holiday event! From Nov 25 to Jan 6 it snows in Green Fields, and presents hide in Story levels and Endless. Open them to win a Santa Hat, Candy Canes, Gingerbread and a Snowman. You can turn the snow off in Settings.',
   'Stars are all about speed now. Beat a level fast for up to three stars. Too slow and you get none, and gems don’t give a star any more.',
   'The Stars leaderboard is back, since stars now show how fast you really are.',
   'Spin All! Got a pile of tickets? Spin up to 12 wheels at once and get one card with everything you won.',
@@ -215,7 +216,28 @@ function RM(){try{return !!S.set.rm}catch(e){return false}}
 // buys two with change. REV_PACK, 3 for 75, saves 15 (half a Revive) for buying ahead - small on purpose, so a single
 // stays the ordinary buy. EARNING one is rare by design: ONLY the Day 7 daily-reward chest (DR). The wheels are untouched.
 const REV_COST=30,REV_PACK=[3,75],REV_MAX=9;
-function defSave(){return{lv:{},hard:{},course:{},dev:0,bank:0,earned:0,st:{jumps:0,deaths:0,time:0,clears:0},own:{c_red:1,h_none:1,t_none:1,t_dust:1},eq:{c:'c_red',h:'h_none',t:'t_dust'},ach:{},notes:{},tips:{},tut:0,tf:0,endBest:0,daily:{d:'',h:0,gp:0},speedBest:0,hspeedBest:0,finale:0,set:{music:1,sfx:1,ui:1,vmas:1,vmus:0.8,vsfx:0.8,vui:0.8,shake:1,gfx:'auto',rm:prefersRM(),vib:1,meet:1},
+// ---- HOLIDAY SEASON: the calendar and the save (the rest is in HOLIDAY SEASON further down) ----
+// The season is Nov 25 to Jan 6 on the PLAYER'S OWN date (a holiday is local, unlike the Weekly Climb's UTC week).
+// HOLI_FORCE is the test switch: true/false forces it on/off, null = the calendar (also ?holiday=on|off on a local copy).
+// HOL_ITEMS: the four holiday items, in unlock order, with the present total each one unlocks at (the tuning is
+// explained at HOW HARD, in HOLIDAY SEASON). HOL_DAY: presents a day at most. Endless: one at HOL_END_FIRST m, then
+// every HOL_END_GAP m.
+const HOL_ITEMS=[['h_santa',10],['t_cane',30],['c_ginger',55],['c_snowman',90]],HOL_DAY=10,HOL_END_FIRST=40,HOL_END_GAP=80;
+let HOLI_FORCE=null;
+function holiDate(d){const m=d.getMonth()+1,day=d.getDate();return(m==11&&day>=25)||m==12||(m==1&&day<=6)}
+function holiSeason(){return HOLI_FORCE!=null?!!HOLI_FORCE:holiDate(new Date())}
+// S.hol: n = presents opened, ever (the unlocks read only this); day/dn/lv = today's tally on the local day number
+// (forward-only, like the daily rewards: a clock set back opens nothing new), dn = how many today, lv = the Story
+// levels whose present is already open today; nw = holiday items unlocked but not yet seen on the event screen.
+// Anything missing or junk (every save from before the season) repairs to "nothing yet".
+function holiFix(h){const d={n:0,day:0,dn:0,lv:{},nw:{}};if(!h||typeof h!='object'||Array.isArray(h))return d;
+ for(const k of['n','day','dn'])d[k]=(typeof h[k]=='number'&&isFinite(h[k])&&h[k]>0)?Math.floor(h[k]):0;
+ if(h.lv&&typeof h.lv=='object')for(const k in h.lv)if(h.lv[k]&&/^\d+$/.test(k))d.lv[k]=1;
+ if(h.nw&&typeof h.nw=='object')for(const k in h.nw)if(h.nw[k]&&HOL_ITEMS.some(q=>q[0]==k))d.nw[k]=1;
+ return d}
+function defSave(){return{lv:{},hard:{},course:{},dev:0,bank:0,earned:0,st:{jumps:0,deaths:0,time:0,clears:0},own:{c_red:1,h_none:1,t_none:1,t_dust:1},eq:{c:'c_red',h:'h_none',t:'t_dust'},ach:{},notes:{},tips:{},tut:0,tf:0,endBest:0,daily:{d:'',h:0,gp:0},speedBest:0,hspeedBest:0,finale:0,set:{music:1,sfx:1,ui:1,vmas:1,vmus:0.8,vsfx:0.8,vui:0.8,shake:1,gfx:'auto',rm:prefersRM(),vib:1,meet:1,holi:1},
+ // holi = Settings > Holiday Look: the season's snow and lights (see HOLIDAY SEASON). On by default; the presents and
+ // the event carry on with it off.
  // vib = Settings > Vibration: the iPhone taps on landings, pickups, deaths and wins (see haptic()). On by default.
  // meet = Settings > New-thing tips (the first-encounter cards, see FIRST-ENCOUNTER TIPS). On by default.
  // AUDIO MIX: vmas/vmus/vsfx/vui are 0..1 slider positions (SCREENS.settings' Audio section -> applyVol). music/sfx/ui
@@ -237,6 +259,8 @@ function defSave(){return{lv:{},hard:{},course:{},dev:0,bank:0,earned:0,st:{jump
  adDay:0,adN:{spin:0,gems:0},
  // rev = Revive items owned (see REVIVE ITEMS above). Missing on every save from before them = none.
  rev:0,
+ // hol = the holiday event's presents (see holiFix above and HOLIDAY SEASON)
+ hol:{n:0,day:0,dn:0,lv:{},nw:{}},
  // meet = every kind of thing whose first-encounter card has been shown ({k:1}, see MEET). A save from before the cards
  // arrives without it, and parseSave flags that (meetMig) so meetMigrate can mark what the player has already beaten.
  meet:{},
@@ -270,6 +294,7 @@ function parseSave(r){const o=JSON.parse(r);if(!isObj(o))throw new Error('bad sa
  for(const k of['st','own','eq','set','daily','cards','adN'])s[k]=Object.assign(defSave()[k],isObj(o[k])?o[k]:{});
  for(const k of['spin','gems'])if(typeof s.adN[k]!='number'||!isFinite(s.adN[k])||s.adN[k]<0)s.adN[k]=0;
  s.rev=(typeof s.rev=='number'&&isFinite(s.rev))?clamp(Math.floor(s.rev),0,REV_MAX):0;
+ s.hol=holiFix(o.hol);s.set.holi=s.set.holi===0?0:1; // the holiday event: nothing yet on every save from before it
  for(const k of['lv','hard','ach','notes','course','coinMed','txDone','iap'])s[k]=isObj(o[k])?o[k]:{};
  for(const k of['coins','tix','dbl','bank','club','chaos','world6','goldworld','monsterworld','clubExp','earned','pw','tixBuy','wtix','rvAt'])if(typeof s[k]!='number'||!isFinite(s[k]))s[k]=0;
  for(const k of['coins','tix','bank','pw','tixBuy'])if(s[k]<0)s[k]=0;
@@ -658,7 +683,12 @@ const SFX={
  // Pip talking: CONSTANT tier (it fires a few times a second while she types), so it sits well under the jump
  blip(i){const f=300+((i|0)*47%9)*30;voice({f,f2:f*1.1,len:0.05,v:0.045,w:'triangle',pt:0.04,fc:2200})},
  no(){voice({f:220,f2:150,len:0.22,v:0.15,w:'triangle',fc:1200,dest:uiGain})},
- boom(){voice({f:120,f2:40,len:0.6,v:0.2,w:'sine',pt:0.35});puff({fc:400,fc2:90,len:0.5,v:0.085,q:0.4})}
+ boom(){voice({f:120,f2:40,len:0.6,v:0.2,w:'sine',pt:0.35});puff({fc:400,fc2:90,len:0.5,v:0.085,q:0.4})},
+ // the holiday event (see HOLIDAY SEASON). gift = a present opened: a little sleigh-bell shake (tiny high bells close
+ // together) under two notes, PICKUP tier like the gem. jingle = an item unlocked: a bright run up with the bells on top,
+ // RARE PAYOFF tier like ach. Bells only (no noise bursts), so neither one touches Math.random.
+ gift(){for(let i=0;i<4;i++)bell(2637+(i%2)*330,0.09,0.014,i*0.03);bell(1568,0.32,0.05,0.02);bell(2093,0.4,0.032,0.1)},
+ jingle(){[784,988,1175,1568].forEach((f,i)=>bell(f,0.55,0.065,i*0.08));bell(2093,1.1,0.05,0.34);for(let i=0;i<6;i++)bell(3136+(i%3)*262,0.08,0.012,0.34+i*0.045)}
 };
 // which SFX names ride the UI bus, so sfx() gates them on the UI switch instead of the game-sound one
 const UISFX={click:1,move:1,tick:1,no:1,buy:1};
@@ -1479,6 +1509,13 @@ const ITEMS=[
  // the two pack trails (see TRX for their particles); t_meteor above is the Space Pack's
  {id:'t_slime',cat:'t',n:'Slime Drip',col:'#7bdc3b',pack:'monster'},
  {id:'t_gild',cat:'t',n:'Gilded Dust',col:'#ffd23f',pack:'gold'},
+ // ---- holiday:1 = THE HOLIDAY EVENT (see HOLIDAY SEASON): won with presents, in HOL_ITEMS' order, and nothing else
+ // hands them out (srcOf 'holiday'). Each is a drawn idea of its own, like the wheel's: a Santa hat that flops behind
+ // you, candy canes that tumble, a gingerbread square with icing, a snowman with coal eyes and a carrot nose.
+ {id:'h_santa',cat:'h',n:'Santa Hat',holiday:1},
+ {id:'t_cane',cat:'t',n:'Candy Canes',col:'#e8213f',holiday:1},
+ {id:'c_ginger',cat:'c',n:'Gingerbread',col:'#b8692f',holiday:1},
+ {id:'c_snowman',cat:'c',n:'Snowman',col:'#f4f8ff',holiday:1},
 ];
 // trophy rewards added after a trophy was earned still get handed out
 for(const it of ITEMS)if(it.ach&&S.ach[it.ach])S.own[it.id]=1;
@@ -1644,6 +1681,9 @@ migrateStore();
 function resetSave(){const o=S,n=defSave();
  for(const k of['dbl','club','clubExp','chaos','world6','goldworld','monsterworld','txDone','iap','cards','tixDay','drDay','drN','dtix','wtix','rvAt','clubDay','clubMonth','clubSpinWeek','pw','tixBuyDay','tixBuy','seenVer','adDay','adN','rev'])if(o[k]!=null)n[k]=o[k];
  for(const it of ITEMS)if((it.iap||it.pack)&&o.own[it.id])n.own[it.id]=1;
+ // the holiday event rides along too: it only runs a few weeks a year, so a reset in February would otherwise take
+ // the items away until next winter. Keeping today's tally as well means a reset can't reopen today's presents.
+ n.hol=holiFix(o.hol);for(const q of HOL_ITEMS)if(o.own[q[0]])n.own[q[0]]=1;
  S=n;fixEq()}
 // ================= THE WHEELS: DATA, GEOMETRY AND ODDS =================
 // THE RULE, and it is the whole design: THE WHEEL IS THE RANDOMISER. Nothing picks a winner and then animates to it.
@@ -2361,6 +2401,7 @@ const ACH=[
 // The order of the checks is the precedence srcOf uses, and it matters: a trophy or world reward outranks the rest,
 // and pack: outranks the wheels, because a pack item has exactly ONE route and that route is the pack.
 function itemHow(it){
+ if(it.holiday)return['','','']; // the holiday items' wording changes with the season and your presents: srcWhy builds it live (holiWhy)
  if(it.ach){const a=ACH.find(x=>x.id==it.ach);return['Trophy: '+(a?a.n:it.ach),a?a.d:'','#ffd45e']}
  if(it.world!=null)return['Reward for clearing World '+(it.world+1),'Earned by finishing that whole world','#ffd45e'];
  if(it.pack)return['Comes with the '+packLabel(it.pack),'Only in that pack - never earned, never won on a wheel','#ffb066'];
@@ -2371,6 +2412,221 @@ function itemHow(it){
  if(it.cost)return['Bought for '+fmtN(it.cost)+' gems','Gems come from finding them and earning new stars','#8dd3ff'];
  return['Yours from the start','One of the looks every player starts with','#27865b']}
 for(const it of ITEMS){const hw=itemHow(it);it.how=hw[0];it.howSub=hw[1];it.howCol=hw[2]}
+
+// ================= HOLIDAY SEASON =================
+// Owner: "lets make it holiday themes, add like snow, and the main level is snowy, and add a few characters you can win,
+// not too easy, but not too hard either". From Nov 25 to Jan 6 (holiSeason: the player's own date) the game dresses for
+// winter, and it does it the way the worlds are already drawn, so it costs next to nothing a frame:
+//   THE LOOK   World 1 (Green Fields) under snow wherever it is drawn - its art comes from art/w1s, made from the green
+//              pack by art/snowpack.py, swapped in by ART.snow (same pictures, same draw calls); the code stand-in uses
+//              SNOW_TH. Snow on the wordmark (ART.logo), snow falling on the title screen and the menu, a snowbank and
+//              string lights on the menu, light snow in World 1. Low graphics: fewer flakes. Reduce Motion: a slow,
+//              sparse fall and lights that hold still. Settings > Holiday Look turns all of it off (S.set.holi).
+//   THE EVENT  presents (whatever the look is set to). Every Story level has one, where its note used to float (the
+//              authored, reachable side trip - see placeNote), back each day; in Endless one waits at HOL_END_FIRST m
+//              and every HOL_END_GAP m after. Each one opened adds to S.hol.n, and the four holiday items in HOL_ITEMS
+//              unlock at their totals, in order, for good (holiSync - Reset Save keeps them too).
+// Presents NEVER touch a run. Nothing here reads or writes the physics, the seeded tower stream, the race clock or
+// Math.random: a present is placed from the level's own tiles (holiStory / holiEndSpot), picked up by a read of where
+// the square already is AFTER the physics step (holiUpd, called where Pip's hopUpd is), and its burst comes off its own
+// mulberry. Only Story and Endless (holiMode): never a race, the Weekly Climb, Hard Mode, the Marathon, the Speed
+// Courses, Chaos Replay or the tutorial.
+// HOW HARD (owner: "not too easy, but not too hard either"). What a regular player brings in on an ordinary day:
+//   Story    one present per level per day. A regular 20-30 minute session clears or replays 6-8 levels, and the
+//            side trip to a present is short (it is the old note spot), so about 5 a day.
+//   Endless  one at 40 m, then every 80 m. A regular run tops out around 60-150 m: about 1 a run, 2 a day.
+// That is ~7 a day, and never more than HOL_DAY (10): the cap is what stops one long session from finishing the event.
+// Unlock totals 10 / 30 / 55 / 90 (HOL_ITEMS):
+//   regular (~7 a day)          the Santa Hat on day 2, Candy Canes day 5, Gingerbread day 8, the Snowman day 13
+//                               - "the first in a day or two, the last in about two weeks"
+//   casual  (~4 a day)          day 3, 8, 14, 23 - still inside the 43-day season
+//   at the cap every day (10)   day 1, 3, 6, 9 - the fastest anyone can do it
+const HOLI={on:false,look:false,ck:-1,pop:[],pt:0};
+// the code stand-in's World 1 under snow (drawBG, tileSpr and the title screen use it when the art pack isn't there)
+const SNOW_TH=Object.assign({},WORLDS[0],{bg:['#d6e6f4','#a6c2da'],far:'#dbe7f1',mid:'#c3d5e5',tile:'#3b5468',top:'#f4f9ff',snow:1});
+function holiOn(){return HOLI.on}
+function holiLook(){return HOLI.look}
+// the season and the look, from the calendar and the setting: at once (holiReset - a setting, a test) and then once a
+// second from the frame loop (holiTick), so a game left open over midnight on Nov 24 dresses itself
+function holiReset(){HOLI.on=holiSeason();HOLI.look=HOLI.on&&S.set.holi!==0;if(window.ART)ART.snow=HOLI.look;holiSync(false);HOLI.ck=Math.floor(Date.now()/1000)}
+function holiTick(){if(Math.floor(Date.now()/1000)!==HOLI.ck)holiReset()}
+// the local day number, and today's tally rolled over to it (forward only: see S.hol in holiFix)
+function holiDay(){const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()}
+function holiToday(){const h=S.hol,d=holiDay();if(d>h.day){h.day=d;h.dn=0;h.lv={}}return h}
+function holiLeft(){return Math.max(0,HOL_DAY-holiToday().dn)}
+function holiNeed(id){const q=HOL_ITEMS.find(q=>q[0]==id);return q?q[1]:0}
+function holiNext(){return HOL_ITEMS.find(q=>S.hol.n<q[1])||null}
+function holiItem(id){return ITEMS.find(i=>i.id==id)}
+// hand over every item whose total has been reached (never takes one away). pop: it was just earned - show it.
+function holiSync(pop){const got=[];for(const q of HOL_ITEMS)if(S.hol.n>=q[1]&&!S.own[q[0]]){S.own[q[0]]=1;S.hol.nw[q[0]]=1;got.push(q[0])}
+ if(got.length){if(pop)for(const id of got)HOLI.pop.push({id,t0:-1});save()}return got}
+// where a present can come from right now
+function holiMode(){return !!G&&holiOn()&&!G.rc&&(G.mode=='story'||G.mode=='endless')}
+// the shop's "how you get it" for a holiday item (see srcWhy): it says the total, and after the season, when
+function holiWhy(it){const T=holiNeed(it.id),own=!!S.own[it.id];
+ if(own)return['Holiday event: '+T+' presents','Won by opening presents in the holiday event','#ff8a8a'];
+ if(!holiOn())return['Holiday event: back next year','Open '+T+' presents between Nov 25 and Jan 6','#ff8a8a'];
+ return['Holiday event: '+T+' presents','Presents hide in Story levels and Endless. You have '+fmtN(S.hol.n)+'.','#ff8a8a']}
+// ---- PLACING THEM ----
+// the tile under (x,y) is open and nothing that hurts is in the 3x3 round it
+function holiClear(L,x,y){const c=tAt(L,x,y);if(c!='.'&&c!='N')return false;
+ for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if((HOP_HZ+'B').indexOf(tAt(L,x+dx,y+dy))>=0)return false;return true}
+// STORY: the level's note spot. Where that sits on a coin, a gem, a key, Pip or a hazard, it moves to the nearest clear
+// tile on the same open run (same row, then the rows next to it, never through a wall) - still the same side trip.
+function holiStory(L,i){if(!holiOn()||!L)return null;const h=holiToday(),got=!!h.lv[i];if(!got&&h.dn>=HOL_DAY)return null;
+ const sp=placeNote(L),tx=Math.floor(sp.x/TS),ty=Math.floor(sp.y/TS),Z=hopZones(L);
+ const busy=(x,y)=>{const px=x*TS+12,py=y*TS+12,n=(a,r)=>a&&Math.abs(a.x-px)<r&&Math.abs(a.y-py)<r;
+  if(L.gems.some(g=>n(g,22))||L.coins.some(c=>n(c,20))||n(L.key,24))return true;
+  if(L.hop&&Math.abs(L.hop.x0-px)<2.5*TS&&py>L.hop.gy-3*TS&&py<L.hop.gy+TS)return true;
+  for(const a of Z)if(segD(px,py,a)<a[4])return true;return false};
+ let best=null;
+ for(const dy of[0,1,-1])for(let k=0;k<=4&&!best;k++)for(const d of k?[1,-1]:[0]){const x=tx+d*k,y=ty+dy;
+  let ok=holiClear(L,x,y)&&!busy(x,y);for(let j=1;j<=k&&ok;j++)if(!holiClear(L,tx+d*j,y)&&tAt(L,tx+d*j,y)!='.')ok=false;
+  if(ok){best={x,y};break}}
+ // nothing clear near it (a level with no note spot, where placeNote's fallback by the spawn sits in a rocket lane): the
+ // nearest clear tile anywhere that has a floor under it
+ if(!best){let bd=1e9;for(let y=1;y<L.H-1;y++)for(let x=1;x<L.W-1;x++){const f=tAt(L,x,y+1),d=Math.abs(x-tx)+Math.abs(y-ty)*1.5;
+  if(d<bd&&(f=='#'||f=='=')&&holiClear(L,x,y)&&!busy(x,y)){bd=d;best={x,y}}}}
+ if(!best)best={x:tx,y:ty};
+ return{x:best.x*TS+12,y:best.y*TS+12,i,got,old:got}}
+// ENDLESS: a screen ahead of you (16 m), on the first clear floor tile of that height, middle of the shaft first. The
+// height is the game's own measure (step: G.height), read back to a tower row, so the spot is the same tower tile
+// whichever way the window has shifted (es.hol keeps tower rows, not screen rows).
+function holiEndStart(L){if(L&&L.es)L.es.hol={next:HOL_END_FIRST,list:[]}}
+function holiEndSpot(L,m){const es=L.es,wr=es.start-m-es.top,Z=hopZones(L),cols=[];for(let x=1;x<L.W-1;x++)cols.push(x);cols.sort((a,b)=>Math.abs(a-11.5)-Math.abs(b-11.5));
+ for(let dy=0;dy<10;dy++){const y=wr-dy;if(y<2||y>L.H-3)continue;
+  for(const x of cols){const f=tAt(L,x,y+1);if((f!='#'&&f!='=')||!holiClear(L,x,y))continue;
+   const px=x*TS+12,py=y*TS+12;if(Z.some(a=>segD(px,py,a)<a[4]))continue;return{x:px,row:y+es.top,got:0}}}
+ return null}
+// every present in this level right now, in level coordinates: {x,y,P} (P = the record to mark)
+function holiList(){if(!G||!G.L)return[];const L=G.L,out=[];
+ if(L.pres)out.push({x:L.pres.x,y:L.pres.y,P:L.pres});
+ const H=L.es&&L.es.hol;if(H)for(const P of H.list)out.push({x:P.x,y:(P.row-L.es.top)*TS+12,P});
+ return out}
+// SCREENS.play.update, after the physics and Pip: Endless's next present, then the pick-up check (a read of the square)
+function holiUpd(dt){if(!holiMode())return;const L=G.L,p=G.player;
+ const H=L.es&&L.es.hol;if(H&&G.mode=='endless'){while(holiLeft()>0&&G.height+16>=H.next){const sp=holiEndSpot(L,H.next);H.next+=HOL_END_GAP;if(sp)H.list.push(sp)}
+  H.list=H.list.filter(P=>!P.got||P.row<L.es.top+END_WIN)}
+ if(!p||p.dead||G.won)return;const cx=p.x+8,cy=p.y+8;
+ for(const q of holiList())if(!q.P.got&&Math.abs(q.x-cx)<18&&Math.abs(q.y-cy)<19&&holiLeft()>0)holiPick(q)}
+function holiPick(q){q.P.got=1;const h=holiToday();h.n++;h.dn++;if(G.mode=='story'&&q.P.i!=null)h.lv[q.P.i]=1;
+ sfx('gift');haptic('select');holiBurst(q.x,q.y);
+ const got=holiSync(true);save();
+ if(h.n==1&&!got.length)toast('You found a present!','Open '+HOL_ITEMS[0][1]+' for a Santa Hat. More on the menu.','ach');
+ else if(h.dn>=HOL_DAY&&!got.length)toast('That’s '+HOL_DAY+' presents today','More tomorrow','info')}
+// the pop: a ring and a puff of red, green, gold and white paper - off its own mulberry, so a pick-up never moves the
+// game's Math.random sequence along
+function holiBurst(x,y){const R=mulberry((x*31+y*17)|0),rm=RM(),C=['#e8213f','#2fbf5a','#ffd45e','#ffffff'];
+ G.parts.push({x,y,vx:0,vy:0,l:0.45,ml:0.45,c:'#ffe9a8',s:6,g:0,sh:'pop'});
+ for(let k=0;k<(rm?6:16);k++){const a=R()*6.283,v=60+R()*140,l=0.6+R()*0.5;
+  G.parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-60,l,ml:l,c:C[k%4],s:3+R()*2.5,g:260,drag:1.4,sh:'conf',r:R()*6.28,vr:(R()*8-4)})}}
+// ---- DRAWING THEM ----
+// a present: a red box under a gold ribbon and bow, ink outline, the lid a shade lighter. s = the box's width.
+function giftIcon(x,y,s,o){o=o||{};const w=s,h=s*0.8,lid=s*0.24,r=Math.max(1,s*0.08);ctx.save();ctx.translate(x,y);if(o.a!=null)ctx.globalAlpha*=o.a;if(o.rot)ctx.rotate(o.rot);
+ const ol=Math.max(1.2,s*0.09);ctx.fillStyle=INK;rr(-w/2-ol,-h/2+lid*0.35-ol,w+ol*2,h-lid*0.35+ol*2,r+ol);ctx.fill();rr(-w/2-ol*1.3-s*0.04,-h/2-ol,w+ol*2.6+s*0.08,lid+ol*2,r+ol);ctx.fill();
+ ctx.fillStyle=o.col||'#e23440';rr(-w/2,-h/2+lid*0.35,w,h-lid*0.35,r);ctx.fill();
+ ctx.fillStyle='rgba(60,0,12,.22)';ctx.fillRect(w*0.12,-h/2+lid,w*0.38,h-lid);
+ ctx.fillStyle=o.lid||'#ff5a64';rr(-w/2-s*0.04,-h/2,w+s*0.08,lid,r);ctx.fill();
+ ctx.fillStyle='#ffd45e';ctx.fillRect(-s*0.09,-h/2,s*0.18,h);ctx.fillStyle='rgba(150,90,0,.35)';ctx.fillRect(s*0.03,-h/2+lid,s*0.06,h-lid);
+ // the bow: two loops and a knot
+ ctx.fillStyle='#ffd45e';ctx.strokeStyle=INK;ctx.lineWidth=ol*0.8;
+ for(const sd of[-1,1]){ctx.beginPath();ctx.ellipse(sd*s*0.17,-h/2-s*0.1,s*0.17,s*0.11,sd*0.5,0,7);ctx.fill();ctx.stroke()}
+ ctx.beginPath();ctx.arc(0,-h/2-s*0.05,s*0.08,0,7);ctx.fill();ctx.stroke();
+ ctx.fillStyle='rgba(255,255,255,.45)';ctx.fillRect(-w/2+s*0.08,-h/2+lid+s*0.06,s*0.08,h*0.4);
+ ctx.restore()}
+// drawWorld, after the coins: each present bobs a little in a soft glow. One already opened today stays as a faint
+// box (you can see you've had it); with today's ten gone, every one left is faint and can't be opened.
+function holiDraw(){if(!holiMode())return;const t=G.t,rm=RM(),done=holiLeft()<=0; // (a level left open past Jan 6 keeps no present it can't give)
+ for(const q of holiList()){if(q.x<G.cam.x-30||q.x>G.cam.x+VW+30||q.y<G.cam.y-30||q.y>G.cam.y+VH+30)continue;
+  if(q.P.got&&!q.P.old)continue;const faint=q.P.old||done,b=faint?0:Math.sin(t*2.6+q.x*0.1)*2.5;
+  if(!faint){ctx.globalAlpha=0.32;ctx.fillStyle='#ffd7a0';ctx.beginPath();ctx.arc(q.x,q.y+b,14+(rm?0:Math.sin(t*4)*1.5),0,7);ctx.fill();ctx.globalAlpha=1}
+  giftIcon(q.x,q.y+b+1,15,{a:faint?0.3:1,rot:faint||rm?0:Math.sin(t*1.7+q.x)*0.06});
+  if(!faint&&QUAL&&!rm){const u=(gtime*0.45+q.x*0.013)%1;if(u<0.18)twinkle(q.x+6,q.y+b-8,2.5+5*Math.sin(u/0.18*Math.PI),Math.sin(u/0.18*Math.PI),u*4)}}}
+// the HUD chip, top-left under the level's name: presents opened, and the total the next item unlocks at
+function holiHud(){if(!holiMode())return;const n=S.hol.n,nx=holiNext(),s=nx?fmtN(n)+' / '+nx[1]:fmtN(n),w=Math.max(84,txtW(s,15)+46),x=HUDX,y=56;
+ hudPill(x,y,w,30);giftIcon(x+18,y+16,13);txt(s,x+32,y+15,15,holiLeft()>0?'#ffffff':'#c9c4dc','left')}
+// THE UNLOCK: a card drops in at the top of the screen for a few seconds with the item on it and a jingle. It takes no
+// input and pauses nothing. Several at once (a retune, or two totals in one pick-up) follow each other.
+const HOLI_POP_T=3.6;
+function holiPopDraw(){if(!HOLI.pop.length||!(SCR===SCREENS.play||SCR===SCREENS.clear||SCR===SCREENS.over))return;const q=HOLI.pop[0];
+ if(q.t0<0){q.t0=gtime;sfx('jingle');haptic('success')}
+ const u=gtime-q.t0;if(u>HOLI_POP_T){HOLI.pop.shift();return}
+ const it=holiItem(q.id);if(!it)return;const rm=RM(),k=rm?1:eob(u/0.45),out=clamp((HOLI_POP_T-u)/0.35,0,1),W=360,H=92,x=VW/2-W/2,y=74;
+ ctx.save();ctx.globalAlpha=Math.min(1,u/0.15)*out;if(!rm){ctx.translate(VW/2,y+H/2);ctx.scale(0.6+0.4*k,0.6+0.4*k);ctx.translate(-VW/2,-(y+H/2)-(1-k)*30)}
+ uiPanel(x,y,W,H,{r:18,rim:'#ff6b6b'});
+ ctx.save();rr(x+12,y+10,72,H-22,14);ctx.clip();ctx.fillStyle='#3a2f6a';ctx.fillRect(x+12,y+10,72,H-22);drawItemPreview(it,x+48,y+H/2-10,32);ctx.restore();
+ txt('HOLIDAY UNLOCK',x+100,y+26,14,'#ff9a9a','left',false);display(fitStr(it.n,W-112,26),x+100,y+51,26,'#ffffff','left');
+ txt('Wear it from your Backpack',x+100,y+73,13,'#d8d5ea','left',false);
+ if(!rm&&QUAL)for(let i=0;i<3;i++){const v=((u*0.9+i*0.33)%1);twinkle(x+W-26-i*24,y+18+i*9,2+6*Math.sin(v*Math.PI),Math.sin(v*Math.PI),v*3)}
+ ctx.restore()}
+// ---- SNOW, LIGHTS AND THE SNOWBANK ----
+// Falling snow: each flake a pure function of the clock and its own fixed seed, wrapping the screen (the world FX
+// pattern - nothing made per frame, nothing to reset), drawn as three batched paths by brightness. n = flakes on High;
+// Low draws under half of them, Reduce Motion a third, falling slower and with no sway.
+const SNF=[];for(let i=0;i<96;i++)SNF.push({x:Math.random(),y:Math.random(),d:Math.random(),p:Math.random()*6.283,q:Math.random()});
+function holiFlakes(n){if(!QUAL)n=Math.ceil(n*0.45);if(RM())n=Math.ceil(n*0.35);return Math.min(n,SNF.length)} // how many flakes, for High / Low / Reduce Motion
+function holiSnow(n,cx,cy,big){const rm=RM();n=holiFlakes(n);
+ const t=gtime,sp=rm?0.45:1,M=16,W=VW+2*M,H=VH+2*M;ctx.save();ctx.fillStyle='#ffffff';
+ for(let a=0;a<3;a++){ctx.globalAlpha=(big?0.55:0.5)+a*0.18;ctx.beginPath();
+  for(let i=a;i<n;i+=3){const b=SNF[i],z=0.45+b.d*(big?1:0.75),vy=(16+b.q*20)*z*sp,sw=rm?0:Math.sin(t*(0.45+b.q*0.6)+b.p)*(5+b.d*9);
+   const x=((((b.x*W+sw+t*5*sp*z-cx*0.05*z)%W)+W)%W)-M,y=((((b.y*H+t*vy-cy*0.05*z)%H)+H)%H)-M,r=(0.8+b.d*1.5)*(big?1.3:1);
+   ctx.moveTo(x+r,y);ctx.arc(x,y,r,0,6.283)}
+  ctx.strokeStyle='rgba(96,128,172,.5)';ctx.lineWidth=0.9;ctx.stroke();ctx.fill()} // (the thin cold edge keeps a flake visible on a white sky)
+ ctx.restore()}
+// the menu's snowbank along the bottom edge (the toy square stands in it), baked once
+function holiDriftSpr(){let s=SPR.get('holDrift');if(s)return s;const W=VW,H=46,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+ const top=x=>16+Math.sin(x*0.011)*5+Math.sin(x*0.031+1.2)*3+Math.sin(x*0.07+0.4)*1.4;
+ g.beginPath();g.moveTo(0,H);for(let x=0;x<=W;x+=6)g.lineTo(x,top(x));g.lineTo(W,H);g.closePath();
+ const gr=g.createLinearGradient(0,8,0,H);gr.addColorStop(0,'#ffffff');gr.addColorStop(0.45,'#eef5fc');gr.addColorStop(1,'#c9dbec');g.fillStyle=gr;g.fill();
+ g.strokeStyle='rgba(120,150,190,.45)';g.lineWidth=2;g.beginPath();for(let x=0;x<=W;x+=6)g[x?'lineTo':'moveTo'](x,top(x)+1);g.stroke();
+ g.fillStyle='rgba(255,255,255,.9)';for(let x=0;x<=W;x+=6)g.fillRect(x,top(x)+2,6,2);
+ SPR.set('holDrift',c);return c}
+// string lights draped along the top of the menu: the wire is baked once, the bulbs glow in turn (still under Reduce
+// Motion, no glow on Low). They hang from points under the corner keys, so the keys sit over their ends.
+const HOL_LIGHT_C=['#ff4d5a','#ffd45e','#3fd47a','#5ab4ff','#ff9a3c'];
+function holiWire(){if(HOLI.bulbs)return HOLI.bulbs;const A=[-10,170,345,520,700,880,980],B=[];
+ for(let k=0;k+1<A.length;k++){const a=A[k],b=A[k+1],sag=26+((k*7)%3)*5,n=Math.round((b-a)/30);
+  for(let i=1;i<=n;i++){const u=i/(n+1);B.push({x:a+(b-a)*u,y:2+sag*4*u*(1-u),c:HOL_LIGHT_C[B.length%5],k:B.length})}}
+ HOLI.A=A;return HOLI.bulbs=B}
+function holiLights(){const B=holiWire(),A=HOLI.A,rm=RM(),t=gtime;ctx.save();ctx.strokeStyle='rgba(30,40,36,.75)';ctx.lineWidth=1.6;ctx.beginPath();
+ for(let k=0;k+1<A.length;k++){const a=A[k],b=A[k+1],sag=26+((k*7)%3)*5;ctx.moveTo(a,2);ctx.quadraticCurveTo((a+b)/2,2+sag*2,b,2)}ctx.stroke();
+ for(const q of B){const on=holiBulb(q.k,t);
+  if(QUAL){ctx.globalAlpha=0.35*on;glowDot(q.c,q.x,q.y+7,13)}ctx.globalAlpha=1;
+  ctx.fillStyle='#2b3a33';ctx.fillRect(q.x-2,q.y,4,3.5);ctx.fillStyle=q.c;ctx.beginPath();ctx.ellipse(q.x,q.y+7.5,3.6,5,0,0,7);ctx.fill();
+  ctx.globalAlpha=0.3+0.5*on;ctx.fillStyle='#ffffff';ctx.beginPath();ctx.ellipse(q.x-1.2,q.y+5.6,1.1,1.8,0,0,7);ctx.fill();ctx.globalAlpha=1}
+ ctx.restore()}
+// SPIKES STILL POP. World 1's silver spikes were drawn for green grass; on snow they all but vanish. Under the holiday
+// look they get the game's ink outline round the whole silhouette and a touch of cold steel (baked once per facing, at
+// the art's own 4 px per game px, from the same pictures ART.spike uses), so the danger reads first on a white world.
+const HOL_SPK={'^':'spikes','v':'spikes_v','<':'spikes_l','>':'spikes_r'},HOL_SPKR={'^':0,'>':Math.PI/2,'v':Math.PI,'<':-Math.PI/2};
+function holiSpike(c){const k='hspk'+c;let s=SPR.get(k);if(s)return s;const IM=window.ART&&ART.on&&ART.IM;if(!IM)return null;
+ const ok=i=>i&&i.complete&&i.naturalWidth,own=ok(IM[HOL_SPK[c]])?IM[HOL_SPK[c]]:null,im=own||(ok(IM.spikes)?IM.spikes:null);if(!im)return null;
+ const put=g=>{if(own)g.drawImage(im,16,16,128,128);else{g.save();g.translate(80,80);g.rotate(HOL_SPKR[c]);g.drawImage(im,-64,-64,128,128);g.restore()}};
+ const sil=document.createElement('canvas');sil.width=sil.height=160;const h=sil.getContext('2d');put(h);h.globalCompositeOperation='source-in';h.fillStyle=INK;h.fillRect(0,0,160,160);
+ s=document.createElement('canvas');s.width=s.height=160;const g=s.getContext('2d');
+ for(let a=0;a<8;a++)g.drawImage(sil,Math.cos(a*Math.PI/4)*5,Math.sin(a*Math.PI/4)*5);
+ put(g);g.globalCompositeOperation='source-atop';g.fillStyle='rgba(50,70,110,.16)';g.fillRect(0,0,160,160);
+ SPR.set(k,s);return s}
+// how lit bulb k is at time t: they glow up and down in turn, and under Reduce Motion they simply stay on
+function holiBulb(k,t){return RM()?1:0.55+0.45*Math.sin(t*1.8+k*1.9)}
+// a soft round glow of a colour, baked once per colour (the lights)
+function glowDot(c,x,y,r){const k='hgl'+c;let s=SPR.get(k);if(!s){s=document.createElement('canvas');s.width=s.height=48;const g=s.getContext('2d'),gr=g.createRadialGradient(24,24,0,24,24,24);
+  gr.addColorStop(0,c);gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,48,48);SPR.set(k,s)}ctx.drawImage(s,x-r,y-r,r*2,r*2)}
+// the menu's holiday dressing, over its sky and under everything else: snow, the bank along the bottom, the lights
+function holiMenuDeco(){holiSnow(74,MBG.ox+gtime*38,0,true);const d=holiDriftSpr();ctx.drawImage(d,0,VH-d.height+8);holiLights()}
+// THE MENU'S PRESENTS: a little stack of them standing in the snowbank, bottom right beside the Prize Wheel - corner
+// furniture like the wheel, and the menu's door to the event. A red dot says something new was unlocked.
+const HOLI_R={x:700,y:414,w:112,h:96};
+function drawHoliPile(bw,bh,sel){const t=gtime,rm=RM(),b=rm?0:Math.sin(t*2.2)*1.5,base=bh/2+12;
+ ctx.fillStyle='rgba(60,80,110,.22)';ctx.beginPath();ctx.ellipse(0,base+2,46,7,0,0,7);ctx.fill();
+ giftIcon(-20,base-16,34,{col:'#2f9e5a',lid:'#49c477'});giftIcon(22,base-14,30,{col:'#3b6fd6',lid:'#5f8ff0'});giftIcon(0,base-46+b,36);
+ if(sel){ctx.strokeStyle='#ffffff';ctx.lineWidth=4;rr(-bw/2-2,-bh/2-6,bw+4,bh+14,18);ctx.stroke();
+  const n='Holiday Event',w=txtW(n,13)+20;chip(-w/2,-bh/2-34,w,24,{});txt(n,0,-bh/2-22,13,'#ffffff','center',false)}
+ const s=fmtN(S.hol.n),w=txtW(s,15)+30,cx0=22,cy0=base-74;chip(cx0,cy0,w,26,{rim:'#ff8a8a'});giftIcon(cx0+13,cy0+13,11);txt(s,cx0+24,cy0+14,15,'#ffffff','left',false);
+ if(Object.keys(S.hol.nw).length){ctx.fillStyle=INK;ctx.beginPath();ctx.arc(bw/2-4,-bh/2+12,8,0,7);ctx.fill();ctx.fillStyle='#ff3d5a';ctx.beginPath();ctx.arc(bw/2-4,-bh/2+12,6,0,7);ctx.fill()}}
+// a dev / test override from the address bar, on a local copy only: ?holiday=on or ?holiday=off
+try{const m=/[?&]holiday=(on|off|1|0)\b/.exec(location.search||'');if(m&&(location.protocol=='file:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname||'')))HOLI_FORCE=/on|1/.test(m[1])}catch(e){}
+holiReset();
 
 // Level format: r = rects [char,x,y,w,h]. Legend: # solid  = one-way  X crumble  D door  ^ v < > spikes
 // ~ lava  l L lasers (take turns)  N no-air-jump zone  B bounce pad. m = movers ['saw',x1,y1,x2,y2,speed] / ['orb',cx,cy,r,count,speed]
@@ -2991,7 +3247,7 @@ const CH=16,CHP=CH*TS;
 // The level's edge carries on past itself: tiles outside the grid are drawn as more of its border wall, so a narrow
 // level (camera centred, lw < VW), the 6 px strips above and below a 22-row level and THE TOP's headroom show wall,
 // not the backdrop with the level cut out of it. Drawn only: tAt / isSolid, so the game itself, never see these tiles.
-function chunkOf(L,ti,cx,cy){const key=ti+':'+cx+','+cy;/* theme in the key: Endless changes theme as you climb */const k=Math.min(3,KS||1);let cv2=L.chunks.get(key);
+function chunkOf(L,ti,cx,cy){const key=ti+(ti===0&&HOLI.look?'s':'')+':'+cx+','+cy;/* theme in the key: Endless changes theme as you climb; 's' = World 1 under the holiday snow (HOLIDAY SEASON) */const k=Math.min(3,KS||1);let cv2=L.chunks.get(key);
  if(cv2){L.chunks.delete(key);if(cv2._k===k){L.chunks.set(key,cv2);return cv2}}
  cv2=document.createElement('canvas');cv2._k=k;cv2.width=cv2.height=Math.ceil(CHP*k)+1;const g=cv2.getContext('2d');const th=WORLDS[ti];
  withCtx(g,()=>{ctx.scale(k,k);ctx.translate(-cx*CHP,-cy*CHP);
@@ -3021,7 +3277,8 @@ function chunkOf(L,ti,cx,cy){const key=ti+':'+cx+','+cy;/* theme in the key: End
    // thing you are standing on. Mirror the 32x32 sprite about its own tile centre so the plank's face meets your feet.
    else if(c=='='){const os=tileSpr(ti,'=',(L.g[y][x-1]=='='?4:0)|(L.g[y][x+1]=='='?8:0),0);
     if(L.vf){ctx.save();ctx.translate(px+12,py+12);ctx.scale(1,-1);ctx.drawImage(os,-16,-16);ctx.restore()}else ctx.drawImage(os,px-4,py-4)}
-   else if(c=='^'||c=='v'||c=='<'||c=='>'){if(!(window.ART&&ART.spike(ti,c,px,py)))ctx.drawImage(tileSpr(ti,c,0,0),px-4,py-4)}
+   else if(c=='^'||c=='v'||c=='<'||c=='>'){const hs=ti===0&&HOLI.look&&holiSpike(c); // under the holiday snow: inked, so they still pop (holiSpike)
+    if(hs)ctx.drawImage(hs,px-8,py-8,40,40);else if(!(window.ART&&ART.spike(ti,c,px,py)))ctx.drawImage(tileSpr(ti,c,0,0),px-4,py-4)}
    else if(c=='~'){if(!(window.ART&&ART.lava(ti,lavaEdge(L,x,y),px,py)))ctx.drawImage(tileSpr(ti,'~',0,0),px-4,py-4)}}}); // art pack: the Blender melt
  // keep up to 30 (two layers' worth on screen during a world fade), or 12 more while a third layer is up (the gold
  // zone pouring in over a fade, see drawWorld's L.ckN) - a cap smaller than what's on screen would re-bake every frame
@@ -3897,6 +4154,7 @@ function startLevel(i,mode){const def=LEVELS[i],hard=(mode=='hard'||mode=='hspee
  const mods=hard?(window.FORCEMODS||modsOf(i)):[];const M=new Set(mods);
  const L=buildLevel(def,{mirror:M.has('mirror'),vflip:M.has('flip'),noChecks:hard,coins:COINS[i]});if(mode!='story')L.gems.length=0; // gems only exist in normal (story) mode
  if(mode=='story'&&PIP_AT[i])L.hop=hopMake(L,i); // Pip, on a level of hers (see PIP: THE STORY) - Story mode only, like the notes were
+ if(mode=='story')L.pres=holiStory(L,i); // the level's holiday present, in the season (see HOLIDAY SEASON) - after Pip, so it keeps clear of her
  if(M.has('lasers'))injectLasers(L,3);if(M.has('saws'))injectSaws(L,4);
  G=newG({mode,idx:i,L,intro:(mode=='speed'||mode=='hspeed')?1.4:2.6,spd:hard?1.25:1,riseMul:1,
   tipT:(def.tip&&(mode=='story'||(mode=='hard'&&!/gem/i.test(def.tip+(def.tipM||'')))))?8:0,mods:M,gs:M.has('flip')?-1:1});
@@ -4084,6 +4342,7 @@ let endHome='modes';
 function startEndless(daily,home){if(home)endHome=home;TRACE.lvl=daily?'daily':'endless';traceEv('start',{mode:daily?'daily':'endless'});const seed=daily?climbWeek()*7919+20261:(Math.random()*1e9|0);const L=endLevel(seed);
  G=newG({mode:daily?'daily':'endless',idx:-1,L,lavaY:(L.start.y+7)*TS,tipT:6,dailyDay:daily?weekStr():''});
  if(devOn()&&DEVW.god){G.god=true;G.devRun=true} // DEV god mode carries over to the next run (see devJump)
+ if(!daily)holiEndStart(L); // the run's holiday presents (see HOLIDAY SEASON) - Endless only, never the Weekly Climb
  wzReset(0);spawn();
  // the first Endless run you start owning a Revive says what it is, the way the first Power-Up does in Story (a field
  // tip, so nothing stops; with tips off, a toast). Never in the Weekly Climb, where a Revive can't be used.
@@ -5764,12 +6023,18 @@ const TRX={
  t_monarch:{dt:0.1,sh:'moth',pc:['#e07a1f','#ffb347','#2a1a10','#ffd9a8'],mk:(x,y)=>({x:x+rnd(-8,8),y:y+rnd(-8,6),vx:rnd(-22,22),vy:rnd(-30,-6),l:1.3,ml:1.3,c:pick(TRX.t_monarch.pc),s:rnd(3.8,5.4),g:0,drag:0.9,sh:'moth',sw:rnd(10,15)})},
  t_solaris:{dt:0.035,sh:'flare',pc:['#ffae1f','#fff3b0','#ff7a1f','#ffffff'],mk:(x,y)=>({x:x+rnd(-7,7),y:y+rnd(-7,7),vx:rnd(-30,30),vy:rnd(-40,-8),l:0.6,ml:0.6,c:pick(TRX.t_solaris.pc),s:rnd(3.5,5.5),g:-30,sh:'flare',r:rnd(0,6.28),vr:rnd(-3,3)})},
  t_abyss:{dt:0.1,sh:'jelly',pc:['#2f9ed8','#5ff4ff','#bff4ff','#1c6ea8'],mk:(x,y)=>({x:x+rnd(-8,8),y:y+rnd(-6,8),vx:rnd(-8,8),vy:rnd(-26,-8),l:1.4,ml:1.4,c:pick(TRX.t_abyss.pc),s:rnd(3.4,4.8),g:0,drag:0.7,sh:'jelly',sw:rnd(4,7)})},
+ // the holiday event's trail (see HOLIDAY SEASON): little candy canes knocked off behind you, tumbling end over end
+ t_cane:{dt:0.11,sh:'cane',pc:['#e8213f','#ffffff'],mk:(x,y)=>({x:x+rnd(-6,6),y:y+rnd(-4,4),vx:rnd(-30,30),vy:rnd(-90,-30),l:1,ml:1,c:'#e8213f',s:rnd(4.2,5.6),g:340,drag:0.6,sh:'cane',r:rnd(0,6.28),vr:rnd(4,9)*(Math.random()<.5?-1:1)})},
  t_obsidian:{dt:0.04,sh:'shard',pc:['#3a3044','#241d2c','#8a76a0','#4d4260'],mk:(x,y)=>({x:x+rnd(-7,7),y:y+rnd(-6,4),vx:rnd(-26,26),vy:rnd(-30,0),l:0.8,ml:0.8,c:pick(TRX.t_obsidian.pc),s:rnd(3,4.6),g:520,drag:0.5,sh:'shard',r:rnd(0,6.28),vr:rnd(-7,7)})}
  };
 // draws one of the newer trail shapes (q.sh) at x,y, size s, age in seconds
 function trShape(q,x,y,s,age){ctx.save();
  switch(q.sh){
  case'conf':ctx.translate(x,y);ctx.rotate((q.r||0)+(q.vr||0)*age*0.25);ctx.scale(Math.cos(age*(q.vr||0)),1);ctx.fillRect(-s/2,-s*0.3,s,s*0.6);break;
+ // a candy cane: a white hook with red stripes on it (a dashed red stroke over the white one), tumbling
+ case'cane':{ctx.translate(x,y);ctx.rotate((q.r||0)+(q.vr||0)*age);ctx.lineCap='round';ctx.lineWidth=Math.max(1.4,s*0.44);ctx.beginPath();
+  ctx.moveTo(-s*0.25,s*1.05);ctx.lineTo(-s*0.25,-s*0.35);ctx.arc(s*0.2,-s*0.35,s*0.45,Math.PI,0);ctx.lineTo(s*0.65,-s*0.05);
+  ctx.strokeStyle='#ffffff';ctx.stroke();ctx.setLineDash([Math.max(1,s*0.32),Math.max(1,s*0.34)]);ctx.lineCap='butt';ctx.strokeStyle='#e8213f';ctx.stroke();ctx.setLineDash([]);break}
  case'snow':{ctx.translate(x,y);ctx.rotate((q.r||0)+(q.vr||0)*age);ctx.lineWidth=Math.max(1,s*0.24);ctx.lineCap='round';ctx.beginPath();
   for(let i=0;i<6;i++){const a=i*Math.PI/3,c=Math.cos(a),n=Math.sin(a);ctx.moveTo(0,0);ctx.lineTo(c*s,n*s);
    if(s>=3.5){const bx=c*s*0.58,by=n*s*0.58,k=s*0.3;ctx.moveTo(bx,by);ctx.lineTo(bx+Math.cos(a+0.8)*k,by+Math.sin(a+0.8)*k);ctx.moveTo(bx,by);ctx.lineTo(bx+Math.cos(a-0.8)*k,by+Math.sin(a-0.8)*k)}}
@@ -5920,7 +6185,7 @@ function drawParts(arr,cull){for(const q of arr){if(cull&&(q.x<cull[0]||q.x>cull
   // a puff ring that grows as it fades (deathPop, the exit)
   case'pop':ctx.globalAlpha=a*0.85;ctx.lineWidth=0.6+2.6*a;ctx.beginPath();ctx.arc(q.x,q.y,q.s+(1-a)*24,0,7);ctx.stroke();break;
   case'conf':case'snow':case'leaf':case'note':case'bolt':case'ghost':case'glow':case'shard':case'spark2':case'cog':case'feather':case'paw':case'orbit':case'drop':case'rune':case'ribbon':case'splash':case'umbra':
-  case'flag':case'bat':case'die':case'zzz':case'clover':case'moth':case'nebula':case'lotus':case'chain':case'spiral':case'flare':case'jelly':trShape(q,q.x,q.y,s,q.ml-q.l);break;default:ctx.fillRect(q.x-s/2,q.y-s/2,s,s)}}ctx.globalAlpha=1}
+  case'flag':case'bat':case'die':case'zzz':case'clover':case'moth':case'nebula':case'lotus':case'chain':case'spiral':case'flare':case'jelly':case'cane':trShape(q,q.x,q.y,s,q.ml-q.l);break;default:ctx.fillRect(q.x-s/2,q.y-s/2,s,s)}}ctx.globalAlpha=1}
 function updCam(dt,snap){const L=G.L,p=G.player;const lw=L.W*TS,lh=L.H*TS;
  // look-ahead follows where the square is actually GOING (its last step's travel), not p.vx: on a moving platform or a
  // belt p.vx is relative, so a rider standing still on a 290px/s ferry got no look-ahead and slid ~44px off-centre.
@@ -6148,7 +6413,8 @@ const HAT_TOP={h_cap:9,h_party:24,h_phones:8,h_halo:15,h_horns:13,h_top:18,h_pro
  // third cosmetics intake: three free-wheel hats, three shop hats, four Premium Wheel pieces, three combo hats, four jackpot hats
  h_cloud:16,h_nest:15,h_saucer:14,h_beret:12,h_earmuffs:13,h_visor:9,
  h_seraph:15,h_voidcrown:18,h_thorn:16,h_cometring:15,h_mirage:16,h_venom:12,h_quartz:20,
- h_monarch:20,h_solaris:19,h_abyss:22,h_obsidian:19};
+ h_monarch:20,h_solaris:19,h_abyss:22,h_obsidian:19,
+ h_santa:19}; // the holiday event's hat
 function drawHat(id,s,t,face){const k=s/24;ctx.save();ctx.scale(k,k);
  switch(id){
  case'h_cap':ctx.fillStyle='#2b5fd9';ctx.beginPath();ctx.arc(0,1,10,Math.PI,0);ctx.fill();ctx.fillRect(face>0?2:-18,-2,16,4);ctx.fillStyle='#fff';ctx.fillRect(-2,-9,4,3);break;
@@ -6245,6 +6511,16 @@ function drawHat(id,s,t,face){const k=s/24;ctx.save();ctx.scale(k,k);
   gemShape(0,-0.5,2.6,'#ff3b6b');gemShape(-7.5,0.5,1.8,'#5ff4ff');gemShape(7.5,0.5,1.8,'#5ff4ff');
   ctx.fillStyle='#fff6c8';for(const q of[[-12,-8],[0,-16],[12,-8]]){ctx.beginPath();ctx.arc(q[0],q[1],1.6,0,7);ctx.fill()}
   const sp=(t*0.9)%1;ctx.globalAlpha=Math.max(0,1-Math.abs(sp-0.5)*3.4);star5(-11+sp*22,1.4,2,'#fff6c8');ctx.globalAlpha=1;break}
+ // the holiday event's hat (see HOLIDAY SEASON): red felt that flops over behind you, a white pompom on the tip and a
+ // fluffy white brim
+ case'h_santa':{if(face>0)ctx.scale(-1,1); // the floppy tip trails behind, like the wizard's
+  ctx.fillStyle='#d62a36';ctx.beginPath();ctx.moveTo(-10.5,-1);ctx.quadraticCurveTo(-10,-13,0,-17.5);ctx.quadraticCurveTo(9,-20.5,13.5,-12);
+  ctx.quadraticCurveTo(14.5,-8.5,12.5,-6.5);ctx.quadraticCurveTo(10,-11.5,5,-11);ctx.quadraticCurveTo(8.5,-6,10.5,-1);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(60,0,10,.22)';ctx.beginPath();ctx.moveTo(4,-11);ctx.quadraticCurveTo(8.5,-6,10.5,-1);ctx.lineTo(5,-1);ctx.quadraticCurveTo(4,-6,4,-11);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.28)';ctx.lineWidth=1.4;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-7.5,-4);ctx.quadraticCurveTo(-7,-12,-0.5,-15.2);ctx.stroke();
+  ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(12.8,-6.2,3.7,0,7);ctx.fill();ctx.fillStyle='rgba(120,140,170,.3)';ctx.beginPath();ctx.arc(13.6,-5.2,2.3,0,7);ctx.fill();
+  ctx.fillStyle='#ffffff';rr(-12.8,-3.8,25.6,6.6,3.3);ctx.fill();ctx.fillStyle='rgba(120,140,170,.28)';rr(-12.8,0.4,25.6,2.4,1.2);ctx.fill();
+  ctx.fillStyle='rgba(120,140,170,.35)';for(const x of[-9,-4.5,0.5,5,9.5]){ctx.beginPath();ctx.arc(x,-1.3+(x%2?0.6:-0.4),0.9,0,7);ctx.fill()}break}
  case'h_wizard':{if(face>0)ctx.scale(-1,1); // the floppy tip trails behind
   ctx.fillStyle='#4b3aa8';ctx.beginPath();ctx.moveTo(-9.5,0);ctx.quadraticCurveTo(-4,-12,3,-21);ctx.quadraticCurveTo(6,-25,10,-23);ctx.quadraticCurveTo(5,-20.5,5,-13);ctx.quadraticCurveTo(6,-5,9.5,0);ctx.closePath();ctx.fill();
   ctx.fillStyle='#ffd45e';ctx.fillRect(-8.6,-3.5,17.2,2.4);star5(-2,-9,2.6,'#ffd45e');star5(3,-16,1.6,'#fff3b0');ctx.fillStyle='#fff3b0';ctx.beginPath();ctx.arc(3.5,-7,0.9,0,7);ctx.fill();
@@ -6618,6 +6894,21 @@ const SKP={
  c_candy:(w,h,s)=>{ctx.save();ctx.translate(w*.5,h*.5);ctx.rotate(-.6);ctx.fillStyle='#e8213f';
   for(let i=-3;i<=3;i++)ctx.fillRect(i*s*.3-s*.07,-h,s*.15,h*2.4);ctx.restore();
   ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(0,h*.46,w,Math.max(1,s*.03))},
+ // ---- the holiday event's two skins (see HOLIDAY SEASON). Snowman: a soft blue shade where the snow rounds off at the
+ // bottom, a red scarf with a tail, coal buttons (the coal eyes, carrot nose and smile are its face, SKF.c_snowman).
+ c_snowman:(w,h,s)=>{ctx.fillStyle='rgba(140,172,210,.32)';ctx.beginPath();ctx.ellipse(w*.5,h*1.04,w*.72,h*.26,0,0,7);ctx.fill();
+  ctx.fillStyle='rgba(140,172,210,.22)';ctx.beginPath();ctx.ellipse(w*.96,h*.5,w*.16,h*.6,0,0,7);ctx.fill();
+  const sy=h*.69,sh=h*.11;ctx.fillStyle='#d62a36';ctx.fillRect(0,sy,w,sh);ctx.fillStyle='rgba(0,0,0,.16)';ctx.fillRect(0,sy+sh*.66,w,sh*.34);
+  if(s>=18){ctx.fillStyle='#f4f8ff';for(const x of[.18,.42,.66,.9])ctx.fillRect(w*x-s*.025,sy,s*.05,sh)}
+  ctx.fillStyle='#d62a36';ctx.beginPath();ctx.moveTo(w*.66,sy+sh*.5);ctx.lineTo(w*.84,sy+sh*.5);ctx.lineTo(w*.88,h*.98);ctx.lineTo(w*.7,h*.95);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,.14)';ctx.fillRect(w*.7,h*.9,w*.18,h*.05);
+  if(s>=18){ctx.fillStyle='#2a2a33';for(const x of[.3,.5]){ctx.beginPath();sC(w*x,h*.9,s*.04);ctx.fill()}}},
+ // Gingerbread: a baked edge (darker crust round the outside), white icing squiggles along the top and bottom, and two
+ // gumdrop buttons; its icing smile is its face (SKF.c_ginger)
+ c_ginger:(w,h,s)=>{ctx.strokeStyle='rgba(90,40,10,.35)';ctx.lineWidth=Math.max(1.5,s*.1);ctx.strokeRect(0,0,w,h);
+  ctx.strokeStyle='#fff8ee';ctx.lineWidth=Math.max(1,s*.05);ctx.lineCap='round';
+  for(const y of[.1,.93]){ctx.beginPath();for(let i=0;i<=8;i++){const x=w*(.08+i*.105),yy=h*y+(i%2?1:-1)*s*.035;i?ctx.lineTo(x,yy):ctx.moveTo(x,yy)}ctx.stroke()}
+  if(s>=18)for(const[y,c]of[[.7,'#e8213f'],[.83,'#2fbf5a']]){ctx.fillStyle=c;ctx.beginPath();sC(w*.5,h*y,s*.055);ctx.fill();ctx.fillStyle='rgba(255,255,255,.55)';ctx.beginPath();sC(w*.5-s*.018,h*y-s*.018,s*.018);ctx.fill()}},
  c_bee:(w,h,s)=>{ctx.fillStyle='#2a2318';for(const y of[.34,.6,.86])ctx.fillRect(0,h*y,w,h*.12);
   ctx.fillStyle='rgba(255,255,255,.5)';ctx.beginPath();ctx.ellipse(w*.16,h*.26,s*.16,s*.09,-.5,0,7);ctx.fill();ctx.beginPath();ctx.ellipse(w*.84,h*.26,s*.16,s*.09,.5,0,7);ctx.fill()},
  c_ocean:(w,h,s,t)=>{ctx.fillStyle='rgba(2,30,60,.45)';ctx.fillRect(0,h*.58,w,h*.42);
@@ -6892,6 +7183,17 @@ const SKF={
    ctx.fillStyle='#1b2a44';ctx.beginPath();ctx.ellipse(x,cy,e.ew*.54,e.eh*.5,0,0,7);ctx.fill();
    ctx.fillStyle=`rgba(198,238,255,${(.72+.28*g).toFixed(2)})`;ctx.beginPath();ctx.arc(x,cy,s*.075,0,7);ctx.fill()}
   ctx.fillStyle='rgba(27,42,68,.75)';ctx.beginPath();ctx.ellipse(off,-h*.28,s*.075,s*.06+s*.02*g,0,0,7);ctx.fill()},
+ // SNOWMAN: coal eyes over the plain look (any other mood keeps its own eyes), a carrot nose pointing where he looks,
+ // and a smile of coal
+ c_snowman:(w,h,s,t,e)=>{const off=e.ex+e.ew/2-w*.2,cy=e.ey+e.eh/2,ink='#22222b';
+  if(e.mood=='look'&&!e.blink)for(const sd of[-1,1]){const x=sd*w*.2+off;ctx.fillStyle=ink;ctx.beginPath();ctx.arc(x,cy,e.ew*.46,0,7);ctx.fill();
+   ctx.fillStyle='rgba(255,255,255,.75)';ctx.beginPath();ctx.arc(x-e.ew*.15,cy-e.ew*.16,e.ew*.13,0,7);ctx.fill()}
+  const d=off<-0.01?-1:1,nx=off*0.6,ny=-h*.465;ctx.fillStyle='#f07a1c';ctx.beginPath();ctx.moveTo(nx,ny-s*.055);ctx.lineTo(nx+d*s*.24,ny+s*.01);ctx.lineTo(nx,ny+s*.06);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(150,60,0,.35)';ctx.fillRect(nx+d*s*.07,ny-s*.03,Math.max(.6,s*.02)*d,s*.07);
+  ctx.fillStyle=ink;for(let i=0;i<4;i++){const u=(i-1.5)/1.5;ctx.beginPath();ctx.arc(off*0.6+u*s*.15,-h*.39+(1-u*u)*s*.035,Math.max(.7,s*.028),0,7);ctx.fill()}},
+ // GINGERBREAD: an icing smile
+ c_ginger:(w,h,s,t,e)=>{const off=e.ex+e.ew/2-w*.2;ctx.strokeStyle='#fff8ee';ctx.lineWidth=Math.max(1,s*.05);ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(off-s*.17,-h*.44);ctx.quadraticCurveTo(off,-h*.32,off+s*.17,-h*.44);ctx.stroke()},
  // little fangs
  c_beast:(w,h,s,t,e)=>{const cx=e.ex-w*.2+e.ew/2,y=-h*.25;ctx.strokeStyle='#2a0f33';ctx.lineWidth=Math.max(1,s*.04);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(cx-w*.2,y-s*.02);ctx.quadraticCurveTo(cx,y+s*.05,cx+w*.2,y-s*.02);ctx.stroke();
   ctx.fillStyle='#fff';for(const sd of[-1,1]){const x=cx+sd*w*.1;ctx.beginPath();ctx.moveTo(x-s*.05,y+s*.005);ctx.lineTo(x+s*.05,y+s*.005);ctx.lineTo(x,y+s*.13);ctx.closePath();ctx.fill()}}};
@@ -7025,7 +7327,8 @@ function drawW6Sky(cy){const li=w6SkyIdx();
 // cost here is ~15 drawImage calls plus <=16 fillRects - strictly LESS than the old code, which rebuilt two full-screen
 // gradients and drew 34 rotated rounded-rect paths plus 110 re-alpha'd stars every single frame.
 function drawBG(th,cx,cy,t,hy){if(window.ART&&ART.bg(th,cx,cy,t,hy))return; // art pack (art/art.js): Blender sky + hills where it has them
-const dk=th.deco,tix=Math.max(0,WORLDS.indexOf(th)),pcy=(hy!=null?hy:cy);
+// (the code stand-in for World 1 under the holiday snow is SNOW_TH, baked under its own sprite keys: tix 100)
+const sn=th===WORLDS[0]&&HOLI.look;if(sn)th=SNOW_TH;const dk=th.deco,tix=sn?100:Math.max(0,WORLDS.indexOf(th)),pcy=(hy!=null?hy:cy);
  ctx.drawImage(skySpr(th,tix),0,0,VW,VH);
  if(QUAL&&th.stars){const st=starTile(),sw=st.width,sh=st.height,sx0=-((((cx*0.05)%sw)+sw)%sw),sy0=-((((cy*0.05)%sh)+sh)%sh);
   for(let x=sx0;x<VW;x+=sw)for(let y=sy0;y<VH;y+=sh)ctx.drawImage(st,x,y);
@@ -7563,6 +7866,7 @@ function fxBake(k){const key='fx_'+k;let c=SPR.get(key);if(c)return c;c=document
  SPR.set(key,c);return c}
 function fxImg(n,fb){const a=window.ART&&ART.IM&&ART.IM[n];return a&&a.complete&&a.naturalWidth?a:fxBake(fb)}
 function drawFX(near,th){if(!QUAL||RM()||!th)return;const set=FXK[th.deco];if(!set)return;
+ if(th===WORLDS[0]&&HOLI.look)return; // under the holiday snow World 1 has no leaves or petals in the air (holiSnow instead)
  const cx=G.cam.x,cy=G.cam.y+(G.L.vy0||0),t=gtime,M=40,W=VW+2*M,H=VH+2*M;let j=near?30:0; // vy0: see drawWorld
  ctx.save();
  for(const [k,nf,nn] of set){const n=near?nn:nf;
@@ -7591,7 +7895,9 @@ function drawWorld(){const L=G.L,th=themeOf(),t=G.t,ti=Math.max(0,WORLDS.indexOf
  const wzo=wzOn(),wzsp=wzo&&wzK(WZ.h,5)>0.5;
  {const cl=G.mode=='endless'||G.mode=='daily',vcy=G.cam.y+(L.vy0||0),hy=cl?vcy-((L.vy0!=null?END_OH:L.H)*TS-VH):undefined;
   if(MEET_DRAW){} // a first-encounter picture (meetRender) paints its own plain sky and no world FX
-  else if(cl){const f=climbSky();if(!(wzo&&wzSkyCovers()))drawBGFade(f,G.cam.x,vcy,gtime,hy);if(wzo)wzSky()}else drawBG(th,G.cam.x,G.cam.y,gtime,hy);if(!wzsp&&!MEET_DRAW)drawFX(0,th);}
+  else if(cl){const f=climbSky();if(!(wzo&&wzSkyCovers()))drawBGFade(f,G.cam.x,vcy,gtime,hy);if(wzo)wzSky()}else drawBG(th,G.cam.x,G.cam.y,gtime,hy);if(!wzsp&&!MEET_DRAW)drawFX(0,th);
+  // the holiday look: light snow behind the blocks in World 1 (see HOLIDAY SEASON)
+  if(HOLI.look&&th===WORLDS[0]&&!wzsp&&!MEET_DRAW)holiSnow(30,G.cam.x,vcy,false);}
  ctx.save();let sx=0,sy=0;if(G.shake>0.3){sx=rnd(-G.shake,G.shake);sy=rnd(-G.shake,G.shake)}
  ctx.translate(Math.round(-G.cam.x+sx),Math.round(-G.cam.y+sy));
  const x0=Math.max(0,Math.floor(G.cam.x/TS)-1),x1=Math.min(L.W-1,Math.floor((G.cam.x+VW)/TS)+1),y0=Math.max(0,Math.floor(G.cam.y/TS)-1),y1=Math.min(L.H-1,Math.floor((G.cam.y+VH)/TS)+1);
@@ -7710,6 +8016,7 @@ function drawWorld(){const L=G.L,th=themeOf(),t=G.t,ti=Math.max(0,WORLDS.indexOf
  for(const cn of L.coins){if(cn.got||cn.x<G.cam.x-30||cn.x>G.cam.x+VW+30||cn.y<G.cam.y-30||cn.y>G.cam.y+VH+30)continue;const b=Math.sin(t*3+cn.x*0.7)*2.5;ctx.globalAlpha=0.25;ctx.fillStyle='#ffe27a';ctx.beginPath();ctx.arc(cn.x,cn.y+b,10,0,7);ctx.fill();ctx.globalAlpha=1;coinIcon(cn.x,cn.y+b,7.5,t*3.2+cn.x*0.05)}
  // Gold Rush bonus coins: a brighter, sparklier glow than plain L.coins so the windfall visibly reads as a bonus event
  if(L.grCoins)for(const cn of L.grCoins){if(cn.got||cn.x<G.cam.x-30||cn.x>G.cam.x+VW+30||cn.y<G.cam.y-30||cn.y>G.cam.y+VH+30)continue;const b=Math.sin(t*3.6+cn.x*0.7)*2.5;ctx.globalAlpha=0.4+0.15*Math.sin(t*6+cn.x);ctx.fillStyle='#fff3b0';ctx.beginPath();ctx.arc(cn.x,cn.y+b,11,0,7);ctx.fill();ctx.globalAlpha=1;coinIcon(cn.x,cn.y+b,7.5,t*3.2+cn.x*0.05)}
+ holiDraw(); // the holiday presents (HOLIDAY SEASON), with the other pickups
  if(L.hop)hopDraw(L.hop); // Pip, on a level of hers (PIP), under the hazards and the square
  drawRocketStuff(L,t);drawAsteroidStuff(L);drawRoverStuff(L,t);drawOgreStuff(L,t);drawGhosts(L,t);
  // the key hangs and swings a little from its ring as it bobs, and a glint winks on it now and then (ANIMATION)
@@ -7764,7 +8071,10 @@ function drawWorld(){const L=G.L,th=themeOf(),t=G.t,ti=Math.max(0,WORLDS.indexOf
   const g=ctx.createLinearGradient(0,m.y,0,m.y+m.h);g.addColorStop(0,'#cfd4e4');g.addColorStop(0.5,'#98a0bb');g.addColorStop(1,'#5f6884');
   ctx.fillStyle=g;rpath(m.x,m.y,m.w,m.h,5,5,5,5);ctx.fill();
   ctx.fillStyle=th.acc;ctx.fillRect(m.x+3,m.y+1.5,m.w-6,2.5);
-  ctx.fillStyle='#3c4257';for(let bx=m.x+6;bx<m.x+m.w-3;bx+=14){ctx.beginPath();ctx.arc(bx,m.y+8,1.8,0,7);ctx.fill()}}
+  ctx.fillStyle='#3c4257';for(let bx=m.x+6;bx<m.x+m.w-3;bx+=14){ctx.beginPath();ctx.arc(bx,m.y+8,1.8,0,7);ctx.fill()}
+  // the holiday look (HOLIDAY SEASON): World 1's platforms ride along with snow on them too
+  if(HOLI.look&&th===WORLDS[0]){ctx.fillStyle='#f6fbff';ctx.beginPath();ctx.moveTo(m.x+1,m.y+3.5);for(let x=0;x<=m.w-2;x+=4)ctx.lineTo(m.x+1+x,m.y-1-Math.abs(Math.sin(x*0.7+m.ax))*1.6);ctx.lineTo(m.x+m.w-1,m.y+3.5);ctx.closePath();ctx.fill();
+   ctx.fillStyle='rgba(120,150,190,.5)';ctx.fillRect(m.x+2,m.y+3.2,m.w-4,1)}}
  if(L.rise&&G.lavaY<G.cam.y+VH+100){const ly=G.lavaY;const gl=ctx.createLinearGradient(0,ly-90,0,ly);gl.addColorStop(0,'rgba(255,120,40,0)');gl.addColorStop(1,'rgba(255,120,40,0.45)');ctx.fillStyle=gl;ctx.fillRect(TS,ly-90,(L.W-2)*TS,90); // the heat glow stays in the shaft: across the walls it read as a laser beam
   // the melt fills the shaft, between the level's side walls (outside them is more wall, see chunkOf; the glow above
   // still lights all of it)
@@ -7810,7 +8120,7 @@ function drawWorld(){const L=G.L,th=themeOf(),t=G.t,ti=Math.max(0,WORLDS.indexOf
   else drawSq(p.x+8+ox,p.y+16+oy,s,gtime,opt)}
  else if(p0&&G.popT>0)drawPop(); // the X-eyed hit before the square bursts (DEATH POP)
  if(wzo)wzTells(); // the control / gravity flip warnings, over the square
- ctx.restore();if(!wzsp)drawFX(1,th);if(QUAL)drawVignette();if(wzo){wzPost();wzGoldPost()}}
+ ctx.restore();if(!wzsp)drawFX(1,th);if(HOLI.look&&th===WORLDS[0]&&!wzsp&&!MEET_DRAW)holiSnow(7,G.cam.x+400,G.cam.y+(L.vy0||0)+300,true);if(QUAL)drawVignette();if(wzo){wzPost();wzGoldPost()}}
 // CHECKPOINT FLAG (see ANIMATION). Not reached: a grey pennant at half-mast, barely stirring. Reached: it snaps up the
 // pole in the world's colour (0.26s, white at the start of the raise, a ring off the top from animUpd) and flies,
 // the wave running down the cloth to the tip, with a soft glow behind it (not on Low graphics). The trigger area in
@@ -7935,8 +8245,8 @@ function rpath(x,y,w,h,tl,tr,br,bl){ctx.beginPath();ctx.moveTo(x+tl,y);ctx.lineT
 function shade(hex,k){const n=parseInt(hex.slice(1),16);let r=(n>>16)&255,g=(n>>8)&255,b=n&255;r=clamp(Math.round(r*k),0,255);g=clamp(Math.round(g*k),0,255);b=clamp(Math.round(b*k),0,255);return`rgb(${r},${g},${b})`}
 function mix(hexA,hexB,k){const a=parseInt(hexA.slice(1),16),b=parseInt(hexB.slice(1),16);const r=Math.round(((a>>16)&255)*(1-k)+((b>>16)&255)*k),g=Math.round(((a>>8)&255)*(1-k)+((b>>8)&255)*k),bl=Math.round((a&255)*(1-k)+(b&255)*k);return`rgb(${r},${g},${bl})`}
 const SOL=(L,x,y)=>{const c=tAt(L,x,y);return c=='#'||c=='D'};
-function tileSpr(ti,c,mask,v){const key=ti+c+mask+'_'+v;let s=SPR.get(key);if(s)return s;
- const cvs=document.createElement('canvas');cvs.width=32;cvs.height=32;const g=cvs.getContext('2d'),th=WORLDS[ti];
+function tileSpr(ti,c,mask,v){const sn=ti===0&&HOLI.look,key=(sn?'s':'')+ti+c+mask+'_'+v;let s=SPR.get(key);if(s)return s; // sn: World 1 under the holiday snow (SNOW_TH)
+ const cvs=document.createElement('canvas');cvs.width=32;cvs.height=32;const g=cvs.getContext('2d'),th=sn?SNOW_TH:WORLDS[ti];
  withCtx(g,()=>{if(c=='#')bakeSolid(th,mask,v,4,4);
   else if(c=='=')bakeOneway(th,mask,4,4);
   else if(c=='c'||c=='C')bakeConv(th,c=='C'?1:-1,4,4);
@@ -8077,7 +8387,11 @@ function bakeOneway(th,mask,px,py){const lf=mask&4,rt=mask&8;
  ctx.fillStyle='rgba(255,255,255,.75)';ctx.fillRect(px+(lf?0:3),py+0.6,TS-(lf?0:3)-(rt?0:3),1.2);
  ctx.strokeStyle='rgba(255,255,255,.5)';ctx.lineWidth=1.6;ctx.lineCap='round';
  for(let i=0;i<2;i++){const cx2=px+7+i*10;ctx.beginPath();ctx.moveTo(cx2-3,py+8);ctx.lineTo(cx2,py+5.2);ctx.lineTo(cx2+3,py+8);ctx.stroke()}
- ctx.lineCap='butt'}
+ ctx.lineCap='butt';
+ // holiday snow (SNOW_TH): a lumpy line of snow lying along the plank, a cold shadow under it
+ if(th.snow){const x0=px+(lf?0:1.5),x1=px+TS-(rt?0:1.5);ctx.fillStyle='#f6fbff';ctx.beginPath();ctx.moveTo(x0,py+3.2);
+  for(let x=x0;x<=x1+0.01;x+=3)ctx.lineTo(x,py-0.8-Math.abs(Math.sin(x*0.9))*1.3);ctx.lineTo(x1,py+3.2);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(120,150,190,.55)';ctx.fillRect(x0,py+3,x1-x0,1.1)}}
 // CRUMBLING BLOCK, resting state - "this one is held together, and not well".
 // The fuse-bar-and-heating-metal version this replaces put a gauge and a glow on the block, which is HUD language
 // pasted onto a piece of world: it read as a decorated tile rather than as a thing about to fail. The new idea is
@@ -8605,6 +8919,7 @@ function drawHUD(){const L=G.L,md=G.mode;
   ctx.fillStyle='rgba(15,12,30,.55)';ctx.fillRect(0,VH/2-70,VW,hardMod?190:120);txt(big,x,VH/2-30,44,themeOf().acc);txt(sub,x,VH/2+18,26,'#fff');
   if(hardMod){txt(modLabel(G.idx),x,VH/2+66,26,'#ff5c6c');txt(modDesc(G.idx),x,VH/2+98,16,'#fff')}
   ctx.globalAlpha=1}
+ holiHud(); // presents opened, in the holiday season (HOLIDAY SEASON) - top-left, under the level's name
  if(md=='story')drawCardPill()}
 
 // ================= UI KIT =================
@@ -9201,6 +9516,12 @@ const REM_RULES=[
   a:()=>S.tix==1?'You have a free spin':'You have '+fmtN(S.tix)+' free spins',
   b:()=>'Tap to spin the Prize Wheel.',
   when:()=>!S.dev&&S.tix>0,go:()=>go('wheel')},
+ // the holiday event, in the season (see HOLIDAY SEASON): what the presents are for, and how far you are from the next
+ {k:'holi',c:'#ff6b6b',ic:(x,y)=>giftIcon(x,y+1,17),
+  a:()=>{const nx=holiNext();return nx?'Holiday presents are out':'You won every holiday item'},
+  b:()=>{const nx=holiNext();if(!nx)return'Presents still count. See you next winter.';const it=holiItem(nx[0]),k=nx[1]-S.hol.n;
+   return S.hol.n?k+' more for the '+(it?it.n:'next one')+'.':'Open '+nx[1]+' to win a '+(it?it.n:'prize')+'.'},
+  when:()=>holiOn()&&SCR===SCREENS.menu,go:()=>go('holiday')},
 ];
 // ---- TIPS -------------------------------------------------------------------------------------------------------
 // The reminders above are TIME-SENSITIVE (a ticket is waiting) and always win. Tips are the opposite: they never
@@ -9591,8 +9912,8 @@ function menuBGRoll(pool){if(MBG.seen===MBG.n)return;MBG.seen=MBG.n;
 function menuBG(pool,tone){pool=pool||MBG_ANY;menuBGRoll(pool);
  drawBG(WORLDS[MBG.i],gtime*38+MBG.ox,MBG.oy,gtime);
  if(tone=='clear')return;
- const g=ctx.createLinearGradient(0,0,0,VH);
- g.addColorStop(0,'rgba(10,7,26,.3)');g.addColorStop(0.5,'rgba(10,7,26,.08)');g.addColorStop(1,'rgba(10,7,26,.18)');
+ const g=ctx.createLinearGradient(0,0,0,VH),sn=MBG.i===0&&HOLI.look; // (World 1 under the holiday snow is white at the foot: a deeper veil there)
+ g.addColorStop(0,'rgba(10,7,26,.3)');g.addColorStop(0.5,'rgba(10,7,26,.08)');g.addColorStop(1,sn?'rgba(10,7,26,.42)':'rgba(10,7,26,.18)');
  ctx.fillStyle=g;ctx.fillRect(0,0,VW,VH)}
 // every screen's title: the wordmark's own treatment (ink outline, extruded edge, a fill that lightens toward the top)
 // 44px, shrinking to stay inside 360px: the widest gap the screens with keys either side of the title leave it
@@ -9604,20 +9925,27 @@ const SCREENS={};
 
 // ---- title screen art: cached ground/platform sprites + a baked wordmark base (shine sweep is the only per-frame text work) ----
 const TITLE_TPX=[0.14,0.32,0.5,0.68,0.86],TITLE_TPH=[0,22,38,22,0],TITLE_GH=140;
-function titleGroundSpr(){let s=SPR.get('titleGround');if(s)return s;
- const th=WORLDS[0],W=VW,H=TITLE_GH,cvs=document.createElement('canvas');cvs.width=W;cvs.height=H;const g=cvs.getContext('2d');
+// (both: World 1's own colours, or SNOW_TH's under the holiday snow - a sprite each)
+function titleGroundSpr(){const sn=HOLI.look,key='titleGround'+(sn?'S':'');let s=SPR.get(key);if(s)return s;
+ const th=sn?SNOW_TH:WORLDS[0],W=VW,H=TITLE_GH,cvs=document.createElement('canvas');cvs.width=W;cvs.height=H;const g=cvs.getContext('2d');
  const grad=g.createLinearGradient(0,0,0,H);grad.addColorStop(0,th.tile);grad.addColorStop(1,shade(th.tile,0.55));g.fillStyle=grad;g.fillRect(0,0,W,H);
  g.fillStyle=th.top;g.fillRect(0,0,W,9);g.fillStyle=shade(th.top,0.82);g.fillRect(0,7,W,4);
- g.fillStyle=shade(th.top,1.1);for(let x=6;x<W;x+=17){const hh=6+((x*7)%9);g.beginPath();g.moveTo(x,10);g.lineTo(x+3,10-hh);g.lineTo(x+6,10);g.fill()}
+ if(sn)snowLip(g,0,W,0,16);else{g.fillStyle=shade(th.top,1.1);for(let x=6;x<W;x+=17){const hh=6+((x*7)%9);g.beginPath();g.moveTo(x,10);g.lineTo(x+3,10-hh);g.lineTo(x+6,10);g.fill()}}
  g.fillStyle='rgba(0,0,0,.12)';for(let x=20;x<W;x+=63){const yy=40+((x*37)%92),rx=9+((x*13)%9);g.beginPath();g.ellipse(x,yy,rx,4,0,0,7);g.fill()}
- SPR.set('titleGround',cvs);return cvs}
-function titlePlatSpr(){let s=SPR.get('titlePlats');if(s)return s;
- const th=WORLDS[0],H=70,W=VW,cvs=document.createElement('canvas');cvs.width=W;cvs.height=H;const g=cvs.getContext('2d');
+ SPR.set(key,cvs);return cvs}
+// a band of lying snow along a top edge, on canvas g: from x0 to x1, its top at y, its lumpy underside about `deep` px
+// below, a cold shadow under the lumps (the title screen's ground and platforms under the holiday snow)
+function snowLip(g,x0,x1,y,deep){const bot=x=>y+deep*0.62+Math.sin(x*0.19)*deep*0.18+Math.sin(x*0.071+1.7)*deep*0.2;
+ g.fillStyle='rgba(110,140,180,.55)';g.beginPath();g.moveTo(x0,y);for(let x=x0;x<=x1;x+=3)g.lineTo(x,bot(x)+2.2);g.lineTo(x1,y);g.closePath();g.fill();
+ const gr=g.createLinearGradient(0,y-3,0,y+deep);gr.addColorStop(0,'#ffffff');gr.addColorStop(1,'#dbe8f5');g.fillStyle=gr;
+ g.beginPath();g.moveTo(x0,y+2);for(let x=x0;x<=x1;x+=4)g.lineTo(x,y-1.5-Math.abs(Math.sin(x*0.13))*1.8);g.lineTo(x1,y+2);for(let x=x1;x>=x0;x-=3)g.lineTo(x,bot(x));g.closePath();g.fill()}
+function titlePlatSpr(){const sn=HOLI.look,key='titlePlats'+(sn?'S':'');let s=SPR.get(key);if(s)return s;
+ const th=sn?SNOW_TH:WORLDS[0],H=70,W=VW,cvs=document.createElement('canvas');cvs.width=W;cvs.height=H;const g=cvs.getContext('2d');
  for(let i=0;i<TITLE_TPX.length;i++){if(!TITLE_TPH[i])continue;const cx=TITLE_TPX[i]*W,pw=86,ph=TITLE_TPH[i],py=H-ph;
   g.fillStyle=shade(th.tile,0.9);g.fillRect(cx-pw/2,py,pw,ph+20);
   g.fillStyle=th.top;g.fillRect(cx-pw/2,py,pw,8);g.fillStyle=shade(th.top,0.85);g.fillRect(cx-pw/2,py+6,pw,4);
-  g.fillStyle=shade(th.top,1.1);for(let x=cx-pw/2+6;x<cx+pw/2;x+=13){const hh=5+((x*7)%6);g.beginPath();g.moveTo(x,py);g.lineTo(x+3,py-hh);g.lineTo(x+6,py);g.fill()}}
- SPR.set('titlePlats',cvs);return cvs}
+  if(sn)snowLip(g,cx-pw/2-2,cx+pw/2+2,py,12);else{g.fillStyle=shade(th.top,1.1);for(let x=cx-pw/2+6;x<cx+pw/2;x+=13){const hh=5+((x*7)%6);g.beginPath();g.moveTo(x,py);g.lineTo(x+3,py-hh);g.lineTo(x+6,py);g.fill()}}}
+ SPR.set(key,cvs);return cvs}
 function titleBaseY(x){const gx=x/VW;let bi=0,bd=1e9;for(let k=0;k<TITLE_TPX.length;k++){const d=Math.abs(gx-TITLE_TPX[k]);if(d<bd){bd=d;bi=k}}return(VH-TITLE_GH)-TITLE_TPH[bi]}
 const TITLE_HOP_DUR=0.62;function titlePP(i,n){const p=2*(n-1);if(p<=0)return 0;i=((i%p)+p)%p;return i<n?i:p-i}
 const TITLE_PAD=40,TITLE_BY=100;
@@ -9638,7 +9966,8 @@ let TITLE_SCRATCH=null;
 // higher up, so the two screens share one identity instead of the menu having its own flat heading - and because it
 // is gold on a 6px dark outline with a cast shadow, it is legible on every sky the menu can roll, however pale.
 // Reduce Flashing & Motion gets the plain baked sprite: no shine sweep, no bob.
-function drawTitleWord(t,yy){if(window.ART&&ART.logo(t,(yy==null?205:yy)+28,null,RM()))return;const base=titleWordBase(),W=base.width,H=base.height,Y=(yy==null?205:yy)-TITLE_BY;
+// (HOLI.look: snow on the letters - see HOLIDAY SEASON)
+function drawTitleWord(t,yy){if(window.ART&&ART.logo(t,(yy==null?205:yy)+28,null,RM(),HOLI.look))return;const base=titleWordBase(),W=base.width,H=base.height,Y=(yy==null?205:yy)-TITLE_BY;
  if(RM()){ctx.drawImage(base,VW/2-W/2,Y);return}
  if(!TITLE_SCRATCH||TITLE_SCRATCH.width!=W){TITLE_SCRATCH=document.createElement('canvas');TITLE_SCRATCH.width=W;TITLE_SCRATCH.height=H}
  const g=TITLE_SCRATCH.getContext('2d');g.clearRect(0,0,W,H);g.drawImage(base,0,0);
@@ -9650,6 +9979,7 @@ SCREENS.title={enter(){musicPlay(0);this.t=0;this.pt=gtime;const hp=gtime/TITLE_
  update(dt){this.t+=dt;if(this.t>0.4&&(pressed.ANY||mouse.click))go('menu')},
  draw(){const t=gtime,fdt=clamp(t-this.pt,0,0.05);this.pt=t;
   drawBG(WORLDS[0],t*24,Math.sin(t*0.12)*50,t);
+  if(HOLI.look)holiSnow(60,t*24,0,true); // the holiday look: snow falling on the title (HOLIDAY SEASON)
   drawTitleWord(t);
   txt('how high can a square go?',VW/2,270,22,'#1f3b2d',undefined,false);
   const gs=titleGroundSpr();ctx.drawImage(gs,0,VH-gs.height);
@@ -9745,6 +10075,7 @@ const GUIDE_STEPS=[
  ['modes','marathon','MARATHON',()=>'Every level in a row, on one timer.'+(S.finale||S.dev?'':' Unlocks later in the story.')],
  ['modes','hard','HARD MODE',()=>'One air jump and no checkpoints.'+(S.finale||S.dev?'':' Unlocks later in the story.')],
  ['menu','wheel','PRIZE WHEEL','Spin it for prizes. You get tickets from playing and from Daily Rewards.'],
+ ['menu','holiday','HOLIDAY EVENT','Presents hide in Story levels and Endless until Jan 6. Open them to win holiday skins.'], // (only in the season - see guideStart)
  ['menu','shop','SHOP','Skins, hats and more.'],
  ['menu','inv','INVENTORY','Everything you own. Pick what your square wears.'],
  ['menu','settings','SETTINGS','Sound, controls and more.'],
@@ -9752,7 +10083,7 @@ const GUIDE_STEPS=[
  ['menu','share','SHARE','Send Hopscraper to a friend.'],
  ['menu','credits','CREDITS','Who made the game, and what’s new in each update.']];
 let GUIDE=null;
-function guideStart(){GUIDE={i:0,t:0,L:GUIDE_STEPS.filter(q=>q[0]=='menu'||endOpen()),skip:null};guideGo()}
+function guideStart(){GUIDE={i:0,t:0,L:GUIDE_STEPS.filter(q=>(q[0]=='menu'||endOpen())&&(q[1]!='holiday'||holiOn())),skip:null};guideGo()}
 function guideGo(){const q=GUIDE&&GUIDE.L[GUIDE.i];if(!q)return guideEnd();GUIDE.t=0;GUIDE.skip=null;if(SCR!==SCREENS[q[0]])go(q[0])}
 function guideNext(){if(!GUIDE)return;GUIDE.i++;if(GUIDE.i>=GUIDE.L.length){guideEnd();toast('That’s everything!','Tap Button Guide any time to see it again','info')}else guideGo()}
 function guideEnd(){GUIDE=null;if(SCR!==SCREENS.menu)go('menu')}
@@ -9891,7 +10222,10 @@ SCREENS.menu={enter(){musicPlay(0);lbSync();if(!this.b)this.b={x:480,y:VH-28,vx:
   ctx.closePath();ctx.fillStyle=UIC.cream;ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=3;ctx.stroke();
   ctx.fillStyle=UIC.cream;rr(tx-10.5,below?0:h-3.5,21,5,0);ctx.fill();
   txt(this.bl,w/2,h/2+1,16,INK,'center',false);ctx.restore()},
- draw(){menuBG(MBG_LIGHT,'clear');
+ draw(){menuBG(HOLI.look?[0]:MBG_LIGHT,'clear');
+  // THE HOLIDAY LOOK (see HOLIDAY SEASON): always World 1 then - under snow - with snow falling, a snowbank along the
+  // bottom for the square to stand in and string lights along the top, all under every control
+  if(HOLI.look)holiMenuDeco();
   // THE SQUARE IS DRAWN FIRST, before a single button, so he passes BEHIND all of them. That is what lets him have the
   // run of the whole screen without ever hiding a control - and it is why "he is over the credits" is only ever a look,
   // never a blocked tap.
@@ -9943,6 +10277,8 @@ SCREENS.menu={enter(){musicPlay(0);lbSync();if(!this.b)this.b={x:480,y:VH-28,vx:
     if(sel){const w=txtW(q[2],13)+20;chip(-w/2,bh/2+10,w,24,{});txt(q[2],0,bh/2+22,13,'#ffffff','center',false)}}}));}
   // The Prize Wheel: corner furniture, bottom-right, whole rather than a sliver. See drawMiniWheel.
   {const R=WHL_R;button('wheel',R.x,R.y,R.w,R.h,'',{bare:1,draw:drawMiniWheel});}
+  // the holiday event's door, in the season: a stack of presents standing in the snow beside the wheel (drawHoliPile)
+  if(holiOn()){const R=HOLI_R;button('holiday',R.x,R.y,R.w,R.h,'',{bare:1,draw:drawHoliPile});}
   // LEADERBOARDS: a labelled key above the byline (owner: not one more circle in the corner)
   {const R=LBD_R;button('boards',R.x,R.y,R.w,R.h,'Leaderboards',{fs:18,ic:'podium'});}
   // SHARE: top-left on its own, the one BLUE key (owner: "put the share button in the top left and make it look
@@ -10177,7 +10513,7 @@ function lmBake(key,k,fn){let c=SPR.get(key);
 // Baked at most 1.25x: it is soft art, and a whole extra screen of pixels at 2x is memory an old iPhone needs.
 // Until the world's pictures are in it is baked from the code stand-in, then baked again (the key changes) when they land.
 function lmBack(ti,hard){const th=WORLDS[ti],k=Math.min(KS,1.25),art=!!(window.ART&&ART.bgReady&&ART.bgReady(ti));
- return lmBake('lmB'+ti+(hard?'h':'s')+(art?'a':'c')+k.toFixed(3),k,()=>{
+ return lmBake('lmB'+ti+(ti===0&&HOLI.look?'w':'')+(hard?'h':'s')+(art?'a':'c')+k.toFixed(3),k,()=>{
   const q=QUAL;QUAL=0;try{drawBG(th,LM_CX[ti]||0,0,0)}finally{QUAL=q}
   if(th.moonEarth)drawW6Sky(-2600); // (its planets sit 52 px lower than in a level: clear of the keys at the top)
   let g=ctx.createLinearGradient(0,0,0,150);g.addColorStop(0,'rgba(14,10,32,.42)');g.addColorStop(1,'rgba(14,10,32,0)');ctx.fillStyle=g;ctx.fillRect(0,0,VW,150);
@@ -10412,7 +10748,7 @@ SCREENS.play={enter(){},
   // hm = the death slow-mo (1 the rest of the time, see DEATH POP): it slows the world and its particles together
   const hm=hitMul(dt);G.acc+=dt*cardTimeMul()*hm;let n=0;while(G.acc>=DT&&n<12){step(DT);G.acc-=DT;n++;if(SCR!==SCREENS.play)return}
   if(G.mode=='tut')thUpd(dt); // the tutorial's directions: what's lit, done checks, the ghost (never pauses anything)
-  feelUpd(dt);ambient(dt);updParts(G.parts,dt*hm);if(G.player)updCam(dt);hopUpd(dt*hm);if(wzOn())wzUpdate(dt);if(G.intro>0)G.intro-=dt;if(G.tipT>0&&G.intro<=0)G.tipT-=dt;G.shake*=Math.pow(0.0005,dt);
+  feelUpd(dt);ambient(dt);updParts(G.parts,dt*hm);if(G.player)updCam(dt);hopUpd(dt*hm);holiUpd(dt);if(wzOn())wzUpdate(dt);if(G.intro>0)G.intro-=dt;if(G.tipT>0&&G.intro<=0)G.tipT-=dt;G.shake*=Math.pow(0.0005,dt);
   if(G.won){G.winT+=dt;if(G.winT>1.0&&!G.winDone){G.winDone=1;onWinDone();return}}
   if(Math.floor(G.t)!=Math.floor(G.t-dt))checkAch()},
  draw(){drawWorld();ftMark();hopBubble();drawHUD();drawFliers();drawIris();meetDraw()}}; // fliers + iris: see ANIMATION; meetDraw: the run-start briefing card; ftMark/ftDraw (in drawHUD): field tips; hopBubble: HOPPERS
@@ -10713,7 +11049,7 @@ function drawItemPreview(it,x,y,s){if(!it)return;if(NONE_IDS[it.id])return noneI
     case't_bubble':ctx.strokeStyle='#aeefff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(px,py,3+a*4,0,7);ctx.stroke();break;case't_fire':ctx.fillStyle=['#ffd23f','#ff8c1a','#ff3d2e'][i%3];ctx.fillRect(px-3-a*3,py-3-a*3,6+a*6,6+a*6);break;
     case't_hearts':heart(px,py,4+a*3,'#ff5c8a');break;case't_stars':star5(px,py,4+a*4,'#ffe066');break;
     default:{const X=TRX[it.id];if(X){const c=X.pc[i%X.pc.length];ctx.fillStyle=c;ctx.strokeStyle=c;
-     const sz=X.sh=='bolt'?4+a*3:X.sh=='ghost'||X.sh=='note'?2.6+a*2.2:X.sh=='ci'?2+a*2.2:2.8+a*2.4;
+     const sz=X.sh=='bolt'?4+a*3:X.sh=='ghost'||X.sh=='note'?2.6+a*2.2:X.sh=='ci'?2+a*2.2:X.sh=='cane'?4.2+a*2.6:2.8+a*2.4;
      if(X.sh=='ci'){ctx.beginPath();ctx.arc(px,py,sz,0,7);ctx.fill()}else if(X.sh=='star')star5(px,py,sz,c);
      else trShape({sh:X.sh,r:X.sh=='bolt'?(i%2?0.35:-0.35):i*1.3},px,py,sz,0)}}}}
   ctx.globalAlpha=1;drawSq(x+s*0.75,y+s/2,s*0.8,gtime,{c:S.eq.c,h:S.eq.h,lx:1})}}
@@ -10943,7 +11279,9 @@ const MARAS={title:'MARATHON',wd:4,sub:'Every level on one timer.',foot:'The clo
 //   wheel  the free Prize Wheel           prem    the Premium Wheel (gems)
 //   club   Hopscraper Club                pack    one of the three themed packs
 // Order matters: ach/world outrank pack, so h_astro (trophy AND in the Space Pack) shows its free trophy route.
+//   holiday  the holiday event's presents (see HOLIDAY SEASON) - a shelf of its own in ALL/OWNED, and under EARN
 function srcOf(it){if(it.coins!=null||it.cost!=null)return'buy';
+ if(it.holiday)return'holiday';
  if(it.ach||it.world!=null)return'reward';
  if(it.wheel)return'wheel';
  if(it.pack)return'pack';
@@ -10955,23 +11293,23 @@ function srcOf(it){if(it.coins!=null||it.cost!=null)return'buy';
 // pack, pack, legendary"). srcOf() stays the coarse answer; grpKey() only splits reward into world/trophy and pack
 // into one bucket per pack, because those are the two a player thinks of as separate shelves.
 function grpKey(it){const s=srcOf(it);return s=='reward'?(it.world!=null?'world':'ach'):s=='pack'?'pk:'+it.pack:s}
-const GRP_BASE=['buy','world','ach','wheel','prem','club'];
+const GRP_BASE=['buy','world','ach','holiday','wheel','prem','club'];
 function grpOrder(){return GRP_BASE.concat(packProducts().map(p=>'pk:'+p.pk))}
 const GRP_HEAD={buy:['SHOP  ·  COINS & GEMS','#8ef0a8'],world:['WORLD REWARDS','#ffd45e'],ach:['TROPHY REWARDS','#ffd45e'],
- wheel:['FREE PRIZE WHEEL','#ff8fd8'],prem:['PREMIUM WHEEL','#ffc93c'],club:['HOPSCRAPER CLUB','#ffd45e'],
+ wheel:['FREE PRIZE WHEEL','#ff8fd8'],prem:['PREMIUM WHEEL','#ffc93c'],club:['HOPSCRAPER CLUB','#ffd45e'],holiday:['HOLIDAY EVENT','#ff8a8a'],
  // the two COARSE buckets ALL and OWNED use - see shopKeys(). Same runs, one subtitle instead of two or three.
  reward:['EARN BY PLAYING','#ffd45e'],pack:['THE THREE PACKS','#ffb066']};
 function grpHead(k){return k.slice(0,3)=='pk:'?[packLabel(k.slice(3)).toUpperCase(),'#ffb066']:(GRP_HEAD[k]||[k.toUpperCase(),'#ffffff'])}
 // the filter row inside Skins/Hats/Trails, in the owner's own words and order. There is deliberately no BUY filter:
 // ALL already opens on every coin/gem item (SHOP is the first bucket above), so a Buy shelf would be ALL amputated.
 const FILTERS=[['all','ALL'],['own','OWNED'],['spin','WHEEL'],['earn','EARN'],['pack','PACKS']];
-const FLT_GRPS={spin:['wheel','prem','club'],earn:['world','ach']};
+const FLT_GRPS={spin:['wheel','prem','club'],earn:['world','ach','holiday']};
 // HOW COARSE the subtitles are, per filter. ALL and OWNED are the whole catalogue, so they use the SIX coarse
 // srcOf buckets - one EARN BY PLAYING instead of world+trophy, one THE THREE PACKS instead of three - which is two
 // fewer subtitles and two fewer part-empty rows, i.e. two fewer pages to flick through. A narrow filter splits fine,
 // because that is the level it is about: WHEEL shows wheel/premium/club, PACKS shows one subtitle per pack.
 // Either way a bucket is a whole contiguous run of grpOrder(), so nothing ever interleaves.
-const COARSE={buy:'buy',world:'reward',ach:'reward',wheel:'wheel',prem:'prem',club:'club'};
+const COARSE={buy:'buy',world:'reward',ach:'reward',holiday:'holiday',wheel:'wheel',prem:'prem',club:'club'};
 function shopKeys(flt){const ord=grpOrder();
  if(flt=='pack')return ord.filter(k=>k.slice(0,3)=='pk:');
  if(FLT_GRPS[flt])return FLT_GRPS[flt];
@@ -10989,6 +11327,7 @@ function grpSort(k,its){const ix=i=>grpOrder().indexOf(grpKey(i));
  if(k=='world')return its.slice().sort((a,b)=>a.world-b.world);
  if(k=='reward')return its.slice().sort((a,b)=>ix(a)-ix(b)||(a.world!=null&&b.world!=null?a.world-b.world:0));
  if(k=='pack')return its.slice().sort((a,b)=>ix(a)-ix(b));
+ if(k=='holiday')return its.slice().sort((a,b)=>holiNeed(a.id)-holiNeed(b.id)); // in unlock order
  return its}
 // what a LOCKED item's card says underneath it, and the colour that goes with it. Short enough for a 96px card.
 function srcTag(it){const s=srcOf(it);
@@ -11002,13 +11341,15 @@ function srcTag(it){const s=srcOf(it);
  if(s=='prem')return['Premium','#7a5200'];
  if(s=='club')return['Club','#7a5200'];
  if(s=='reward')return[it.ach?'Trophy':'World '+(it.world+1),'#7a4200'];
+ if(s=='holiday')return['Holiday','#96182a']; // 5.4:1 on the locked card
  return['Free','#27865b']} // a 'buy' item with a 0 price (No Hat, Dust, ...) that somehow isn't owned yet
 // ---- SHOP VISUAL VOCABULARY ---------------------------------------------------------------------------------------
 // FOUR source hues, and only four, so a shelf reads as a designed thing and not a rainbow:
 //   green = you buy it here   gold = you earn it   magenta = a wheel   orange = a pack
 // Every card carries its hue as a 4px band along its bottom edge (button's o.acc), so "where does this come from" is
 // answered before a word is read - and it is the SAME answer srcTag/srcWhy give in words, because both come off srcOf.
-const SRC_COL={buy:'#2f9e6e',reward:'#c08a12',wheel:'#a03a9c',prem:'#9a6b00',club:'#9a6b00',pack:'#c2600a'};
+// (and red for the holiday event, a few weeks a year: the one seasonal shelf)
+const SRC_COL={buy:'#2f9e6e',reward:'#c08a12',wheel:'#a03a9c',prem:'#9a6b00',club:'#9a6b00',pack:'#c2600a',holiday:'#c8323c'};
 function srcCol(it){return SRC_COL[srcOf(it)]||'#7e7b90'}
 function tickIcon(x,y,s,c){ctx.strokeStyle=c||'#12703c';ctx.lineWidth=Math.max(2,s*0.32);ctx.lineCap='round';ctx.lineJoin='round';
  ctx.beginPath();ctx.moveTo(x-s*0.62,y);ctx.lineTo(x-s*0.14,y+s*0.48);ctx.lineTo(x+s*0.66,y-s*0.5);ctx.stroke()}
@@ -11049,6 +11390,7 @@ function priceTag(it,x,y,fs){fs=Math.max(14,fs||15);const own=!!S.own[it.id],eq=
 // it.how / it.howSub / it.howCol (itemHow(), up by ACH) is the wording; srcWhy only picks it up and keeps a derived
 // fallback so this panel still says something if an item ever arrives without those fields.
 function srcWhy(it){if(typeof it.how=='string'&&it.how)return[it.how,it.howSub||'',it.howCol||'#ffd45e'];const s=srcOf(it);
+ if(s=='holiday')return holiWhy(it);
  if(s=='buy')return[it.coins?'Bought for '+fmtN(it.coins)+' coins':it.cost?'Bought for '+fmtN(it.cost)+' gems':'Yours from the start','Coins come from playing levels','#7bdc3b'];
  if(s=='reward'){if(it.ach){const a=ACH.find(x=>x.id==it.ach);return['Trophy: '+(a?a.n:it.ach),a?a.d:'','#ffd45e']}
   return['Reward for clearing World '+(it.world+1),'Earned by finishing that whole world','#ffd45e']}
@@ -12420,7 +12762,7 @@ const NEWS_TOP={'2.1':[
  ['wheel','Spin All','Spin up to 12 wheels at once.'],
  ['race','Better races','Fair bots, new routes, and your own ghost.'],
  ['portal','New portal levels','Warp into rooms hidden in the rock.'],
- ['gold','Way more gold','The Gold Zone in Endless really shines now.']],
+ ['holiday','Holiday presents','Open presents to win a Snowman and more.']],
  '2.0':[
  ['race','Race mode','Race three ghost racers on any level you’ve beaten.'],
  ['endless','Endless has no top','The higher you climb, the weirder it gets.'],
@@ -12445,7 +12787,9 @@ const NEWS_IC={
  hop:{c:'#9df3c4',d:R=>{drawSq(0,R*0.3,R*0.86,gtime,{c:'c_sun',h:'h_prop',face:1})}},
  wheel:{c:'#ff8fd8',d:R=>{miniWheel(0,0,R*0.6,false)}},
  portal:{c:'#8f6bff',d:R=>{ctx.save();ctx.shadowColor='#c9b8ff';ctx.shadowBlur=R*0.4;ctx.strokeStyle='#ffffff';ctx.lineWidth=R*0.16;ctx.beginPath();ctx.ellipse(0,0,R*0.32,R*0.56,0,0,Math.PI*2);ctx.stroke();ctx.restore();ctx.fillStyle='rgba(29,26,46,.55)';ctx.beginPath();ctx.ellipse(0,0,R*0.22,R*0.46,0,0,Math.PI*2);ctx.fill()}},
- gold:{c:'#ffb300',d:R=>{coinIcon(0,0,R*0.5,gtime*2)}}};
+ gold:{c:'#ffb300',d:R=>{coinIcon(0,0,R*0.5,gtime*2)}},
+ // the holiday event (HOLIDAY SEASON): a present on a snowy disc
+ holiday:{c:'#ff8a8a',d:R=>{ctx.fillStyle='#f4f9ff';ctx.fillRect(-R,R*0.45,R*2,R);giftIcon(0,R*0.08,R*0.95)}}};
 // THE LAYOUT. The front: the headline (y NW_HY) over a card of 3 x 2 tiles, the keys under the card. The full list: a
 // row of version tabs along the top (NT_*), one tall card under them (NA_*) whose lower part is a window (NL_*) the
 // version's whole list scrolls through, and Done under the card. The list's text column is NEWS_TX/NEWS_TW.
@@ -12623,6 +12967,7 @@ SCREENS.inv={enter(){if(!INV_TABS.some(t=>t[0]==this.tab))this.tab='c';this.pg=0
   list.forEach((it,i)=>{const x=INV_CX[i%5],y=INV_CY[i/5|0],eq=S.eq[it.cat]==it.id;
    button('iv_'+it.id,x,y,INV_CW,INV_CH,'',{bg:eq?'#c8f5cf':'#ffffff',col:'#ffe9a8',acc:eq?'#27b865':null,draw:(bw,bh,sel)=>{
     ctx.save();ctx.translate(0,-10);drawItemPreview(it,0,-14,40);ctx.restore();
+    if(srcOf(it)=='holiday')giftIcon(bw/2-22,-bh/2+22,17); // where it came from: the holiday event (HOLIDAY SEASON)
     txt(fitStr(it.n,bw-16,17),0,bh/2-50,17,'#1d1a2e','center',false);
     // #17703f, not the shop's #27b865: white on that green measures 2.6:1, which is not a label, it is a suggestion
     if(eq){chip(-42,bh/2-36,84,22,{fill:'#17703f'});txt('WORN',0,bh/2-25,13,'#ffffff','center',false)}
@@ -12661,6 +13006,49 @@ SCREENS.inv={enter(){if(!INV_TABS.some(t=>t[0]==this.tab))this.tab='c';this.pg=0
   if(id.startsWith('iv_')){const it=ITEMS.find(q=>q.id==id.slice(3));if(!it)return;
    if(S.eq[it.cat]==it.id){this.msg='Already worn';this.mt=1.1;return}
    S.eq[it.cat]=it.id;save();sfx('check');this.msg=it.n+' on';this.mt=1.4}}};
+
+// ================= THE HOLIDAY EVENT =================
+// The menu's stack of presents and its banner open this (see HOLIDAY SEASON): the four holiday items with the total
+// each one unlocks at and how far you are, how presents work, and how many are left today. Tap one you've won to wear
+// it. Out of the season it says so ("back next year"); anything won stays won. Items unlocked since the last visit wear
+// a NEW sticker this once (S.hol.nw, which is also the menu's red dot).
+const HOLC_W=196,HOLC_H=220,HOLC_Y=170,HOLC_X=[61,275,489,703];
+function holiDaysLeft(){const d=new Date(),y=d.getMonth()>=10?d.getFullYear()+1:d.getFullYear();return Math.round((new Date(y,0,6)-new Date(d.getFullYear(),d.getMonth(),d.getDate()))/864e5)}
+SCREENS.holiday={enter(a){this.from=(a&&a.from)||'menu';this.msg='';this.mt=0;this.t=0;this.nw=Object.assign({},S.hol.nw);if(Object.keys(S.hol.nw).length){S.hol.nw={};save()}musicPlay(0)},
+ update(dt){uiNav(this);this.t+=dt;if(this.mt>0)this.mt-=dt;if(pressed.ESC)go(this.from)},
+ draw(){const on=holiOn(),n=S.hol.n,rm=RM();
+  drawBG(WORLDS[0],gtime*20,0,gtime);if(HOLI.look)holiSnow(54,gtime*20,0,true);
+  const g=ctx.createLinearGradient(0,0,0,VH);g.addColorStop(0,'rgba(10,7,26,.3)');g.addColorStop(0.5,'rgba(10,7,26,.06)');g.addColorStop(1,'rgba(10,7,26,.3)');ctx.fillStyle=g;ctx.fillRect(0,0,VW,VH);
+  backBtn();header('HOLIDAY EVENT');
+  // the season line, then the count: presents opened and what the next one is for
+  {let s;if(!on)s='Back next year: Nov 25 to Jan 6';else if(!holiDate(new Date()))s='Season switched on for testing';else{const d=holiDaysLeft();s='Nov 25 to Jan 6  ·  '+(d>1?'ends in '+d+' days':d==1?'ends tomorrow':'last day today')}
+   textPlate(s,VW/2,96,15,on?'#ffe0e0':'#d8d5ea')}
+  {const big=fmtN(n),lab=n==1?' present opened':' presents opened',bw=dW(big,26),lw=txtW(lab,17),W=34+bw+lw+30,x0=VW/2-W/2;
+   chip(x0,118,W,38,{rim:'#ff8a8a'});giftIcon(x0+28,137,22);display(big,x0+46,136,26,'#ffffff','left');txt(lab,x0+46+bw,138,17,'#ffffff','left',false)}
+  HOL_ITEMS.forEach((q,i)=>{const it=holiItem(q[0]);if(!it)return;const own=!!S.own[it.id],eq=S.eq[it.cat]==it.id,T=q[1],x=HOLC_X[i],nw=this.nw[it.id];
+   button('hc_'+it.id,x,HOLC_Y,HOLC_W,HOLC_H,'',{bg:eq?'#c8f5cf':own?'#ffffff':'#e9e4f2',col:'#ffe9a8',acc:'#c8323c',draw:(bw,bh,sel)=>{
+    ctx.save();ctx.beginPath();rr(-bw/2+10,-bh/2+10,bw-20,112,12);ctx.fillStyle=own?'#3a2f6a':'#4a4566';ctx.fill();ctx.clip();
+    drawItemPreview(it,0,-bh/2+56,46);ctx.restore();
+    if(!own){ctx.fillStyle='rgba(20,16,40,.28)';rr(-bw/2+10,-bh/2+10,bw-20,112,12);ctx.fill();lockIcon(bw/2-30,-bh/2+30,22)}
+    txt(fitStr(it.n,bw-20,19),0,-bh/2+140,19,INK,'center',false);
+    txt(catWord(it.cat),0,-bh/2+160,13,'#6d6982','center',false);
+    const by=bh/2-34;
+    if(own){const wr=sel&&!eq,cw=wr?124:100;chip(-cw/2,by-12,cw,26,{fill:eq?'#17703f':'#2f9e6e'});txt(eq?'WORN':wr?'TAP TO WEAR':'WON',0,by+1,14,'#ffffff','center',false)}
+    else if(on){const k=clamp(n/T,0,1),W=bw-44;ctx.fillStyle='rgba(29,26,46,.18)';rr(-W/2,by-14,W,10,5);ctx.fill();
+     if(k>0){ctx.fillStyle='#e23440';rr(-W/2,by-14,Math.max(10,W*k),10,5);ctx.fill()}
+     giftIcon(-22,by+8,13);txt(Math.min(n,T)+' / '+T,-8,by+9,15,INK,'left',false)}
+    else{txt('Back next year',0,by-4,15,'#96182a','center',false);txt('at '+T+' presents',0,by+14,13,'#6d6982','center',false)}
+    if(nw){const a=rm?1:clamp(this.t/0.3,0,1);ctx.save();ctx.translate(bw/2-26,-bh/2+12);ctx.rotate(0.2);ctx.globalAlpha*=a;chip(-24,-12,48,24,{fill:'#ff3d5a',rim:'#ffffff'});txt('NEW',0,1,13,'#ffffff','center',false);ctx.restore()}
+    }})});
+  // how it works, in three lines
+  {const L=on?['Every Story level hides a present, and it comes back each day.','In Endless, one waits every '+HOL_END_GAP+' m.','Up to '+HOL_DAY+' a day  ·  '+holiLeft()+' left today']
+    :['The holiday event is over for this year.','Everything you won is yours to keep.'];
+   uiPanel(150,412,660,L.length*22+22,{r:14});L.forEach((l,k)=>txt(l,VW/2,434+k*22,15,k==2?'#ffd45e':'#ffffff',undefined,false))}
+  if(this.mt>0)textPlate(this.msg,VW/2,VH-22,15,'#7bdc3b')},
+ onBtn(id){if(id=='back')return go(this.from);
+  if(id.startsWith('hc_')){const it=holiItem(id.slice(3));if(!it)return;
+   if(S.own[it.id]){if(S.eq[it.cat]==it.id){this.msg='Already wearing it';this.mt=1.2;return}S.eq[it.cat]=it.id;save();sfx('check');this.msg=it.n+' on';this.mt=1.4;return}
+   sfx('no');this.msg=holiOn()?(holiNeed(it.id)-S.hol.n)+' more presents to go':'The holiday event is back next year';this.mt=1.6}}};
 
 // `from` is STICKY: Inventory sends {from:'inv'}, and Leaderboards comes back with no argument, so a trip out to the
 // boards and back does not quietly re-point Back at the main menu. Every old entry point still lands on 'menu'.
@@ -12768,7 +13156,10 @@ SCREENS.settings={enter(){this.conf=0},
   {const sel=AUDROWS.find(r=>UI.selId=='v_'+r[1]);
    if(sel)wrapText(sel[3],384,13).slice(0,3).forEach((l,k)=>txt(l,66,382+k*19,13,'#d8d5ea','left',false))}
   panel(498,84,418,150);sectTitle('DISPLAY & MOTION',520,110);
-  button('gfx',514,124,386,42,'Graphics: '+SET_GN[S.set.gfx||'auto'],{fs:19});
+  // in the holiday season the Graphics key shares its row with Holiday Look (the snow and lights - see HOLIDAY SEASON)
+  if(holiOn()){const gl='Graphics: '+SET_GN[S.set.gfx||'auto'];button('gfx',514,124,187,42,gl,{fs:fitFont(gl,164,17,14)});
+   button('holi',713,124,187,42,'Holiday Look: '+on(S.set.holi),{fs:15})}
+  else button('gfx',514,124,386,42,'Graphics: '+SET_GN[S.set.gfx||'auto'],{fs:19});
   button('shake',514,178,187,42,'Shake: '+on(S.set.shake),{fs:17});button('rm',713,178,187,42,'Less Motion: '+on(S.set.rm),{fs:15});
   // GAME rows, 48 apart from 284: Vibration | Feedback, New-thing tips | Field Guide, (web only) the play trace, then
   // Dev Mode (dev builds) and Reset Save. The panel and the footer below it follow however many rows there are.
@@ -12804,6 +13195,7 @@ SCREENS.settings={enter(){this.conf=0},
   // height if it ever needs to. The Less Motion hint is just another footer line, so it can't land on a button.
   {const fl=[];
    if(UI.selId=='rm')fl.push(['Less Motion: softer flashes, calmer wheel lights, no screen shake.',13]);
+   if(UI.selId=='holi')fl.push(['Holiday Look: snow and lights for the season. Presents still turn up either way.',13]);
    if(UI.selId=='vib')fl.push(['Vibration: little taps on big landings, pickups, deaths and wins (iPhone).',13]);
    if(UI.selId=='meet'||UI.selId=='field')fl.push(['New-thing tips: a card tells you what each new thing is the first time you meet it.',13]);
    fl.push([S.set.gfx=='perf'||(!S.set.gfx||S.set.gfx=='auto')&&AUTOLV==2?'Performance: lower detail, best for slow devices.':S.set.gfx=='high'?'High Quality: sharpest picture, can lag.':S.set.gfx=='bal'?'Balanced: softer picture, runs smoother.':'Auto: lowers quality if the game starts lagging.',14]);
@@ -12829,6 +13221,7 @@ SCREENS.settings={enter(){this.conf=0},
   if(id=='shake')S.set.shake=S.set.shake?0:1;
   if(id=='vib'){S.set.vib=S.set.vib?0:1;haptic('success')} // turning it on answers with a tap, so you know it works
   if(id=='meet')S.set.meet=meetOn()?0:1;
+  if(id=='holi'){S.set.holi=S.set.holi?0:1;holiReset()}
   if(id=='rm'){S.set.rm=S.set.rm?0:1;if(S.set.rm)S.set.shake=0}
   if(id=='reset'){if(!this.conf){this.conf=1;this.confT=gtime;return}resetSave();this.conf=0;toast('Progress erased','Purchases were kept','info')}else this.conf=0;applyVol();save()}};
 
@@ -13643,7 +14036,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&SCR===SCRE
 let bakeCan=null;
 function bakeCanary(){try{bakeCan=document.createElement('canvas');bakeCan.width=480;bakeCan.height=270;const g=bakeCan.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,480,270)}catch(e){bakeCan=null}}
 function bakesLost(){if(!bakeCan)return false;try{const d=bakeCan.getContext('2d').getImageData(240,135,1,1).data;return!(d[0]==255&&d[1]==255&&d[2]==255&&d[3]==255)}catch(e){return false}}
-function dropBakes(){SPR.clear();nPat=null;TITLE_SCRATCH=null;if(G&&G.L&&G.L.chunks)G.L.chunks.clear();bakeCanary()}
+function dropBakes(){SPR.clear();nPat=null;TITLE_SCRATCH=null;if(G&&G.L&&G.L.chunks)G.L.chunks.clear();if(window.ART&&ART.dropSnow)ART.dropSnow();bakeCanary()}
 bakeCanary();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)dropBakes()});
 addEventListener('pageshow',()=>{if(!document.hidden)dropBakes()});
@@ -13672,6 +14065,7 @@ function frame(now){const raw=Math.max(0,(now-last)/1000),dt=Math.min(0.05,raw);
  const gIn=!rot&&guideUpd(dt);
  if(!rot&&!gIn&&remTap())mouse.click=false;
  if(!rot){if(!gIn)SCR.update(dt);if(SCR!==SCREENS.intro)updToasts(dt);remUpd(dt);wheelIdle(dt)}
+ holiTick(); // the holiday season switches itself on and off with the date (see HOLIDAY SEASON)
  wzAudio(); // THE WEIRD STUFF's music / effects levels (back to normal on every other screen)
  audioAwayTick(); // the leave mute's last net (see LEAVING MUTES AT ONCE)
  ctx.setTransform(KS,0,0,KS,0,0);ctx.clearRect(0,0,VW,VH);
@@ -13680,6 +14074,7 @@ function frame(now){const raw=Math.max(0,(now-last)/1000),dt=Math.min(0.05,raw);
  if(updOn){ctx.save();ctx.translate(UR.x+UR.w/2,UR.y+UR.h/2);const fy=keyPlate(UR.w,UR.h,{face:UIC.green,sel:RM()||Math.sin(gtime*4)>0,r:UR.h/2});txt('Update ready - tap to reload',0,fy+1,17,'#10240a','center',false);ctx.restore()}
  remDraw();guideDraw(); // above the menu, below the toasts and below the fade - see GENTLE REMINDERS
  if(SCR!==SCREENS.intro)drawToasts();
+ holiPopDraw(); // a holiday item just unlocked (see HOLIDAY SEASON): its card, over everything but the fade
  if(fadeA>0){ctx.fillStyle=`rgba(14,11,28,${fadeA})`;ctx.fillRect(0,0,VW,VH);fadeA=Math.max(0,fadeA-dt*3.5)}
  if(rot)drawRotate();
  drawErrs=0;

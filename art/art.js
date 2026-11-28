@@ -43,7 +43,13 @@ window.ART = (() => {
     { dir: 'w8', blk: 'blk', cap: 'top_', edge: '74,44,4' },         // Gilded Vale
     { dir: 'w9', blk: 'blk', cap: 'top_', edge: '8,6,2', extra: MONSTERS },   // Monster Woods (its monsters live in its pack)
   ];
-  WP.forEach(w => { w.names = [0, 1, 2, 3].map(v => w.blk + v).concat(['left', 'mid', 'right'].map(k => w.cap + k), ['door'], BG, w.extra || []); });
+  // THE HOLIDAY LOOK (the game's HOLIDAY SEASON): World 1 under snow. art/w1s/ is made from art/w1/ by art/snowpack.py
+  // (same names, same shapes, grass turned to snow), so while A.snow is on, World 1 is simply drawn from that folder
+  // instead - same draw calls, nothing extra per frame. The game sets A.snow; its chunk keys carry the look ('0s:'), so
+  // blocks baked green are never reused under snow or the other way round.
+  const WSNOW = { dir: 'w1s', blk: 'stone', cap: 'grass_', edge: '10,16,28' };
+  WP.concat(WSNOW).forEach(w => { w.names = [0, 1, 2, 3].map(v => w.blk + v).concat(['left', 'mid', 'right'].map(k => w.cap + k), ['door'], BG, w.extra || []); });
+  A.snow = false;
   const DOOR = [];   // the locked door, one picture per tile of it: dl_ leaf / dj_ jamb, column S/L/R, row S/T/M/B
   ['dl_', 'dj_'].forEach(k => ['S', 'L', 'R'].forEach(c => ['S', 'T', 'M', 'B'].forEach(r => DOOR.push(k + c + r))));
   const HZ = ['saw', 'lz_beam_p', 'lz_beam_c', 'lz_cap', 'key', 'lock', 'strap', 'strike', 'lava_body', 'lava_crest', 'gold_body', 'gold_crest',
@@ -72,20 +78,21 @@ window.ART = (() => {
     const n = Object.keys(PK).filter(k => k[0] === 'w').length;
     for (let i = 0; i < n - MAXW && i < ws.length; i++) delete PK[ws[i]];
   }
-  const world = ti => (A.on && WP[ti]) ? pack(WP[ti].dir, WP[ti].names) : null;
+  const wpOf = ti => (ti === 0 && A.snow) ? WSNOW : WP[ti];   // World 1's pack, or its snow pack while the holiday look is on
+  const world = ti => { const w = A.on && wpOf(ti); return w ? pack(w.dir, w.names) : null; };
   const hz = () => A.on ? pack('hz', HZ) : null;
   // is world ti's whole backdrop in? (asking starts the download.) The level map bakes a world's scene once, so it
   // waits for the real pictures instead of baking the code stand-in for good.
   A.bgReady = ti => { const p = world(ti); return !!p && BG.every(n => ok(p.im[n])); };
-  A.load =key => new Promise(res => { const k = typeof key === 'number' ? WP[key] && WP[key].dir : key; if (!k) return res(); (k === 'hz' ? hz() : world(WP.findIndex(w => w.dir === k)));
+  A.load =key => new Promise(res => { const k = typeof key === 'number' ? wpOf(key) && wpOf(key).dir : key; if (!k) return res(); (k === 'hz' ? hz() : k === WSNOW.dir ? pack(k, WSNOW.names) : world(WP.findIndex(w => w.dir === k)));
     const chk = () => (!PK[k] || PK[k].done) ? res() : setTimeout(chk, 30); chk(); });
   // Blocks are baked into the level's chunk canvases once, so a world's blocks that were baked as code art before its
   // pack arrived are thrown away here and re-baked with the pictures on the next frame (the lava in them, for 'hz').
   onDone.push(key => {
     try {
       if (typeof G === 'undefined' || !G || !G.L || !G.L.chunks) return;
-      const ti = WP.findIndex(w => w.dir === key);
-      for (const k of [...G.L.chunks.keys()]) if (key === 'hz' || k.indexOf(ti + ':') === 0) G.L.chunks.delete(k);
+      const pre = key === WSNOW.dir ? '0s:' : WP.findIndex(w => w.dir === key) + ':';   // (the snow pack's chunks are '0s:')
+      for (const k of [...G.L.chunks.keys()]) if (key === 'hz' || k.indexOf(pre) === 0) G.L.chunks.delete(k);
     } catch (e) { }
   });
   const inLevel = () => A.on && A.ready && typeof G !== 'undefined' && G && G.L;
@@ -496,23 +503,50 @@ window.ART = (() => {
       g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h); src = c; if (last) return c;
     }
   };
-  let LS = null, LC = null, LQ = 0;
-  A.logo = (t, bottom, w, still) => {
+  // SNOW ON THE WORDMARK (the holiday look): the grass on top of every letter turned to snow, keeping the render's own
+  // light, so the letters read as snow-capped. Made once per picture (a letter scaled to the screen is ~200 px square,
+  // so this is a few milliseconds the first time the menu shows in the season). A page that can't read its own pixels
+  // back (opened straight from a file) gets a plain white band along each letter's top edge instead.
+  const snowed = src => {
+    const c = document.createElement('canvas'); c.width = src.width || src.naturalWidth; c.height = src.height || src.naturalHeight;
+    const g = c.getContext('2d'); g.drawImage(src, 0, 0);
+    try {
+      const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+      for (let i = 0; i < p.length; i += 4) {
+        const r = p[i], gr = p[i + 1], b = p[i + 2]; if (!p[i + 3] || gr <= r + 18 || gr <= b + 8) continue;
+        const v = Math.min(1, 0.55 + (r + gr + b) / 765 * 0.6);   // the grass's light, as snow from blue shade to white
+        p[i] = 225 * v + 20; p[i + 1] = 238 * v + 14; p[i + 2] = 255 * v;
+      }
+      g.putImageData(d, 0, 0);
+    } catch (e) {
+      const m = document.createElement('canvas'); m.width = c.width; m.height = c.height; const h = m.getContext('2d'), dy = Math.max(2, c.height * 0.07);
+      h.drawImage(src, 0, 0); h.globalCompositeOperation = 'source-in'; h.fillStyle = '#f3f8ff'; h.fillRect(0, 0, m.width, m.height);
+      h.globalCompositeOperation = 'destination-out'; h.drawImage(src, 0, dy);
+      g.globalCompositeOperation = 'source-atop'; g.drawImage(m, 0, 0); g.globalCompositeOperation = 'source-over';
+    }
+    return c;
+  };
+  let LS = null, LC = null, LQ = 0, LCS = null, LQS = 0, LOGOS = null;
+  A.dropSnow = () => { LCS = null; LOGOS = null; };   // (the game's dropBakes: iOS can empty canvases while the app is away)
+  A.logo = (t, bottom, w, still, snow) => {
     if (!A.on) return false;
     const lets = LET.every(L => okIm(L.o) && okIm(L.c));
     if (!lets && !okIm(LOGO)) return false;
     const W = w || 580, s = W / LOGO_AT.w, H = LOGO_AT.h * s, x = VW / 2 - W / 2, k = Math.max(1, Math.min(3, ctx.getTransform().a || 1));
     if (!lets || (still && okIm(LOGO))) {   // the whole picture (the letters not in yet, or standing still)
       const H = W * LOGO.naturalHeight / LOGO.naturalWidth, y = bottom - H + (still ? 0 : Math.sin(t * 1.6) * 6);
-      if (still) { ctx.drawImage(LOGO, x, y, W, H); return true; }
+      const pic = snow ? (LOGOS || (LOGOS = snowed(LOGO))) : LOGO;
+      if (still) { ctx.drawImage(pic, x, y, W, H); return true; }
       const cw = Math.ceil(W * k), ch = Math.ceil(H * k);
       if (!LS || LS.width !== cw || LS.height !== ch) { LS = document.createElement('canvas'); LS.width = cw; LS.height = ch; }
-      const g = LS.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, cw, ch); g.drawImage(LOGO, 0, 0, cw, ch);
+      const g = LS.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, cw, ch); g.drawImage(pic, 0, 0, cw, ch);
       logoShine(g, t, k, cw, ch); ctx.drawImage(LS, x, y, W, H); return true;
     }
     // the letters, composed at the screen's own resolution so they stay sharp; P = room above and below for the wave
     const q = s * k, A0 = WAVE.amp * W / 580, P = Math.ceil(A0 + 4), cw = Math.ceil(W * k), ch = Math.ceil((H + 2 * P) * k);
     if (!LC || LQ !== q) { LQ = q; LC = LET.map(L => [sized(L.o, q), sized(L.c, q)]); }
+    if (snow && (!LCS || LQS !== q)) { LQS = q; LCS = LC.map(p => [snowed(p[0]), snowed(p[1])]); }
+    const LC0 = snow ? LCS : LC;
     if (!LS || LS.width !== cw || LS.height !== ch) { LS = document.createElement('canvas'); LS.width = cw; LS.height = ch; }
     const g = LS.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, cw, ch);
     const put = (i, im) => {
@@ -521,8 +555,8 @@ window.ART = (() => {
       g.setTransform(cs, sn, -sn, cs, (b[0] + b[2] / 2) * q, (b[1] + b[3] / 2) * q + P * k + dy);
       g.drawImage(im, -b[2] * q / 2, -b[3] * q / 2, b[2] * q, b[3] * q);
     };
-    for (let i = 0; i < LET.length; i++) put(i, LC[i][0]);
-    for (const i of BACK) put(i, LC[i][1]);
+    for (let i = 0; i < LET.length; i++) put(i, LC0[i][0]);
+    for (const i of BACK) put(i, LC0[i][1]);
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (!still) logoShine(g, t, k, cw, ch);
     ctx.drawImage(LS, x, bottom - H - P, W, H + 2 * P); return true;
