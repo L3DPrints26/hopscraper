@@ -13522,6 +13522,8 @@ function hopPortrait(i,x,y,s,o){o=o||{};
 // open things that already exist - the shop's Packs tab, the share sheet, the shop's Club panel - so any purchase still
 // goes through the shop's own confirm. On the web the two buying keys say purchases open in the app. No rating ask here
 // (App Review 5.6.1), no countdowns, no discounts.
+// the owner's channel (the hyphen matters). sub_confirmation asks the visitor to confirm subscribing
+const YT_URL='https://www.youtube.com/@GamerCrafter-15?sub_confirmation=1';
 const SUP_W=620,SUP_X=(VW-SUP_W)/2,SUP_Y=54,SUP_H=432;
 SCREENS.support={enter(a){this.t=0;UI.selId='supno';if(!(a&&a.force)){S.supAt=todaySeed();save()}},
  update(dt){this.t+=dt;uiNav(this);if(pressed.ESC&&SCR===this)this.close()},
@@ -13533,15 +13535,16 @@ SCREENS.support={enter(a){this.t=0;UI.selId='supno';if(!(a&&a.force)){S.supAt=to
   const bob=rm?0:Math.abs(Math.sin(gtime*3))*5;
   drawSq(cx-24,SUP_Y+90-bob,56,gtime,{c:S.eq.c,h:S.eq.h});hopPortrait(0,cx+36,SUP_Y+90,36,{face:-1,lx:-1});
   display('Support Hopscraper',cx,SUP_Y+130,44,'#ffd45e');
-  wrapText('Hopscraper is made by one person. If you’re having fun, here’s how to help me keep making it better.',SUP_W-120,18)
+  wrapText('Hopscraper is made by one person. If you’re having fun, here’s how to help me keep making it better, or subscribe on YouTube.',SUP_W-100,18)
    .forEach((l,i)=>txt(l,cx,SUP_Y+175+i*25,18,'#e4e0f4','center',false));
-  const w=180,g=14,x=cx-(w*3+g*2)/2,y=SUP_Y+240;
+  const w=138,g=10,x=cx-(w*4+g*3)/2,y=SUP_Y+240;
   [['suppack','Get a Pack','#c2600a',h=>uiIcon('pack',0,h,15)],['supshare','Share','#2f9e6e',h=>uiIcon('share',0,h,16)],
-   ['supclub','Join the Club','#c08a12',h=>crownIcon(0,h,17)]].forEach((q,i)=>button(q[0],x+i*(w+g),y,w,92,'',{acc:q[2],
+   ['supclub','Join the Club','#c08a12',h=>crownIcon(0,h,17)],
+   ['supyt','Subscribe','#d93025',h=>{ctx.fillStyle='#e62117';rr(-21,h-15,42,30,9);ctx.fill();ctx.fillStyle='#ffffff';ctx.beginPath();ctx.moveTo(-6,h-8);ctx.lineTo(10,h);ctx.lineTo(-6,h+8);ctx.closePath();ctx.fill()}]].forEach((q,i)=>button(q[0],x+i*(w+g),y,w,92,'',{acc:q[2],
     draw:(bw,bh)=>{q[3](-15);dtxt(q[1],0,22,dFit(q[1],22,bw-20),INK)}}));
   button('supno',cx-110,SUP_Y+356,220,52,'Not now',{fs:22});
   ctx.restore()},
- onBtn(id){if(id=='supno')return this.close();if(id=='supshare')return shareGame();
+ onBtn(id){if(id=='supno')return this.close();if(id=='supshare')return shareGame();if(id=='supyt')return openURL(YT_URL);
   if(!window.HopNative)return noNativeBuy();
   if(id=='suppack'){SCREENS.shop.cat='p';return go('shop')}
   if(id=='supclub'){SCREENS.shop.cat='g';go('shop');const i=PRODUCTS.findIndex(p=>p.type=='sub');SCREENS.shop.pSel={cat:'g',i};UI.selId='pr_'+i}}};
