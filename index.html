@@ -258,8 +258,9 @@ function defSave(){return{lv:{},hard:{},course:{},dev:0,bank:0,earned:0,st:{jump
  ver:2,cver:COURSE_VER,coins:0,tix:0,tixDay:0,drDay:0,drN:0,dtix:0,wtix:0,rvAt:0,spun:0,cardTip:0,dbl:0,coinMed:{},club:0,clubExp:0,clubDay:0,clubMonth:-1,clubSpinWeek:-1,txDone:{},iap:{},pw:0,tixBuyDay:0,tixBuy:0,seenVer:'',
  adDay:0,adN:{spin:0,gems:0},
  // supFirst = the day this save first reached the menu, supAt = the day the Support me card last opened (day numbers, see
- // SUPPORT ME: WHEN). A save from before them has neither: its three days start with this version.
- supFirst:0,supAt:0,
+ // SUPPORT ME: WHEN). A save from before them has neither: its wait starts with this version. supLook = which of the
+ // card's four looks came up last (1-4, 0 = none yet).
+ supFirst:0,supAt:0,supLook:0,
  // rev = Revive items owned (see REVIVE ITEMS above). Missing on every save from before them = none.
  rev:0,
  // hol = the holiday event's presents (see holiFix above and HOLIDAY SEASON)
@@ -1682,7 +1683,7 @@ migrateStore();
 // special items, pack skins, stocked cards, delivered transactions) and the daily/weekly claim markers (no re-farming).
 // seenVer rides along too: a reset is not a new update, and the player has already read these notes.
 function resetSave(){const o=S,n=defSave();
- for(const k of['supFirst','supAt','dbl','club','clubExp','chaos','world6','goldworld','monsterworld','txDone','iap','cards','tixDay','drDay','drN','dtix','wtix','rvAt','clubDay','clubMonth','clubSpinWeek','pw','tixBuyDay','tixBuy','seenVer','adDay','adN','rev'])if(o[k]!=null)n[k]=o[k];
+ for(const k of['supFirst','supAt','supLook','dbl','club','clubExp','chaos','world6','goldworld','monsterworld','txDone','iap','cards','tixDay','drDay','drN','dtix','wtix','rvAt','clubDay','clubMonth','clubSpinWeek','pw','tixBuyDay','tixBuy','seenVer','adDay','adN','rev'])if(o[k]!=null)n[k]=o[k];
  for(const it of ITEMS)if((it.iap||it.pack)&&o.own[it.id])n.own[it.id]=1;
  // the holiday event rides along too: it only runs a few weeks a year, so a reset in February would otherwise take
  // the items away until next winter. Keeping today's tally as well means a reset can't reopen today's presents.
@@ -10467,7 +10468,7 @@ function upIcon(x,y,s){ctx.fillStyle=INK;ctx.beginPath();ctx.moveTo(x,y-s);ctx.l
 // Only on an arrival at the menu that nothing else wants: not before SUP_WAIT_DAYS days and SUP_LEVELS levels cleared,
 // at most once every SUP_GAP days, never for a Club member or anyone who has paid for anything, never while the update
 // check is still out or its banner is still to come. SUP_HOLD: an arrival pop-up just ran, so the way back stays plain.
-const SUP_WAIT_DAYS=3,SUP_LEVELS=10,SUP_GAP=10;
+const SUP_WAIT_DAYS=1,SUP_LEVELS=5,SUP_GAP=3;
 let SUP_HOLD=0;
 function isSupporter(){return clubOn()||!!S.club||S.clubExp>0||!!S.dbl||!!S.chaos||BONUS_WORLD_KEYS.some(k=>!!S[k])||
  Object.keys(S.iap||{}).length>0||Object.keys(S.txDone||{}).length>0||ITEMS.some(i=>(i.iap||i.pack)&&!!S.own[i.id])}
@@ -13524,25 +13525,133 @@ function hopPortrait(i,x,y,s,o){o=o||{};
 // (App Review 5.6.1), no countdowns, no discounts.
 // the owner's channel (the hyphen matters). sub_confirmation asks the visitor to confirm subscribing
 const YT_URL='https://www.youtube.com/@GamerCrafter-15?sub_confirmation=1';
-const SUP_W=620,SUP_X=(VW-SUP_W)/2,SUP_Y=54,SUP_H=432;
-SCREENS.support={enter(a){this.t=0;UI.selId='supno';if(!(a&&a.force)){S.supAt=todaySeed();save()}},
+// FOUR LOOKS (owner: "make them look differnt, make a few different looking ones, all the same message" and "animate the
+// guys doing smtg"): same words and keys, each with its own colours, frame and a little looping scene. They take turns
+// (S.supLook = the last one), so the same one never comes twice running. Every moving thing is worked out from the clock
+// alone (no particle lists). Reduce Flashing & Motion: one still pose (pose) and no confetti.
+const SUP_W=620,SUP_X=(VW-SUP_W)/2,SUP_Y=24,SUP_H=492,SUP_SH=166;
+const supFr=v=>v-Math.floor(v),supHash=i=>supFr(Math.sin(i*127.1+3.7)*43758.5453);
+// a bouncing character's squash and stretch: u 0..1 through one hop, k how strong. Flat on landing, tall in the air.
+function supSquash(u,k){const land=Math.max(0,1-Math.min(u,1-u)*7),sy=1-k*land+k*0.5*Math.sin(Math.PI*u);return{sx:2-sy,sy}}
+function supYou(x,y,s,t,o){drawSq(x,y,s,t,Object.assign({c:S.eq.c,h:S.eq.h},o))}
+function supPip(x,y,s,t,o){drawSq(x,y,s,t,Object.assign({c:PIP.c,h:PIP.h,seed:3.1},o))}
+function supBox(x,y,w,h,col,r){ctx.fillStyle=INK;rr(x-2.5,y-2.5,w+5,h+5,(r||6)+2);ctx.fill();ctx.fillStyle=col;rr(x,y,w,h,r||6);ctx.fill();
+ if(w>12){ctx.fillStyle='rgba(255,255,255,.22)';rr(x+4,y+3,w-8,Math.min(5,h/4),2.5);ctx.fill()}}
+function supDot(x,y,r,col){ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()}
+function supSky(x,y,w,h,a,b){const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,a);g.addColorStop(1,b);ctx.fillStyle=g;ctx.fillRect(x,y,w,h)}
+// WORKSHOP: you hammer a new platform together while Pip tosses over the planks
+function supWorkshop(x,y,w,h,t){const cx=x+w/2,gy=y+h-22;supSky(x,y,w,h,'#e9b873','#c98a4b');
+ for(let i=0;i<14;i++)for(let j=0;j<4;j++)supDot(x+30+i*43,y+18+j*28,2.5,'rgba(90,45,15,.28)');
+ for(let i=0;i<3;i++){const tx=x+52+i*38;supBox(tx,y+26,7,40,'#8a5a30',3);supBox(tx-9,y+22,25,12,'#aeb6c4',3)}
+ ctx.fillStyle='#8a5a30';ctx.fillRect(x,gy,w,h);ctx.fillStyle='#6d4524';ctx.fillRect(x,gy,w,5);
+ const P=1.8,n=Math.floor(t/P)%4,u=supFr(t/P),bx=cx-150,by=gy-34;
+ // the hits: three a plank. a = how high the hammer is (1 up, 0 on the wood). You stand on the last plank and hit the new one
+ const v=supFr(t/(P/3)),a=v<0.7?ease(v/0.7):1-Math.pow((v-0.7)/0.3,2),hit=v<0.22?1-v/0.22:0;
+ for(let i=0;i<=n+1;i+=2)supBox(bx+i*40+12,by+20,10,14,'#6d4524',2);
+ for(let i=0;i<=n+1;i++){const ty=by+(i==n+1?hit*3:0);supBox(bx+i*40,ty,34,18,i%2?'#e0a458':'#f0bc6c',5);supDot(bx+i*40+17,ty+9,2.5,'#6d4524')}
+ const yx=bx+n*40+17;supYou(yx,by-2,40,t,{h:'h_goggles',lx:1,ly:0.6,mood:'squint',sx:1+hit*0.14,sy:1-hit*0.14+a*0.06,face:1});
+ ctx.save();ctx.translate(yx+14,by-22);ctx.rotate(1.95-a*2.7);supBox(-3,-34,7,36,'#c08040',3);supBox(-13,-45,27,15,'#8d96a8',4);ctx.restore();
+ if(hit>0)for(let i=0;i<5;i++){const an=-2.9+i*0.65,d=10+(1-hit)*22;star5(yx+46+Math.cos(an)*d,by+Math.sin(an)*d,2+hit*4,'#fff3a0')}
+ // Pip and her pile: the next plank flies over in the second half of the beat
+ const px=cx+190;for(let i=0;i<3;i++)supBox(px+34+(i%2)*4,gy-12-i*13,48,10,'#e0a458',3);
+ const th=u>0.5?(u-0.5)*2:0,toss=u>0.42&&u<0.62?Math.sin((u-0.42)*5*Math.PI):0;
+ supPip(px,gy,36,t,{lx:-1,face:-1,mood:th?'happy':'look',sx:1-toss*0.12,sy:1+toss*0.2});
+ const to=bx+(n+2)*40,fx=th?lerp(px-17,to,th):px-17,fy=th?lerp(gy-52,by,th)-Math.sin(th*Math.PI)*46:gy-52-toss*8;
+ supBox(fx,fy,34,11,'#f0bc6c',4)}
+// CAMPFIRE: a snowy night, marshmallows on sticks
+function supFlame(x,y,w,h,lean,col){ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x-w,y);ctx.quadraticCurveTo(x-w*1.1,y-h*0.55,x+lean,y-h);
+ ctx.quadraticCurveTo(x+w*1.1,y-h*0.45,x+w,y);ctx.quadraticCurveTo(x,y+w*0.5,x-w,y);ctx.fill()}
+function supCamp(x,y,w,h,t){const cx=x+w/2,gy=y+h-26;supSky(x,y,w,h,'#0d1338','#34437e');
+ for(let i=0;i<26;i++)supDot(x+supHash(i)*w,y+supHash(i+40)*h*0.6,1+supHash(i+9),'rgba(255,255,255,.7)');
+ supDot(x+w-76,y+40,19,'#fff2c0');supDot(x+w-68,y+34,16,'#1b2452');
+ for(const q of[[40,1],[92,0.7],[w-120,0.8],[w-52,1.1]]){const tx=x+q[0],k=q[1];ctx.fillStyle='#174a44';for(let i=0;i<3;i++){const ty=gy-i*22*k;ctx.beginPath();ctx.moveTo(tx-(30-i*7)*k,ty);ctx.lineTo(tx,ty-34*k);ctx.lineTo(tx+(30-i*7)*k,ty);ctx.closePath();ctx.fill()}}
+ ctx.fillStyle='#dfe9ff';ctx.beginPath();ctx.moveTo(x,gy);ctx.quadraticCurveTo(cx,gy-16,x+w,gy);ctx.lineTo(x+w,y+h);ctx.lineTo(x,y+h);ctx.fill();
+ const f=Math.sin(t*9)*0.5+Math.sin(t*14.3)*0.5,fy=gy+4;
+ for(let i=3;i>0;i--)supDot(cx,fy-22,i*34+f*2,'rgba(255,150,50,.09)');
+ for(const sd of[-1,1]){ctx.save();ctx.translate(cx,fy);ctx.rotate(sd*0.28);supBox(-34,-5,68,12,'#7a4a28',6);ctx.restore()}
+ supFlame(cx,fy-4,24,52+f*5,Math.sin(t*5)*7,'#ff6a2a');supFlame(cx-4,fy-3,16,36-f*4,Math.sin(t*7+1)*5,'#ffab2e');supFlame(cx+2,fy-2,9,21+f*3,Math.sin(t*8+2)*3,'#fff0a0');
+ for(let i=0;i<7;i++){const u=supFr(t*0.5+supHash(i));supDot(cx+(supHash(i+5)-0.5)*40+Math.sin(u*7+i)*7,fy-30-u*90,2.2*(1-u),'#ffcf5a')}
+ // each roasts for a while, then lifts it out to have a look
+ for(const q of[[-1,0,48],[1,0.5,38]]){const sd=q[0],u=supFr(t/4.4+q[1]),up=u>0.74?Math.sin((u-0.74)/0.26*Math.PI):0,
+   px=cx+sd*108,br=Math.sin(t*2.4+sd)*0.035,sq={lx:-sd,ly:up?-0.8:0.3,mood:up>0.3?'happy':'look',face:-sd,sx:1-br,sy:1+br};
+  supBox(px-30,gy-2,60,14,'#7a4a28',7);const mx=cx+sd*(30+up*26),my=fy-40-up*42;
+  if(sd<0)supYou(px,gy,q[2],t,Object.assign({h:'h_santa'},sq));else supPip(px,gy,q[2],t,sq);
+  ctx.strokeStyle=INK;ctx.lineWidth=6;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(px-sd*q[2]*0.45,gy-q[2]*0.35);ctx.lineTo(mx,my);ctx.stroke();ctx.strokeStyle='#c08850';ctx.lineWidth=3;ctx.stroke();
+  const brown=clamp(u/0.74,0,1);supBox(mx-8,my-7,16,14,'rgb('+Math.round(255-60*brown)+','+Math.round(246-110*brown)+','+Math.round(232-160*brown)+')',6)}
+ for(let i=0;i<34;i++){const u=supFr(t*(0.09+supHash(i)*0.08)+supHash(i+11));supDot(x+supHash(i+23)*w+Math.sin(t*1.3+i)*8,y+u*h,1.2+supHash(i+31)*1.8,'rgba(255,255,255,.85)')}}
+// CLIMB: three hops up a stack of platforms, a cheer by the flag, one big jump back down
+const SUP_HOPS=[[-200,0],[-104,28],[-8,56],[90,84]];
+// where a climber is at loop time u (seconds): dx, up, the hop's squash, and whether it is cheering
+function supClimbAt(u,end){const L=SUP_HOPS,at=i=>i==3?[end,84]:[L[i][0]+(end-90)*0.4,L[i][1]];
+ const hop=(a,b,k,hi)=>Object.assign({x:lerp(a[0],b[0],k),y:lerp(a[1],b[1],k)+Math.sin(k*Math.PI)*hi},supSquash(k,0.2));
+ if(u<0.5)return{x:at(0)[0],y:0,sx:1,sy:1};
+ if(u<2.3){const i=Math.min(2,Math.floor((u-0.5)/0.6));return hop(at(i),at(i+1),(u-0.5)/0.6-i,30)}
+ if(u<4.3){const k=supFr((u-2.3)/0.5);return Object.assign({x:end,y:84+Math.sin(k*Math.PI)*20,cheer:1},supSquash(k,0.2))}
+ return hop(at(3),at(0),clamp((u-4.3)/0.9,0,1),34)}
+function supClimb(x,y,w,h,t){const cx=x+w/2,gy=y+h-20,u=t%5.4;supSky(x,y,w,h,'#4fb4f0','#c6efff');
+ for(let i=0;i<3;i++){const kx=x+supFr(t*0.02+i*0.37)*(w+120)-60,ky=y+30+i*26;for(const q of[[-24,6,15],[0,0,22],[24,6,15]])supDot(kx+q[0],ky+q[1],q[2],'rgba(255,255,255,.75)')}
+ ctx.fillStyle=WORLDS[0].top;ctx.fillRect(x,gy,w,y+h-gy);ctx.fillStyle='rgba(0,0,0,.16)';ctx.fillRect(x,gy+8,w,y+h-gy);
+ for(let i=1;i<4;i++){const q=SUP_HOPS[i],pw=i==3?150:70,px=cx+(i==3?q[0]-48:q[0]-35),py=gy-q[1];
+  supBox(px,py,pw,18,'#9a6238',5);ctx.fillStyle=WORLDS[0].top;rr(px,py,pw,8,4);ctx.fill()}
+ const fx=cx+178,fy=gy-84;supBox(fx,fy-62,5,62,'#e8e8f2',2);
+ ctx.fillStyle='#ff4d67';ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(fx+5,fy-60);ctx.quadraticCurveTo(fx+22,fy-58+Math.sin(t*6)*5,fx+38,fy-50+Math.sin(t*6+1)*3);ctx.lineTo(fx+5,fy-40);ctx.closePath();ctx.fill();ctx.stroke();
+ const a=supClimbAt(u,60),b=supClimbAt(Math.max(0,u-0.3),128),pose=q=>({sx:q.sx,sy:q.sy,mood:q.cheer?'happy':'look',lx:u>4.3?-1:1,face:u>4.3?-1:1});
+ supPip(cx+b.x,gy-b.y,32,t,pose(b));supYou(cx+a.x,gy-a.y,42,t,pose(a));
+ if(a.cheer)for(let i=0;i<6;i++){const k=supFr((u-2.3)/1+i/6),an=-2.8+i*0.5;star5(cx+92+Math.cos(an)*(30+k*55),gy-116+Math.sin(an)*(10+k*22),6*(1-k)+1,'#ffd45e',INK,1.5)}}
+// PARTY: dancing round a present that keeps popping open
+function supParty(x,y,w,h,t,rm){const cx=x+w/2,gy=y+h-20;supSky(x,y,w,h,'#7b2fb5','#e0559c');
+ ctx.fillStyle='rgba(255,255,255,.09)';for(let i=0;i<10;i++){const a=t*0.2+i*Math.PI/5;ctx.beginPath();ctx.moveTo(cx,gy-30);ctx.arc(cx,gy-30,w,a,a+0.28);ctx.closePath();ctx.fill()}
+ for(let i=0;i<14;i++){const fx=x+i*w/14;supBox(fx+2,gy,w/14-4,y+h-gy-4,['#ffd45e','#5ee0d0','#ff7ab0','#8dd3ff'][i%4],4)}
+ for(const q of[[-1,0,50],[1,0.5,40]]){const sd=q[0],u=supFr(t*1.6+q[1]),beat=Math.floor(t*1.6+q[1])%2?1:-1,sq=supSquash(u,0.2),
+   o={sx:sq.sx,sy:sq.sy,rot:Math.sin(u*Math.PI)*0.28*beat,mood:'happy',face:-sd},px=cx+sd*120+Math.sin(t*2.5+q[1]*6)*18,py=gy-Math.sin(u*Math.PI)*24;
+  if(sd<0)supYou(px,py,q[2],t,Object.assign({h:'h_party'},o));else supPip(px,py,q[2],t,o)}
+ // the present: shakes, pops its lid, a burst of confetti and a star, shuts again
+ const v=supFr(t/2.8),open=v<0.35?0:v<0.85?eob((v-0.35)/0.18):1-ease((v-0.85)/0.15),shake=v>0.18&&v<0.35?Math.sin(t*50)*0.07:0;
+ if(open>0.05){star5(cx,gy-40-open*34,15*Math.min(1,open),'#ffd45e',INK,2.5)}
+ ctx.save();ctx.translate(cx,gy);ctx.rotate(shake);supBox(-30,-40,60,40,'#3fc47a',5);ctx.fillStyle='#ffd45e';ctx.fillRect(-6,-40,12,40);
+ ctx.translate(open*34,-40-open*30);ctx.rotate(open*0.6);supBox(-35,-13,70,14,'#58dc92',4);ctx.fillStyle='#ffd45e';ctx.fillRect(-6,-13,12,14);
+ for(const sd of[-1,1]){ctx.fillStyle='#ffd45e';ctx.beginPath();ctx.ellipse(sd*9,-18,10,6,sd*0.5,0,7);ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.stroke()}ctx.restore();
+ if(rm)return;
+ const col=i=>['#ffd45e','#5ee0d0','#ffffff','#8dd3ff','#a6f06a'][i%5];
+ for(let i=0;i<24;i++){const u=supFr(t*(0.18+supHash(i)*0.14)+supHash(i+7));ctx.fillStyle=col(i);ctx.fillRect(x+supHash(i+19)*w+Math.sin(t*2+i)*9,y+u*h,5,3+Math.abs(Math.sin(t*4+i))*4)}
+ const k=(v-0.35)*2.8;if(k>0&&k<1.1)for(let i=0;i<22;i++){const a=-Math.PI*(0.1+0.8*supHash(i+3)),sp=90+supHash(i+13)*120;
+  ctx.fillStyle=col(i);ctx.fillRect(cx+Math.cos(a)*sp*k,gy-42+Math.sin(a)*sp*k+120*k*k,6,6)}}
+// each look: the card's fill and accent, the title's colour, the scene, and the still pose Reduce Motion shows (seconds)
+const SUP_LOOKS=[
+ {n:'workshop',fill:'#3d2a1e',acc:'#f0a040',title:'#ffd45e',pose:1.2,scene:supWorkshop},
+ {n:'campfire',fill:'#182046',acc:'#8dd3ff',title:'#ffe2a8',pose:1.5,scene:supCamp},
+ {n:'climb',fill:'#14455c',acc:'#7bdc3b',title:'#c8ff9a',pose:2.55,scene:supClimb},
+ {n:'party',fill:'#3f1c58',acc:'#ff7ab0',title:'#ffb3d9',pose:1.65,scene:supParty}];
+// the scene and each look's own frame round it
+function supStage(i,t,rm){const q=SUP_LOOKS[i],full=i==2,x=full?SUP_X:SUP_X+14,y=full?SUP_Y:SUP_Y+14,w=full?SUP_W:SUP_W-28,h=full?SUP_SH+14:SUP_SH;
+ const path=()=>{if(i==1){ctx.beginPath();ctx.moveTo(x,y+h);ctx.lineTo(x,y+70);ctx.bezierCurveTo(x+30,y-22,x+w-30,y-22,x+w,y+70);ctx.lineTo(x+w,y+h);ctx.closePath()}
+  else if(full){ctx.beginPath();ctx.moveTo(x,y+h);ctx.lineTo(x,y+18);ctx.arcTo(x,y,x+18,y,18);ctx.arcTo(x+w,y,x+w,y+18,18);ctx.lineTo(x+w,y+h);ctx.closePath()}
+  else rr(x,y,w,h,i==3?34:8)};
+ ctx.save();path();ctx.clip();q.scene(x,y,w,h,rm?q.pose:q.pose+t,rm);ctx.restore();
+ ctx.strokeStyle=INK;ctx.lineWidth=i==0?12:4;path();ctx.stroke();
+ if(i==0){ctx.strokeStyle='#b97a3e';ctx.lineWidth=7;path();ctx.stroke();for(const sx of[x,x+w])for(const sy of[y,y+h])supDot(sx+(sx==x?5:-5),sy+(sy==y?5:-5),3,'#4a2e18')}
+ if(full){ctx.fillStyle=q.acc;ctx.fillRect(x,y+h,w,5)}
+ // party bunting across the top
+ if(i==3)for(let k=0;k<14;k++){const bx=SUP_X+28+k*41,by=SUP_Y+6+Math.sin((k+0.5)/14*Math.PI)*12;ctx.fillStyle=['#ffd45e','#5ee0d0','#ff7ab0'][k%3];ctx.strokeStyle=INK;ctx.lineWidth=2.5;
+  ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx+32,by+(k<7?3:-3));ctx.lineTo(bx+16,by+24);ctx.closePath();ctx.fill();ctx.stroke()}}
+SCREENS.support={enter(a){this.t=0;UI.selId='supno';
+  // the next look in the turn (a dev opening moves it on too, so U steps through all four)
+  this.look=(((S.supLook|0)%4)+4)%4;S.supLook=this.look+1;if(!(a&&a.force))S.supAt=todaySeed();save()},
  update(dt){this.t+=dt;uiNav(this);if(pressed.ESC&&SCR===this)this.close()},
  close(){go('menu');fadeA=0;MBG.seen=MBG.n},
- draw(){const rm=RM(),a=rm?1:clamp(this.t/0.2,0,1),k=rm?1:eob(this.t/0.42),cx=VW/2;newsBack('menu');
+ draw(){const rm=RM(),a=rm?1:clamp(this.t/0.2,0,1),k=rm?1:eob(this.t/0.42),cx=VW/2,q=SUP_LOOKS[this.look];newsBack('menu');
   ctx.fillStyle='rgba(10,7,26,'+(0.74*a).toFixed(3)+')';ctx.fillRect(0,0,VW,VH);
-  ctx.save();ctx.translate(0,(1-k)*36);resCard(SUP_X,SUP_Y,SUP_W,SUP_H,UIC.gold);
-  // your square, and Pip beside it
-  const bob=rm?0:Math.abs(Math.sin(gtime*3))*5;
-  drawSq(cx-24,SUP_Y+90-bob,56,gtime,{c:S.eq.c,h:S.eq.h});hopPortrait(0,cx+36,SUP_Y+90,36,{face:-1,lx:-1});
-  display('Support Hopscraper',cx,SUP_Y+130,44,'#ffd45e');
+  ctx.save();ctx.translate(0,(1-k)*36);resCard(SUP_X,SUP_Y,SUP_W,SUP_H,q.acc,q.fill);
+  supStage(this.look,this.t,rm);
+  display('Support Hopscraper',cx,SUP_Y+210,42,q.title);
   wrapText('Hopscraper is made by one person. If you’re having fun, here’s how to help me keep making it better, or subscribe on YouTube.',SUP_W-100,18)
-   .forEach((l,i)=>txt(l,cx,SUP_Y+175+i*25,18,'#e4e0f4','center',false));
-  const w=138,g=10,x=cx-(w*4+g*3)/2,y=SUP_Y+240;
+   .forEach((l,i)=>txt(l,cx,SUP_Y+247+i*23,17,'#f2effc','center',false));
+  const w=138,g=10,x=cx-(w*4+g*3)/2,y=SUP_Y+312;
   [['suppack','Get a Pack','#c2600a',h=>uiIcon('pack',0,h,15)],['supshare','Share','#2f9e6e',h=>uiIcon('share',0,h,16)],
    ['supclub','Join the Club','#c08a12',h=>crownIcon(0,h,17)],
    ['supyt','Subscribe','#d93025',h=>{ctx.fillStyle='#e62117';rr(-21,h-15,42,30,9);ctx.fill();ctx.fillStyle='#ffffff';ctx.beginPath();ctx.moveTo(-6,h-8);ctx.lineTo(10,h);ctx.lineTo(-6,h+8);ctx.closePath();ctx.fill()}]].forEach((q,i)=>button(q[0],x+i*(w+g),y,w,92,'',{acc:q[2],
     draw:(bw,bh)=>{q[3](-15);dtxt(q[1],0,22,dFit(q[1],22,bw-20),INK)}}));
-  button('supno',cx-110,SUP_Y+356,220,52,'Not now',{fs:22});
+  button('supno',cx-110,SUP_Y+424,220,50,'Not now',{fs:22});
   ctx.restore()},
  onBtn(id){if(id=='supno')return this.close();if(id=='supshare')return shareGame();if(id=='supyt')return openURL(YT_URL);
   if(!window.HopNative)return noNativeBuy();
