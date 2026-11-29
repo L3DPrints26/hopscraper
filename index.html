@@ -345,7 +345,7 @@ function loadSave(){let r=null;try{r=localStorage.getItem(SKEY)}catch(e){STORE_O
 // save(): skipped when nothing changed; the previous good save is kept as SKEY+'_bak' before every write
 function save(){let j;try{j=JSON.stringify(S)}catch(e){return}if(j===SAVE_LAST)return;
  try{if(SAVE_LAST)localStorage.setItem(SKEY+'_bak',SAVE_LAST);localStorage.setItem(SKEY,j);SAVE_LAST=j;STORE_OK=true}
- catch(e){STORE_OK=false;if(!SAVE_WARNED){SAVE_WARNED=true;try{toast('Progress not saved','Saving is blocked in this browser','info')}catch(e2){}}}}
+ catch(e){STORE_OK=false;if(!SAVE_WARNED){SAVE_WARNED=true;try{toast('Progress not saved','This browser blocks saving','bad')}catch(e2){}}}}
 function flushSaveMsgs(){while(SAVE_MSG.length){const m=SAVE_MSG.shift();toast(m[0],m[1],'info')}}
 // save when the page is hidden/closed (phones kill background tabs without warning); reload if another tab saved
 addEventListener('pagehide',()=>save());document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
@@ -682,6 +682,8 @@ const SFX={
  star(i){const b=1047*Math.pow(1.26,i);bell(b,0.55,0.072);bell(b*1.5,0.4,0.036,0.05)},
  ach(){[659,880,1319].forEach((f,i)=>bell(f,0.6,0.07,i*0.09));bell(1760,1,0.04,0.3)},
  buy(){bell(880,0.3,0.1,0,uiGain);bell(1319,0.45,0.075,0.08,uiGain)},
+ // a notification arriving (see NOTIFICATIONS): two soft rising bells
+ chime(){bell(1175,0.32,0.05,0,uiGain);bell(1760,0.55,0.042,0.1,uiGain)},
  coin(){bell(1976,0.16,0.038);bell(2637,0.3,0.03,0.055)},
  tick(){voice({f:1500,len:0.035,v:0.07,w:'triangle',fc:4200,dest:uiGain})},
  // Pip talking: CONSTANT tier (it fires a few times a second while she types), so it sits well under the jump
@@ -695,8 +697,10 @@ const SFX={
  jingle(){[784,988,1175,1568].forEach((f,i)=>bell(f,0.55,0.065,i*0.08));bell(2093,1.1,0.05,0.34);for(let i=0;i<6;i++)bell(3136+(i%3)*262,0.08,0.012,0.34+i*0.045)}
 };
 // which SFX names ride the UI bus, so sfx() gates them on the UI switch instead of the game-sound one
-const UISFX={click:1,move:1,tick:1,no:1,buy:1};
-function sfx(n,a){if(!AC)return;if(UISFX[n]?!S.set.ui:!S.set.sfx)return;try{SFX[n](a)}catch(e){}}
+const UISFX={click:1,move:1,tick:1,no:1,buy:1,chime:1};
+// when a sound big enough to carry a notification last played: the card's own chime stays out of its way (noteRing)
+let SFX_T=-1e9;const SFX_BIG={ach:1,buy:1,jingle:1,gift:1,no:1};
+function sfx(n,a){if(SFX_BIG[n])SFX_T=performance.now();if(!AC)return;if(UISFX[n]?!S.set.ui:!S.set.sfx)return;try{SFX[n](a)}catch(e){}}
 // HAPTICS (iPhone). The game asks for one of four taps and the app plays it on the phone's own Taptic Engine:
 //   light = a bigger landing (a drop, not every hop), medium = a death, success = a level win, select = a gem or coin.
 // Route: window.HopNative.haptic (the ios-app hopnative bridge script; not named in full here because copy-game refuses a game file that mentions it) -> HopAppPlugin.haptic (ios-app HopscraperViewController
@@ -877,16 +881,22 @@ const TILT={on:false,gx:0,gy:1,asked:false,rot:null};
 // the rotation comes from the OS (window.orientation on iOS, screen.orientation elsewhere; the old by-gravity guess only
 // when neither exists), and gravity is the real pull along the glass. Held upright he drops to the floor; lean the
 // iPad left and he rolls left. Lying flat there is almost no pull, so a weak "down" fades in to keep him on the floor.
+// (Which landscape it is now comes from gravity first and the OS only until gravity says - see WHICH WAY UP in tiltOn.)
 function tiltRot(dx,dy,a){return a==90?[dy,-dx]:a==180?[-dx,-dy]:a==270?[-dy,dx]:[dx,dy]}
 function screenRot(){if(typeof window.orientation=='number')return((Math.round(window.orientation/90)*90%360)+360)%360;
  try{const a=screen.orientation&&screen.orientation.angle;if(typeof a=='number')return((Math.round(a/90)*90%360)+360)%360}catch(e){}return null}
 function tiltOn(e){if(e.beta==null||e.gamma==null)return;const r=Math.PI/180,be=e.beta*r,ga=e.gamma*r,dx=Math.cos(be)*Math.sin(ga),dy=Math.sin(be),dz=Math.cos(be)*Math.cos(ga);
  // WHICH WAY UP, re-read on every reading - never locked in at the tap (owner, build 36: 'if my screen is aimed at the
- // floor and I tap it, it sets that as the base'). The game is landscape-only, so the OS answer counts only when it is a
- // landscape one (90/270). Otherwise the two landscapes are told apart by which way gravity pulls the device's own x axis,
- // updated only while it pulls clearly - aimed at the floor or the ceiling there is no clear pull, and the last good
- // answer is kept instead of a wrong one being picked (orientation 90 = home side right = gravity toward device -x).
- const o=screenRot();if(o==90||o==270)TILT.lg=o;else if(Math.abs(dx)>0.55)TILT.lg=dx<0?90:270;
+ // floor and I tap it, it sets that as the base'). GRAVITY FIRST (2.1 fix, owner: "now he's just not working in general,
+ // even if i put it right"): the two landscapes are told apart by which way gravity pulls along the device's long axis
+ // (orientation 90 = home side right = gravity toward device -x), whenever it pulls clearly (> 0.35 g, the long side
+ // over 20 degrees from level). This used to trust the OS first (window.orientation / screen.orientation) - and when
+ // that answer is stale or the other way round (the app's web view can report the landscape it started in), EVERY
+ // reading was turned half round: he fell UP and rolled the wrong way, and calibrating then saved a pull pointing up the
+ // screen, which flipped him back down but left left/right reversed. Nobody holds a landscape-only game upside down
+ // (the picture would be upside down too), so gravity is the truth. The OS answer is only the first guess, until
+ // gravity gives one; lying flat or aimed at the floor there is no clear pull and the last good answer is kept.
+ if(Math.abs(dx)>0.35)TILT.lg=dx<0?90:270;else if(!TILT.lg){const o=screenRot();if(o==90||o==270)TILT.lg=o}
  // the pull in the SCREEN's frame (x right, y down, z into the glass); the calibration keeps its own timed copy (calPush)
  const[rx,ry]=tiltRot(dx,dy,TILT.lg||90);calPush(rx,ry,dz);TILT.at=performance.now();
  // THE PLAYER'S OWN UPRIGHT (see TILT CALIBRATION): the pose they saved is turned onto straight down, and every reading
@@ -896,24 +906,37 @@ function tiltOn(e){if(e.beta==null||e.gamma==null)return;const r=Math.PI/180,be=
  TILT.gx+=(tx-TILT.gx)*0.35;TILT.gy+=(ty-TILT.gy)*0.35;TILT.on=true}
 // shaking the device (acceleration without gravity) builds up TILT.shake, which the menu toy turns into wild random kicks
 function shakeOn(e){const a=e.acceleration;if(!a||a.x==null)return;const m=Math.hypot(a.x,a.y,a.z||0);if(m>12)TILT.shake=Math.min(1,(TILT.shake||0)+(m-12)/18)}
-function tiltAsk(){if(TILT.asked)return;TILT.asked=true;try{const M=window.DeviceMotionEvent;
- if(M){if(typeof M.requestPermission=='function')M.requestPermission().then(s=>{if(s=='granted')addEventListener('devicemotion',shakeOn)}).catch(()=>{});else addEventListener('devicemotion',shakeOn)}}catch(e){}
- // (TILT.perm: what the motion permission came back as - the calibration says "tilt is off" when it was refused)
+// (TILT.perm: what the motion permission came back as - 'ask' while iOS's prompt is up, 'granted', 'denied' (the player
+// said no: the calibration says "tilt is off"), 'none' (no sensor), or 'retry': the request itself FAILED - iOS rejects it
+// when it doesn't count as coming from a tap. That used to be taken as 'denied' and tilt stayed dead for the whole
+// session; now the next tap simply asks again. Asking again while it is granted or pending does nothing, and listeners
+// are only ever added once.)
+function tiltAsk(){if(TILT.perm=='granted'||TILT.perm=='ask'||TILT.perm=='none')return;TILT.asked=true;
+ try{const M=window.DeviceMotionEvent;if(M&&!TILT.mot){const on=()=>{if(!TILT.mot){TILT.mot=1;addEventListener('devicemotion',shakeOn)}};
+  if(typeof M.requestPermission=='function')M.requestPermission().then(s=>{if(s=='granted')on()}).catch(()=>{});else on()}}catch(e){}
  try{const D=window.DeviceOrientationEvent;if(!D){TILT.perm='none';return}
- if(typeof D.requestPermission=='function'){TILT.perm='ask';D.requestPermission().then(s=>{TILT.perm=s;if(s=='granted')addEventListener('deviceorientation',tiltOn)}).catch(()=>{TILT.perm='denied'})}
- else{TILT.perm='granted';addEventListener('deviceorientation',tiltOn)}}catch(e){}}
+  if(typeof D.requestPermission=='function'){TILT.perm='ask';D.requestPermission().then(s=>{TILT.perm=s;if(s=='granted')addEventListener('deviceorientation',tiltOn)}).catch(()=>{TILT.perm='retry'})}
+  else{TILT.perm='granted';addEventListener('deviceorientation',tiltOn)}}catch(e){TILT.perm='retry'}}
 // A TAP ON HIM (the square's own 42px grab box - he roams everywhere, so "tapped the menu" would mean "tapped anything"):
 // quick, and the finger barely moved, so a drag or a fling is never one. It opens the TILT CALIBRATION, and on a touch
 // device it is also where iOS's motion permission prompt is asked for - it has to come from a tap, and this is one.
-addEventListener('pointerup',e=>{if(SCR!==SCREENS.menu||CAL.on||GUIDE)return;const p=tpos(e),b=SCREENS.menu.b;
- if(!b||Math.abs(p.x-b.x)>=42||Math.abs(p.y-b.y)>=42||performance.now()-(PTR.t0||0)>350||Math.hypot(p.x-(PTR.x0||0),p.y-(PTR.y0||0))>14)return;
- if(touchOn()&&navigator.maxTouchPoints&&!TILT.asked)tiltAsk();calStart()});
+// Nothing here depends on how the device is held: if this press grabbed him (b.g - he was under the finger as it went
+// down, even rolling), the tap counts wherever he has got to. While the calibration is open and motion access isn't on
+// yet, ANY tap asks again (pointerup here, and touchend below - iOS counts touchend as a tap for certain).
+addEventListener('pointerup',e=>{if(SCR!==SCREENS.menu||GUIDE)return;const tch=touchOn()&&navigator.maxTouchPoints;
+ if(CAL.on){if(tch&&CAL.done<0)tiltAsk();return}
+ const p=tpos(e),b=SCREENS.menu.b;if(!b||!(b.g||Math.abs(p.x-b.x)<42&&Math.abs(p.y-b.y)<42))return;
+ if(performance.now()-(PTR.t0||0)>350||Math.hypot(p.x-(PTR.x0||0),p.y-(PTR.y0||0))>14)return;
+ if(tch)tiltAsk();calStart()});
+document.addEventListener('touchend',()=>{if(SCR===SCREENS.menu&&CAL.on&&CAL.done<0&&navigator.maxTouchPoints)tiltAsk()},true);
 
 // ---- TILT CALIBRATION (owner: tap the menu's square to calibrate the tilt) ----
-// The tap above opens it: he freezes, everything else sinks into shadow, one line says to hold the screen upright, and
-// a window shows the player's OWN device at the angle it is held right now, with that angle in degrees (90 = straight
-// up), and Cancel and Done under it. DONE SAVES: the pose the device is in as Done is pressed becomes the player's own
-// upright (S.set.tcal), and it says so: from then on that pose is where he sits still and drops straight down, and he
+// The tap above opens it: he freezes, everything else sinks into shadow, one line says to hold it the way you play, and
+// a window shows the player's OWN device at the angle it is held right now, with that angle in degrees, and Cancel and
+// Done under it. ANY ANGLE (owner: "it shouldnt be a perfect 90 degrees"): there is no "upright" target - lying back,
+// straight up or leaning forward are all fine, the picture turns green as soon as it is held still, and Done is on
+// whatever the angle. DONE SAVES: the pose the device is in as Done is pressed becomes the player's own level
+// (S.set.tcal), and it says so: from then on that pose is where he sits still and drops straight down, and he
 // rolls the way the screen leans away from it. (Owner, 1.0: tilt used to take whatever pose you tapped him in as level
 // without saying so, and that got "all jacked up" - so 1.1 went to real gravity. This is the same idea done on purpose:
 // you're told to hold it the way you play, you see the pose you're setting, and you're told it took.)
@@ -934,20 +957,21 @@ addEventListener('pointerup',e=>{if(SCR!==SCREENS.menu||CAL.on||GUIDE)return;con
 // screen's frame, not the device's, so one calibration holds in both landscapes and works the same on a phone and an iPad.
 // HONEST ABOUT IT. A computer screen can't tilt, and a phone that won't give motion access can't either: then it says
 // so in plain words, shows no device, and OK (or a tap anywhere) just closes it - nothing is saved. Before the first
-// reading comes in, a short clip shows someone raising a phone and an iPad to upright on a loop (THE CLIP, below; the
-// hand-drawn hands do it when the clip can't play). Reduce Flashing & Motion: that loop is one still picture (the phone
-// held upright), nothing pops, and it fades instead of sliding.
+// reading comes in, a short clip shows someone raising a phone and an iPad to the way they play on a loop (THE CLIP,
+// below; the hand-drawn hands do it when the clip can't play). Reduce Flashing & Motion: that loop is one still picture
+// (the phone held up), nothing pops, and it fades instead of sliding.
 const CAL={on:false,t:0,done:-1,buf:[],first:0,keys:[],still:-9,vid:null,vok:false,vt:0},CAL_WAIT=0.5,CAL_WIN=0.3;
 // THE CLIP (owner: "edited in blender with just a pale human sitting down from dif camera angles pulling it up").
-// art/calib/calib.mp4 is a Blender render (art/calib/calib.py): a plain pale mannequin on a stool raises a phone from its
-// lap to upright, holds it, lowers it, then the same with an iPad, cut between a side view, a front three-quarter view
-// and over the shoulder - 8 s, 1152x640 (the window's own 1.8:1), looping on a cut. Silent; drawn into the canvas the
+// art/calib/calib.mp4 is a Blender render (art/calib/calib.py), v2: one smooth, faceless clay figure on a stool (no
+// mannequin ball joints - owner on v1: creepy, "veryyyyy poor quality") raises a phone from its lap to the way you'd
+// play, holds it, lowers it, then the same with an iPad; the camera glides front three-quarter -> side, then over the
+// shoulder - 8 s at 30 fps, 1280x720 (drawn to cover the 1.8:1 window), looping on a cut. Silent; drawn into the canvas the
 // way the 3D splash is (GC_VID): muted, playsinline, kept in the page as a speck under the canvas. Made on the first
 // calibration and kept, paused whenever it isn't on screen. The drawn loop (calAnim) shows instead when it can't play:
 // a test harness (navigator.webdriver), no mp4, the file missing or broken, or no frame within CALV_WAIT of opening.
-// Reduce Motion (the game's setting or the system's): the clip is started at CALV_STILL - the phone upright, side
-// view, in the middle of the hold - and paused on its first frame there; until that frame is up, the drawn still.
-const CALV_SRC='art/calib/calib.mp4',CALV_STILL=1.9,CALV_WAIT=0.8;let CALV=null,CALV_BAD=true; // OFF: owner found the mannequin creepy (joints stick out). The drawn hands show instead until a better render
+// Reduce Motion (the game's setting or the system's): the clip is started at CALV_STILL - the phone held up, in the
+// middle of the hold - and paused on its first frame there; until that frame is up, the drawn still.
+const CALV_SRC='art/calib/calib.mp4',CALV_STILL=2.0,CALV_WAIT=0.8;let CALV=null,CALV_BAD=false; // (v1's mannequin was switched off; v2 is the smooth figure)
 function calVid(){if(CALV||CALV_BAD)return CALV;
  try{if(navigator.webdriver||!document.createElement)throw 0;const v=document.createElement('video');if(!v||!v.canPlayType||!v.canPlayType('video/mp4'))throw 0;
   v.muted=true;v.defaultMuted=true;v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('muted','');v.preload='auto';
@@ -970,12 +994,14 @@ function calVidTick(anim){const v=CAL.vid;if(!v)return;if(v.error){calVidStop();
 // the clip into the window (x,y,w,h), or false for the drawn loop. Before its first frame (up to CALV_WAIT) the window
 // stays empty rather than flash the drawn loop for a moment.
 function calVidDraw(x,y,w,h){const v=CAL.vid;if(!v)return false;if(!CAL.vok)return true;if(v.readyState<2)return true;
- const vw=v.videoWidth||1152,vh=v.videoHeight||640,k=Math.max(w/vw,h/vh);
+ const vw=v.videoWidth||1280,vh=v.videoHeight||720,k=Math.max(w/vw,h/vh);
  try{ctx.drawImage(v,x+(w-vw*k)/2,y+(h-vh*k)/2,vw*k,vh*k)}catch(e){calVidStop();return false}return true}
 // the rotation (row-major 3x3) that turns the unit vector a onto straight down (0,1,0) the short way round (Rodrigues,
-// with v = a x down = (-a.z, 0, a.x) and cos = a.y); held upside down it is half a turn about the screen's normal
-function calRot(a){const x=a[0],y=a[1],z=a[2];if(y<-0.9999)return[-1,0,0,0,-1,0,0,0,1];const vx=-z,vz=x,k=1/(1+y);
- return[1-vz*vz*k,-vz,vz*vx*k, vz,1-(vz*vz+vx*vx)*k,-vx, vx*vz*k,vx,1-vx*vx*k]}
+// with v = a x down = (-a.z, 0, a.x) and cos = a.y). A pull pointing UP the screen (y < -0.5, only possible held upside
+// down) is first turned half round about the screen's normal: near a half turn the short way round has no good axis,
+// and that is what mixed leaning back/forward into left/right when the screen's frame was flipped (see WHICH WAY UP)
+function calRot(a){let x=a[0],y=a[1];const z=a[2],f=y<-0.5;if(f){x=-x;y=-y}const vx=-z,vz=x,k=1/(1+y),
+  R=[1-vz*vz*k,-vz,vz*vx*k, vz,1-(vz*vz+vx*vx)*k,-vx, vx*vz*k,vx,1-vx*vx*k];if(f)for(const i of[0,1,3,4,6,7])R[i]=-R[i];return R}
 let TCAL_K=null,TCAL_M=null;
 function tiltCalM(){const a=typeof S!='undefined'&&S&&S.set?S.set.tcal:null;if(a!==TCAL_K){TCAL_K=a;TCAL_M=a?calRot(a):null}return TCAL_M}
 function calStart(){CAL.on=true;CAL.t=0;CAL.done=-1;CAL.buf=[];CAL.first=0;CAL.keys=[];CAL.still=-9;const M=SCREENS.menu;M.bl=null;if(M.b){M.b.g=false;M.b.vx=M.b.vy=M.b.va=0;M.b.sq=0}sfx('move');calVidGo()}
@@ -992,7 +1018,9 @@ function calMean(w){const now=performance.now();let x=0,y=0,z=0,n=0;for(const r 
 // refused), 'none' (a computer - no touch, so no tilt - no sensor at all, or nothing came in 2.5 s)
 function calState(){const B=CAL.buf;if(B.length&&performance.now()-B[B.length-1].t<400)return'live';
  if(!navigator.maxTouchPoints||typeof window.DeviceOrientationEvent=='undefined'||TILT.perm=='none')return'none';
- if(TILT.perm=='denied')return'off';return CAL.first||CAL.t<2.5||TILT.perm=='ask'?'wait':'none'}
+ if(TILT.perm=='denied')return'off';return CAL.first||CAL.t<2.5||TILT.perm=='ask'||TILT.perm=='retry'?'wait':'none'}
+// held still enough to save: readings live and the last CAL_WIN of them agree (the picture turns green - at ANY angle)
+function calSteady(){if(!calReady())return false;const a=calMean(CAL_WIN);return!!a&&a.m>0.985}
 // Done can be pressed: past the opening tap, readings live, and a whole window of them since it opened
 function calReady(){return CAL.done<0&&CAL.t>=CAL_WAIT&&calState()=='live'&&performance.now()-CAL.first>=CAL_WIN*1000}
 // DONE: the mean of the last CAL_WIN of readings becomes the player's upright
@@ -1044,17 +1072,17 @@ function calAnim(x,y,t){if(RM()){calDev('p',x,y,90,1);return}
  calDev(q[0],x,dy,th,clamp((u-0.62)/0.1,0,1));ctx.restore()}
 // the LIVE picture: the player's own device (an iPad on a big screen, a phone otherwise) at the angle it is held right
 // now - tipped back or forward as calDev draws it (th: 0 flat on its back, 90 straight up, 180 face down), turned by its
-// roll - with that angle in degrees over it. Within a few degrees of straight up it turns green and gets the check.
-function calPitch(v){return clamp(Math.atan2(v[1],v[2])*180/Math.PI,0,180)}
+// roll - with that angle in degrees over it. Held still (calSteady), at any angle, it turns green and gets the check.
+function calPitch(v){const a=Math.atan2(v[1],v[2])*180/Math.PI;return a<-90?180:a<0?0:a} // (face down jitters across +-180: still 180)
 // the live angle as a small pill over the clip: green once the screen is upright and level
-function calPill(x,y,v){const th=calPitch(v),ro=Math.asin(clamp(v[0],-1,1)),up=Math.abs(th-90)<8&&Math.abs(ro)<0.14,
-  s1=Math.round(th)+'°',s2='  90° is straight up',w1=dW(s1,24),w2=txtW(s2,14),w=w1+w2+28,x0=x-(w1+w2)/2;
+function calPill(x,y,v){const th=calPitch(v),up=calSteady(),
+  s1=Math.round(th)+'°',s2='  your angle',w1=dW(s1,24),w2=txtW(s2,14),w=w1+w2+28,x0=x-(w1+w2)/2;
  ctx.fillStyle='rgba(20,16,44,.82)';rr(x-w/2,y-17,w,34,17);ctx.fill();ctx.strokeStyle=up?'#7bdc3b':'rgba(255,255,255,.25)';ctx.lineWidth=2;rr(x-w/2,y-17,w,34,17);ctx.stroke();
  dtxt(s1,x0,y+1,24,up?'#7bdc3b':UIC.gold,'left');txt(s2,x0+w1,y+2,14,'#c9c5dc','left',false)}
-function calLive(x,y,v){const th=calPitch(v),ro=Math.asin(clamp(v[0],-1,1)),up=Math.abs(th-90)<8&&Math.abs(ro)<0.14,
+function calLive(x,y,v){const th=calPitch(v),ro=Math.asin(clamp(v[0],-1,1)),up=calSteady(),
   dv=Math.min(screen.width||0,screen.height||0)>=700?'i':'p';
  ctx.save();ctx.translate(x,y+14);ctx.rotate(clamp(ro,-0.6,0.6));calDev(dv,0,0,th,up?1:0);ctx.restore();
- const s1=Math.round(th)+'°',s2='   90° is straight up',w1=dW(s1,28),w2=txtW(s2,15),x0=x-(w1+w2)/2;
+ const s1=Math.round(th)+'°',s2='   your angle',w1=dW(s1,28),w2=txtW(s2,15),x0=x-(w1+w2)/2;
  dtxt(s1,x0,y-72,28,up?'#7bdc3b':UIC.gold,'left');txt(s2,x0+w1,y-71,15,'#c9c5dc','left',false)}
 // over the menu (the end of its draw): the shadow, him on top of it, which way down is right now, the words, the
 // picture, the keys
@@ -1066,12 +1094,12 @@ function calDraw(){const M=SCREENS.menu,b=M.b;if(!b)return;const rm=RM(),st=CAL.
  // the pose right now: the last tenth of a second of readings since it opened (nothing older, see WHEN IT READS)
  const now=st=='live'?calMean(0.12):null;
  // a level gauge beside him (on his side away from the words; above or under him if that side is off the screen): a
- // faint tick for straight down and a gold needle for the real pull right now - on the tick, it turns green: upright
+ // faint tick for straight down and a gold needle for the real pull right now - green once it is held still (calSteady), at any angle
  if(now){const r=now.v,m=Math.hypot(r[0],r[1]),ux=m>0.05?r[0]/m:0,uy=m>0.05?r[1]/m:1,R=26,n=R*Math.min(1,0.35+0.65*m);
   let gx=b.x+(b.x<VW/2?-88:88),gy=b.y;if(gx<36||gx>VW-36){gx=b.x;gy=b.y>150?b.y-92:b.y+92}gy=clamp(gy,34,VH-34);
   ctx.fillStyle=INK;ctx.beginPath();ctx.arc(gx,gy,R+4,0,7);ctx.fill();ctx.fillStyle='#231d48';ctx.beginPath();ctx.arc(gx,gy,R+1,0,7);ctx.fill();
   ctx.strokeStyle='rgba(255,255,255,.4)';ctx.lineWidth=3;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(gx,gy+R-9);ctx.lineTo(gx,gy+R-1);ctx.stroke();
-  const lv=ux*ux<0.004&&uy>0;ctx.strokeStyle=lv?'#7bdc3b':UIC.gold;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(gx,gy);ctx.lineTo(gx+ux*n,gy+uy*n);ctx.stroke();
+  const lv=calSteady();ctx.strokeStyle=lv?'#7bdc3b':UIC.gold;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(gx,gy);ctx.lineTo(gx+ux*n,gy+uy*n);ctx.stroke();
   ctx.fillStyle=lv?'#7bdc3b':UIC.gold;ctx.beginPath();ctx.arc(gx,gy,4.5,0,7);ctx.fill()}
  // the confirmation: a check pops on him
  if(st=='saved'){const u=CAL.t-CAL.done,k=rm?1:eob(clamp(u/0.3,0,1));ctx.save();ctx.translate(b.x+30,b.y-34);ctx.scale(k,k);ctx.fillStyle=INK;ctx.beginPath();ctx.arc(0,0,22,0,7);ctx.fill();
@@ -1081,7 +1109,7 @@ function calDraw(){const M=SCREENS.menu,b=M.b;if(!b)return;const rm=RM(),st=CAL.
  const cx=clamp(b.x<VW/2?Math.max(VW*0.68,b.x+228):Math.min(VW*0.32,b.x-228),200,VW-200),cy=VH/2-10,web=!(window.HopNative),live=st=='live'||st=='wait',
   W=st=='saved'?['Level set!','Lean the screen and I roll.']:st=='off'?['Tilt is off','Motion access wasn’t allowed, so I can’t feel the tilt.']:
    st=='none'?['No tilt here',!navigator.maxTouchPoints?'This screen can’t tilt. Tilt works on a phone or iPad.':web?'This screen isn’t sending any tilt. Tilt works on a phone or iPad.':'This device isn’t sending any tilt.']:
-   ['Hold the screen upright',CAL.t-CAL.still<1.8?'Hold it still, then press Done.':st=='wait'?'Waiting for the motion sensor…':'The way you like to play. Then press Done.'];
+   ['Hold it the way you play',CAL.t-CAL.still<1.8?'Hold it still, then press Done.':st=='wait'?(TILT.perm=='retry'?'Tap anywhere to let me feel the tilt.':'Waiting for the motion sensor…'):'Any angle works. Then press Done.'];
  display(W[0],cx,cy-118,dFit(W[0],38,400),st=='saved'?'#7bdc3b':'#ffffff');
  wrapText(W[1],400,18).forEach((l,i)=>txt(l,cx,cy-74+i*24,18,'#e4e0f4','center',false));
  // (in a window of its own, so the arms end at its edge): the live device once readings come in, the loop before -
@@ -1603,7 +1631,7 @@ function prodOwned(pr){if(pr.type=='sub')return clubOn();const bfs=bonusFlagsOf(
 // Owner decision: the web build shows the exact same Store / More Worlds / Restore UI as the app. storeOn() is kept as
 // the single switch; without window.HopNative, Buy/Restore just toast "Purchases open in the app" (see noNativeBuy).
 function storeOn(){return true}
-function noNativeBuy(){sfx('no');toast('Purchases open in the app','Get Hopscraper on the App Store','info')}
+function noNativeBuy(){sfx('no');toast('Purchases open in the app','Get Hopscraper on the App Store','info','cart',{now:1})}
 // open a web page (Terms / Privacy): the iOS wrapper's browser if it has one, else a new tab
 function openURL(u){try{if(window.HopNative&&HopNative.openURL){HopNative.openURL(u);return}}catch(e){}try{window.open(u,'_blank','noopener')}catch(e){}}
 // SHARE (owner, after launch: "add a share button so they can share the app"). The iOS share sheet in the app, the
@@ -1612,8 +1640,8 @@ const STORE_URL='https://apps.apple.com/app/id6815023745';
 function shareGame(){const t='Hopscraper - how high can a square go?';
  try{if(window.HopNative&&HopNative.share&&HopNative.share(t,STORE_URL))return}catch(e){}
  try{if(navigator.share){navigator.share({title:'Hopscraper',text:t,url:STORE_URL}).catch(()=>{});return}}catch(e){}
- try{navigator.clipboard.writeText(STORE_URL).then(()=>toast('Link copied','Paste it anywhere to share Hopscraper','info'),()=>toast('Share Hopscraper',STORE_URL,'info'));return}catch(e){}
- toast('Share Hopscraper',STORE_URL,'info')}
+ try{navigator.clipboard.writeText(STORE_URL).then(()=>toast('Link copied','Paste it anywhere to share','good','share'),()=>toast('Share Hopscraper',STORE_URL,'info','share'));return}catch(e){}
+ toast('Share Hopscraper',STORE_URL,'info','share')}
 // RATE PROMPT. Apple's own pop-up only (HopNative.requestReview): a custom "Rate now / Later" screen is against App
 // Review guideline 5.6.1, and Apple shows its prompt at most 3 times a year whatever we ask. So it is asked at a HIGH
 // point - a world cleared, a new Endless best, a level's last star, a race won against Normal bots or better - never
@@ -1644,7 +1672,7 @@ function priceTxt(p){return localPrice(p)||p.p}
 //   bonus-world flags, Club) - never gems/coins/cards. Bonus-world flags are entitlements, so restore always re-grants them.
 function grantProduct(id,txId,isRestore){const pr=PRODUCTS.find(p=>p.id==id);if(!pr)return false;if(!isObj(S.txDone))S.txDone={};if(!isObj(S.iap))S.iap={};
  if(txId!=null&&txId!==''){const k=String(txId);if(S.txDone[k])return false;S.txDone[k]=1}
- if(pr.type=='sub'){const was=clubOn();S.club=1;if(!was&&S.clubExp&&Date.now()>=S.clubExp)S.clubExp=0;save();if(!was){toast('Welcome to the Club!','Your perks are active','ach');sfx('ach')}clubDaily();return true}
+ if(pr.type=='sub'){const was=clubOn();S.club=1;if(!was&&S.clubExp&&Date.now()>=S.clubExp)S.clubExp=0;save();if(!was){toast('Welcome to the Club!','Your perks are active','ach','crown');sfx('ach')}clubDaily();return true}
  const entOnly=!!isRestore||(!!pr.once&&(!!S.iap[pr.id]||prodOwned(pr)));
  if(!entOnly){if(pr.gems)S.bank+=pr.gems;if(pr.coins)S.coins+=pr.coins;if(pr.cards)for(const k in pr.cards){const c=S.cards[k]||0;S.cards[k]=Math.max(c,Math.min(CARD_BUY_MAX,c+pr.cards[k]))}}
  // goldrush:1 (Gold Supporter Pack) is NOT a cards:{} payload on purpose - see the PRODUCTS note. It tops the charge up
@@ -1652,7 +1680,7 @@ function grantProduct(id,txId,isRestore){const pr=PRODUCTS.find(p=>p.id==id);if(
  // block the world unlock behind it.
  if(pr.goldrush)S.cards.goldrush=Math.max(S.cards.goldrush||0,1);
  if(pr.dbl)S.dbl=1;if(pr.item)S.own[pr.item]=1;if(pr.items)pr.items.forEach(i=>S.own[i]=1);if(pr.chaos)S.chaos=1;bonusFlagsOf(pr).forEach(k=>S[k]=1);if(pr.once)S.iap[pr.id]=1;
- save();if(isRestore)toast('Restored',pr.n,'info');else{toast('Thank you!',pr.n+' unlocked','ach');sfx('buy')}return true}
+ save();if(isRestore)toast('Restored',pr.n,'good');else{toast('Thank you!',pr.n+' unlocked','ach',pr.item?'item:'+pr.item:null);sfx('buy')}return true}
 // a consumable card payload only goes through if every card in it still fits under CARD_BUY_MAX (the Store says so
 // instead of wasting it). Nothing in PRODUCTS carries cards:{} any more, but the guard stays for the buy path.
 function cardPackRoom(pr){return !pr.cards||Object.keys(pr.cards).every(k=>(S.cards[k]||0)+pr.cards[k]<=CARD_BUY_MAX)}
@@ -1879,12 +1907,12 @@ function clubFreeSpin(){return clubOn()&&weekKey()>S.clubSpinWeek}
 // one Club skin per calendar month (this month's, or the first one still missing if you own it); +10 gems once per day.
 // Month/day keys only move forward, so turning the clock back never pays out twice.
 function clubDaily(){if(!clubOn())return 0;let got=0;const d=todaySeed(),mk=monthKey();
- if(mk>S.clubMonth){S.clubMonth=mk;let sk=clubSkin();if(S.own[sk])sk=CLUB_SKINS.find(s=>!S.own[s]);if(sk){S.own[sk]=1;const it=ITEMS.find(i=>i.id==sk);toast('Club skin of the month',(it?it.n:'New skin')+' is yours forever','ach')}got=1}
+ if(mk>S.clubMonth){S.clubMonth=mk;let sk=clubSkin();if(S.own[sk])sk=CLUB_SKINS.find(s=>!S.own[s]);if(sk){S.own[sk]=1;const it=ITEMS.find(i=>i.id==sk);toast('New Club skin!',(it?it.n:'This month’s skin')+' is yours','ach','item:'+sk)}got=1}
  // catch-up rule (daily rewards have none - a missed day breaks the streak): up to DAILY_CATCHUP days actually missed, never anything for a clock set backwards
- if(d>dayNum(S.clubDay)){const n=S.clubDay?daysOwed(S.clubDay,d):1,g=10*n;S.clubDay=d;S.bank+=g;toast('Club daily bonus','+'+g+' gems'+(n>1?' ('+n+' days)':''),'ach');got=1}
+ if(d>dayNum(S.clubDay)){const n=S.clubDay?daysOwed(S.clubDay,d):1,g=10*n;S.clubDay=d;S.bank+=g;toast('Club daily bonus','+'+g+' gems'+(n>1?' ('+n+' days)':''),'ach','gem');got=1}
  if(got)save();return got}
 function setClub(on,expMs){const was=clubOn();S.club=on?1:0;S.clubExp=on&&typeof expMs=='number'&&isFinite(expMs)&&expMs>0?expMs:0;save();
- if(on&&!was&&clubOn()){toast('Welcome to the Club!','Your perks are active','ach');sfx('ach')}if(on)clubDaily()}
+ if(on&&!was&&clubOn()){toast('Welcome to the Club!','Your perks are active','ach','crown');sfx('ach')}if(on)clubDaily()}
 
 // ================= REWARDED ADS (optional - the player's choice, never forced) =================
 // Owner: "you choose to watch an ad for a revive, or for a prize wheel or gems or smtg… and no revives for weekly climb".
@@ -1929,15 +1957,15 @@ function adCount(k){const d=todaySeed();if(d>dayNum(S.adDay)){S.adDay=d;S.adN={s
 // THE ONE WAY a reward is earned. give() pays it: at most once per tap, and only for a finished ad (or, for a Club member,
 // straight away). Returns true when something was started.
 function adClaim(k,give){if(!adsApp()||adBusy())return false;
- if(adLeft(k)<=0){sfx('no');toast('That’s all for today','Back tomorrow','info');return false}
+ if(adLeft(k)<=0){sfx('no');toast('That’s all for today','Back tomorrow','info','ad',{now:1});return false}
  const pay=()=>{if(k!='rev')adCount(k);give();save()};
  if(clubOn()){pay();return true}
- if(!adReady()){sfx('no');toast('No ad right now','Try again in a moment','info');return false}
+ if(!adReady()){sfx('no');toast('No ad right now','Try again in a moment','info','ad',{now:1});return false}
  const tok=++AD.n;AD.k=k;AD.t=performance.now();AD_MUTE=1;applyVol();
  let r=null;try{r=HopNative.ads.showRewarded(k)}catch(e){}
  let done=false;const end=res=>{if(done)return;done=true;if(AD.n==tok)AD.k=null;AD_MUTE=0;applyVol();
   if(res&&res.rewarded===true)pay();
-  else{sfx('no');toast('No reward this time',res&&res.reason=='closed'?'Watch the ad to the end to get it':'The ad couldn’t play. Try again later','info')}};
+  else{sfx('no');toast('No reward this time',res&&res.reason=='closed'?'Watch the ad to the end':'The ad couldn’t play','info','ad')}};
  Promise.resolve(r).then(end,()=>end(null));return true}
 // 'ad' on a key: the little screen with a play button (ICON.ad); 'crown' for a Club member, who gets it with no ad
 function adIc(){return clubOn()?'crown':'ad'}
@@ -1979,10 +2007,10 @@ function useCard(type){if(!cardsAllowed())return false;const p=G.player;if(!p||p
  G.usedCard=1; // paid help: this run's time won't be ranked (see levelWon)
  const tip=puFirst(type);
  if(type=='xjump'){S.cards.xjump--;G.xjumpBonus=(G.xjumpBonus||0)+1;p.aj=(p.aj||0)+1;save();
-  if(!tip)toast('Extra Jump!','+1 air jump for this level','ach');sfx('ach');burst(p.x+8,p.y+8,'#ffd45e',14,'puff');return true}
+  if(!tip)toast('Extra Jump!','+1 air jump for this level','ach','pu:xjump',{now:1,live:1});sfx('ach');burst(p.x+8,p.y+8,'#ffd45e',14,'puff');return true}
  S.cards[type]--;G.cardActive=type;G.cardT=CARD_DUR[type];save();
- if(type=='goldrush'){spawnGoldRush(G.L);burst(p.x+8,p.y+8,'#ffd45e',22,'puff');if(!tip)toast('Gold Rush!',CARD_DESC.goldrush,'ach');sfx('ach');return true}
- if(!tip)toast(CARD_NAMES[type]+' activated',CARD_DESC[type],'ach');sfx('buy');burst(p.x+8,p.y+8,'#5ff4ff',14,'puff');return true}
+ if(type=='goldrush'){spawnGoldRush(G.L);burst(p.x+8,p.y+8,'#ffd45e',22,'puff');if(!tip)toast('Gold Rush!',CARD_DESC.goldrush,'ach','pu:goldrush',{now:1,live:1});sfx('ach');return true}
+ if(!tip)toast(CARD_NAMES[type]+' on',CARD_DESC[type],'ach','pu:'+type,{now:1,live:1});sfx('buy');burst(p.x+8,p.y+8,'#5ff4ff',14,'puff');return true}
 // Gold Rush (goldrush card): floods every safe standable tile in the level with bonus coins. Picked up exactly like normal
 // coins (see the L.grCoins loop in step()) so they follow the SAME bank-on-clear/lose-on-death rule as every other coin -
 // they just add to G.coinsRun, which only becomes real S.coins via addCoins() in levelWon(). No special-casing needed.
@@ -2463,7 +2491,7 @@ function holiNext(){return HOL_ITEMS.find(q=>S.hol.n<q[1])||null}
 function holiItem(id){return ITEMS.find(i=>i.id==id)}
 // hand over every item whose total has been reached (never takes one away). pop: it was just earned - show it.
 function holiSync(pop){const got=[];for(const q of HOL_ITEMS)if(S.hol.n>=q[1]&&!S.own[q[0]]){S.own[q[0]]=1;S.hol.nw[q[0]]=1;got.push(q[0])}
- if(got.length){if(pop)for(const id of got)HOLI.pop.push({id,t0:-1});save()}return got}
+ if(got.length){if(pop)for(const id of got){HOLI.pop.push({id,t0:-1});const it=holiItem(id);earned(it?it.n:'Holiday item','Holiday item','item:'+id,null,id)}save()}return got}
 // where a present can come from right now
 function holiMode(){return !!G&&holiOn()&&!G.rc&&(G.mode=='story'||G.mode=='endless')}
 // the shop's "how you get it" for a holiday item (see srcWhy): it says the total, and after the season, when
@@ -2516,8 +2544,8 @@ function holiUpd(dt){if(!holiMode())return;const L=G.L,p=G.player;
 function holiPick(q){q.P.got=1;const h=holiToday();h.n++;h.dn++;if(G.mode=='story'&&q.P.i!=null)h.lv[q.P.i]=1;
  sfx('gift');haptic('select');holiBurst(q.x,q.y);
  const got=holiSync(true);save();
- if(h.n==1&&!got.length)toast('You found a present!','Open '+HOL_ITEMS[0][1]+' for a Santa Hat. More on the menu.','ach');
- else if(h.dn>=HOL_DAY&&!got.length)toast('That’s '+HOL_DAY+' presents today','More tomorrow','info')}
+ if(h.n==1&&!got.length)toast('You found a present!','Open '+HOL_ITEMS[0][1]+' for a Santa Hat','ach','gift');
+ else if(h.dn>=HOL_DAY&&!got.length)toast('That’s '+HOL_DAY+' presents today','More tomorrow','info','gift',{live:1})}
 // the pop: a ring and a puff of red, green, gold and white paper - off its own mulberry, so a pick-up never moves the
 // game's Math.random sequence along
 function holiBurst(x,y){const R=mulberry((x*31+y*17)|0),rm=RM(),C=['#e8213f','#2fbf5a','#ffd45e','#ffffff'];
@@ -2556,7 +2584,8 @@ function holiPopDraw(){if(!HOLI.pop.length||!(SCR===SCREENS.play||SCR===SCREENS.
  if(q.t0<0){q.t0=gtime;sfx('jingle');haptic('success')}
  const u=gtime-q.t0;if(u>HOLI_POP_T){HOLI.pop.shift();return}
  const it=holiItem(q.id);if(!it)return;const rm=RM(),k=rm?1:eob(u/0.45),out=clamp((HOLI_POP_T-u)/0.35,0,1),W=360,H=92,x=VW/2-W/2,y=74;
- ctx.save();ctx.globalAlpha=Math.min(1,u/0.15)*out;if(!rm){ctx.translate(VW/2,y+H/2);ctx.scale(0.6+0.4*k,0.6+0.4*k);ctx.translate(-VW/2,-(y+H/2)-(1-k)*30)}
+ q.ga=lerp(q.ga==null?1:q.ga,SCR===SCREENS.play&&noteOnSquare({x,y,w:W,h:H})?NOTE_GHOST:1,0.2); // see-through over the square
+ ctx.save();ctx.globalAlpha=Math.min(1,u/0.15)*out*q.ga;if(!rm){ctx.translate(VW/2,y+H/2);ctx.scale(0.6+0.4*k,0.6+0.4*k);ctx.translate(-VW/2,-(y+H/2)-(1-k)*30)}
  uiPanel(x,y,W,H,{r:18,rim:'#ff6b6b'});
  ctx.save();rr(x+12,y+10,72,H-22,14);ctx.clip();ctx.fillStyle='#3a2f6a';ctx.fillRect(x+12,y+10,72,H-22);drawItemPreview(it,x+48,y+H/2-10,32);ctx.restore();
  txt('HOLIDAY UNLOCK',x+100,y+26,14,'#ff9a9a','left',false);display(fitStr(it.n,W-112,26),x+100,y+51,26,'#ffffff','left');
@@ -4537,7 +4566,7 @@ function startLevel(i,mode){const def=LEVELS[i],hard=(mode=='hard'||mode=='hspee
  // Power-Ups are never explained anywhere else: the first Story level that starts with one in stock says what they are and
  // how to use one, as a field tip (it waits for the run-start briefing and the level's name). Tips off: the old toast.
  if(mode=='story'&&cardCount()>0&&!(S.meet&&S.meet.pu)){S.cardTip=1;
-  if(meetOn())ftPush('pu');else{S.meet=S.meet||{};S.meet.pu=1;toast('Power-Up ready',touchOn()?'Tap Power-Ups, top left':'Press 1-5, or tap Power-Ups','ach')}save()}
+  if(meetOn())ftPush('pu');else{S.meet=S.meet||{};S.meet.pu=1;toast('Power-Up ready',touchOn()?'Tap Power-Ups, top left':'Press 1-5, or tap Power-Ups','ach','card')}save()}
  spawn();updCam(0,true);enterPlay(WORLDS[def.wd].song)}
 // CHAOS REPLAY: casual, one-time-unlock (S.chaos) replay of any cleared story level with a single hard-mode modifier.
 // No stars, no gems, no leaderboard/submitScore, no S.lv writes — tagged mode:'chaos' so it can never touch ranked state.
@@ -4722,7 +4751,7 @@ function startEndless(daily,home){if(home)endHome=home;TRACE.lvl=daily?'daily':'
  wzReset(0);spawn();
  // the first Endless run you start owning a Revive says what it is, the way the first Power-Up does in Story (a field
  // tip, so nothing stops; with tips off, a toast). Never in the Weekly Climb, where a Revive can't be used.
- if(!daily&&(S.rev|0)>0&&!(S.meet&&S.meet.revive)){if(meetOn())ftPush('revive');else{S.meet=S.meet||{};S.meet.revive=1;toast('Revive ready','If you fall, you can use it to keep climbing','ach');save()}}
+ if(!daily&&(S.rev|0)>0&&!(S.meet&&S.meet.revive)){if(meetOn())ftPush('revive');else{S.meet=S.meet||{};S.meet.revive=1;toast('Revive ready','Use it if you fall','ach','revive');save()}}
  updCam(0,true);enterPlay(SONG_CLIMB)}
 // HARD MODE: one air jump instead of two, plus a stack of modifiers per level
 const MODN={mirror:'MIRRORED',inv:'INVERTED',moon:'MOON GRAVITY',heavy:'HEAVY WORLD',ice:'BLACK ICE',
@@ -4807,7 +4836,7 @@ function medalCol(m){return m==2?'#ffd45e':m==1?'#d8dbe6':m==0?'#d08b4e':'#8a87a
 // instant player/camera/particle snap underneath is completely hidden, then let the normal fadeA decay (~dt*3.5/s) reveal it.
 function restartLevel(){let r;
  if(G.mode=='tut')r=startTutorial();
- else if(G.mode=='endless'||G.mode=='daily'){const s=saveEndless();if(s.h>0&&!s.dev)toast('Run saved',s.h+'m'+(s.best?' - new best!':''),'info');r=startEndless(G.mode=='daily')}
+ else if(G.mode=='endless'||G.mode=='daily'){const s=saveEndless();if(s.h>0&&!s.dev)toast('Run saved',s.h+'m'+(s.best?' - new best!':''),'good');r=startEndless(G.mode=='daily')}
  else if(G.mode=='course')r=startCourse(G.idx);
  else if(G.mode=='chaos')r=startChaosReplay(G.idx,[...(G.mods||[])][0]);
  else if(G.mode=='speed'||G.mode=='hspeed'){SPD.total+=G.time;SPD.deaths+=G.deaths;r=startLevel(G.idx,G.mode)}
@@ -5440,7 +5469,9 @@ function updAsteroids(L,dt){if(!L.astSpawn||!L.astSpawn.length)return;const s=G.
   // an out-of-control tumbler curves off its heading, so it is made to prove MORE clear run than a straight one -
   // and the clearance is checked across its whole WOBBLE ENVELOPE (centre line plus both extremes), not just the
   // centre, because a rock that wanders 19px sideways can still find a ledge the centre line missed.
-  const wild=Math.random()<0.4,wamp=wild?rnd(9,19):0,need=AST_CLR*(wild?1.5:1);
+  // (PLAYTEST recorder: R is Math.random, or the run's own seeded one while a run is being recorded, so it replays)
+  const R=G.rrng||Math.random,rr=(a,b)=>a+R()*(b-a);
+  const wild=R()<0.4,wamp=wild?rr(9,19):0,need=AST_CLR*(wild?1.5:1);
   const room=(px,py)=>{for(let e=-1;e<=1;e++){const ox=px-uy*wamp*e,oy=py+ux*wamp*e;
    if(solidAt(L,ox,oy)||astClear(L,ox,oy,ux,uy,need)<need)return false}return true};
   let cx=0,cy=0,ok=false;
@@ -5451,12 +5482,12 @@ function updAsteroids(L,dt){if(!L.astSpawn||!L.astSpawn.length)return;const s=G.
   // SPEED FLOOR. The old 40-56px/s giants could burn their whole 16s life without reaching anything - the owner's
   // "goes too slow and despawns before it hits". Floors raised so every rock crosses real ground; big is still
   // visibly slower than small, which is the contrast that made the giants read as dramatic in the first place.
-  const spd0=(big?rnd(78,104):rnd(120,164))*sp.mul,vx=ux*spd0,vy=uy*spd0;
+  const spd0=(big?rr(78,104):rr(120,164))*sp.mul,vx=ux*spd0,vy=uy*spd0;
   // ...and lifetime is now sized to the run it actually HAS, instead of a flat 16s, so a rock always arrives.
   const lf=clamp(astClear(L,cx,cy,ux,uy,60*TS)/spd0+2.4,4,26);
   L.ast.push({x:cx,y:cy,bx:cx,by:cy,vx,vy,r:rad,hr,big,fall:uy>0,
    rot:Math.random()*7,vr:(big?1.2:2.6)*(Math.random()<0.5?-1:1)*(wild?1.5:1),dust:0,life:lf,
-   wob:0,wamp,wfreq:rnd(1.3,2.5),wph:Math.random()*7,curve:wild?rnd(-1,1)*rnd(0.3,0.8):0})}
+   wob:0,wamp,wfreq:rr(1.3,2.5),wph:R()*7,curve:wild?rr(-1,1)*rr(0.3,0.8):0})}
  for(let i=L.ast.length-1;i>=0;i--){const a=L.ast[i];a.life-=dt;
   if(a.fall){a.vy+=GRAVD*gW*0.4*dt;const cap=a.big?170:230;if(a.vy>cap)a.vy=cap}
   // curve eases in over the same half second as the wobble, so a tumbler leaves its spawn on the authored heading
@@ -6315,9 +6346,9 @@ function step(dt){if(G.L.es)endFeed();const L=G.L,p=G.player;G.t+=dt;traceTick(d
     sfx('coin');if(S.set.shake)G.shake=Math.max(G.shake,2);burst(ch.x,ch.y-4,'#ffd45e',20);burst(ch.x,ch.y-6,'#fff3b0',9)}
    if(!ch.got)left++}
   if(hit&&!G.keyGot){if(!left){G.keyGot=true;G.doorT=G.t;sfx('key');if(S.set.shake)G.shake=4;
-    if(L.hasDoor)toast('Vault open','The gold doors are open','ach');
-    else toast('Every chest found','Not a coin left in this hall','ach')}
-   else toast('Chest opened',left+(left>1?' chests':' chest')+' still locked away','info')}}
+    if(L.hasDoor)toast('Vault open','The gold doors are open','ach','key',{live:1});
+    else toast('Every chest found','Not a coin left in this hall','ach','coin',{live:1})}
+   else toast('Chest opened',left+' more to find','info','coin',{live:1})}}
  // checkpoints only ever move forward (flag order in the level data), trigger covers the whole drawn flag
  L.checks.forEach((c,ci)=>{if(!c.on&&ci>(G.checkIdx==null?-1:G.checkIdx)&&Math.abs(c.x*TS+12-pcx)<14&&pcy>c.y*TS-22&&pcy<c.y*TS+TS+6){L.checks.forEach(o=>o.on=false);c.on=true;G.checkIdx=ci;G.checkpoint={x:c.x,y:c.y};bankPickups();sfx('check');burst(c.x*TS+14,c.y*TS,themeOf().acc,18)}});
  // exit trigger covers the drawn door (it extends above the exit tile)
@@ -6615,7 +6646,9 @@ function unlocked(i,mode){if(S.dev)return true;if(mode=='hard')return !!S.finale
  const pv=prevOf(i);return i==0||pv<0||!!(S.lv[pv]&&S.lv[pv].done)}
 function worldDone(w){return !!S.dev||!!(S.lv[w*8+7]&&S.lv[w*8+7].done)}
 function grant(id){if(S.ach[id])return;S.ach[id]=1;S.tix++;const a=ACH.find(a=>a.id==id);const its=ITEMS.filter(it=>it.ach==id);its.forEach(it=>S.own[it.id]=1);
- toast(a.n+'  +1 ticket',its.length?'Unlocked: '+its.map(i=>i.n).join(', '):a.d,'ach');sfx('ach');save()}
+
+ const ic=its.length?'item:'+its[0].id:null,got=its.map(i=>i.n).join(', ');
+ earned(a.n,got?'New: '+got:'+1 spin ticket',ic,toast(a.n,got?'+1 ticket · New: '+got:'+1 spin ticket','ach',ic));sfx('ach');save()}
 function checkAch(){if(S.st.jumps>=500)grant('fly500');if(S.st.jumps>=5000)grant('fly5k');if(S.st.deaths>=100)grant('die100');if(S.st.deaths>=500)grant('die500');
  if(S.earned>=50)grant('gem50');if(S.earned>=150)grant('gem150');
  // Perfectionist = every star in the STORY (Worlds 1-5 + THE TOP) - paid bonus worlds are never required for a trophy
@@ -6634,7 +6667,7 @@ function levelWon(){const i=G.idx,def=LEVELS[i];
   res.bonus=(res.newStars[1]+res.newStars[2])*2;S.bank+=res.newGems+res.bonus;S.earned+=res.newGems+res.bonus;
   if(i==0)grant('first');
   if(res.first&&i==NL+NB-1)grant('rocket');
-  if(res.first&&i<NL-1&&i%8==7){res.worldClear=Math.floor(i/8);grant('w'+(res.worldClear+1));const it=WREW[res.worldClear];if(!S.own[it]){S.own[it]=1;res.reward=it}}
+  if(res.first&&i<NL-1&&i%8==7){res.worldClear=Math.floor(i/8);grant('w'+(res.worldClear+1));const it=WREW[res.worldClear];if(!S.own[it]){S.own[it]=1;res.reward=it;const q=ITEMS.find(i=>i.id==it);earned(q?q.n:'World reward','World '+(res.worldClear+1)+' reward','item:'+it)}}
   if(i==NL-1&&!S.finale){res.finaleFirst=true;S.finale=1;grant('top');}
   if(!res.usedCard&&(res.bestT||res.first)){const w=i>=NL?4:i<NL-1?Math.floor(i/8):-1,wt=worldTime(w);if(wt)submitScore('world'+(w+1),wt)}submitScore('stars',totalStars())}
  else if(G.mode=='hard'){const rec=S.hard[i]||(S.hard[i]={done:0,t:0});res.first=!rec.done;if(!rec.t||G.time<rec.t){res.bestT=!!rec.t;rec.t=G.time}
@@ -6696,7 +6729,7 @@ function climbTot(){const v=S.climbTot;return typeof v=='number'&&v>=0&&isFinite
 function onWinDone(){
  // Straight into 1-1 the first time: MODES is almost entirely locked this early and reads as a wall of padlocks.
  // A refresher replay (S.tut already set) goes back to the story level select instead of restarting the game for you.
- if(G.mode=='tut'){const first=!S.tut;S.tut=1;if(first){S.bank+=5;S.earned+=5}save();toast('Tutorial complete!',first?'+5 gems - on to level 1-1':'Nice refresher.','ach');return first?startLevel(0,'story'):go('levels')}
+ if(G.mode=='tut'){const first=!S.tut;S.tut=1;if(first){S.bank+=5;S.earned+=5}save();toast('Tutorial complete!',first?'+5 gems - on to level 1-1':'Nice refresher.','ach',first?'gem':null,{now:1});return first?startLevel(0,'story'):go('levels')}
  if(G.mode=='course'){const i=G.idx,rec=S.course[i]||(S.course[i]={t:0});const r={i,t:G.time,deaths:G.deaths,best:false,gems:G.gemsRun};
   if(!rec.t||G.time<rec.t){rec.t=G.time;r.best=true;submitScore('course'+i,rec.t)}
   S.bank+=G.gemsRun;S.earned+=G.gemsRun;r.medal=medalOf(i,rec.t);
@@ -9806,8 +9839,28 @@ function uiNav(scr){const L=UI.prev;if(!L.length)return;let cur=L.find(b=>b.id==
  if(pressed.OK||pressed.J)UI.wasSel=true;
  if(pressed.OK||pressed.J)act(cur)}
 
-const toasts=[],FX=[];
-function toast(a,b,ty,ic){toasts.push({a,b,ty,ic,t:0})}
+const toasts=[],FX=[],UNL=[];
+// ================= NOTIFICATIONS =================
+// Owner: "can we make them more noticable ... they disapear too quick ... ppl arent looking up there". A toast and the
+// menu's reminder banner (GENTLE REMINDERS) are one big card (noteCard): a bright rim and glow, a big icon in a badge
+// that wiggles, a short bold title and one line. It bounces in with a soft chime (Menus & Buttons sound); an earned one
+// ticks the phone too (Vibration). Reduce Motion: it only fades - no bounce, wiggle or pulse.
+// ONE AT A TIME: toasts[0] shows, the rest wait. Where (toastRect):
+//   menu           middle-bottom, under More Modes (REM_R, the banner's lane - the banner steps aside meanwhile)
+//   in a level     top middle, under the HUD (and under the hint or tutorial sign). See-through while the square is under
+//                  it or about to be, and its clock waits (NOTE_WAIT at most) so it still gets read. Takes no input.
+//   other screens  bottom middle, or wherever it covers least of the keys (noteSpot)
+//   results        held: what the run earned is on the board's own UNLOCKED row (unlRow). Only the answer to a tap
+//                  there shows, small, along the top.
+// HELD - not ageing, not drawn (toastHeld): popups (What's New, Daily Reward, Support, the revive offer - except the
+// answer to a tap on one), the tilt calibration, the Button Guide, a first-encounter card, a field tip, the level's
+// name banner and opening hint, the holiday unlock card, the wheel's prize and confirm cards, loading.
+// HOW LONG: grows with the words (toastLife). With more waiting, it hands over at its shortest (toastMin).
+// toast(title, line, ty, ic, opt)   ty 'ach' earned (gold) | 'good' | 'bad' | 'info'.   ic: see noteIcon.
+//   opt.now = jump the queue (it answers a key or a tap)     opt.live = only worth reading during this run
+function toast(a,b,ty,ic,opt){const was=toasts.find(q=>q.a==a&&q.b==b);if(was)return was;
+ const o=Object.assign({a,b,ty,ic,t:0,v:0,wait:0,ga:1,life:null,scr:SCR},opt);
+ if(o.now&&toasts.length){const q=toasts[0];q.v=0;if(q.life&&q.t>q.life*0.6)toasts.shift();toasts.unshift(o)}else toasts.push(o);return o}
 // the little picture on an info toast (it used to be a plain blue disc): a music note - struck through for "Music
 // off" - or an "i" for everything else, in ink on the toast's blue
 function toastGlyph(ic,x,y){ctx.save();ctx.translate(x,y);ctx.fillStyle=INK;ctx.strokeStyle=INK;ctx.lineCap='round';ctx.lineJoin='round';
@@ -9818,101 +9871,152 @@ function toastGlyph(ic,x,y){ctx.save();ctx.translate(x,y);ctx.fillStyle=INK;ctx.
  else{ctx.beginPath();ctx.arc(0,-4.4,1.8,0,7);ctx.fill();ctx.lineWidth=2.8;ctx.beginPath();ctx.moveTo(0,-0.6);ctx.lineTo(0,5);ctx.stroke()}
  ctx.restore()}
 // the reason a locked key gives when tapped - once: tapping it five times queues one toast, not five
-function whyToast(w){if(!toasts.some(q=>q.a==w[0]))toast(w[0],w[1],'info')}
+function whyToast(w){if(!toasts.some(q=>q.a==w[0]))toast(w[0],w[1],'info','lock',{now:1})}
 const TUT_WHY=['Finish the tutorial first','It takes about a minute'];
-// TOAST_LIFE was 3.6s, of which 0.3 fades in and the last 0.4 fades out - so under three seconds fully readable,
-// for two lines. The owner's note: they do not stay long enough. 5.4 gives four and a half seconds of solid text,
-// which is roughly twice as long as it takes to read one, without the lane filling up on a busy screen.
-const TOAST_LIFE=5.4,TOAST_IN=0.3,TOAST_OUT=0.45;
-function updToasts(dt){for(let i=Math.min(toastSlots(),toasts.length)-1;i>=0;i--){toasts[i].t+=dt;if(toasts[i].t>TOAST_LIFE)toasts.splice(i,1)}} // only the 4 visible ones age, the rest wait their turn
-// MORE WORLDS fills the top-right with product cards, so its toasts rise from the bottom centre instead of sliding in
-// over one. Everywhere else they keep the usual top-right slide.
-// LANES. Toasts are overlays, so each screen gets a lane where it keeps no buttons:
-//   MORE WORLDS fills its top-right with product cards, so its toasts rise from the bottom centre;
-//   the MAIN MENU is a centred column with a corner in every direction, so its toasts run down the LEFT edge - and
-//     they are narrower there (232, not 316) and start below the wordmark, so the stack sits in the one empty band
-//     the menu has - left edge, between the wordmark's ink and the credits byline - and clears PLAY, the wordmark and
-//     every other control. Three at a time there rather than four, because that band is 180px tall.
-//     This is the fix for toasts landing on menu buttons.
-//   everywhere else: the usual top-right slide.
-// How many toasts may be on screen at once. The SHOP gets one: its right-hand product panel starts just
-// under the first toast row, so a second toast lands on the subscription's price and the Terms of Use / Privacy
-// links. Subscribing fires three at once (welcome, Club skin, daily gems) - owner saw them buried the panel.
-// Extra toasts are not dropped, they wait: updToasts only ages the visible ones.
-// THE 2.0 LOOK: the reminder banner's little sibling - the same flat card (ONE ink outline, a flat navy face, no inner
-// rim) with a round badge that says what kind of news it is (gold star = you earned something, blue i = information).
-// It is as tall as its words: the title, then the line under it on one row or wrapped to two - the old fixed 56px card
-// let a two-row line run out of its bottom edge on the menu, where toasts are narrower. Menu toasts are 256 wide now
-// (x20..276, still clear of PLAY's focus ring at ~x286) and stop at y362, clear of Leaderboards' focus ring (~y369): toastSlots()
-// counts how many fit there, and the rest wait their turn exactly as before.
-const TOAST_MEN={x:20,y:196,w:256,bot:296},TOAST_GAP=8; // (bot: clears the Weekly Climb key under it)
-function toastW(){return SCR===SCREENS.menu?TOAST_MEN.w:316}
-// the line, wrapped to the card (two rows at most, the second ellipsised if it still runs over); cached per width.
-// A "word" wider than the card (the store link in Share's fallback toast) is broken after its last / or - that fits.
-function toastLines(o,W){if(o.lw!==W){o.lw=W;const w=W-66,L=[];
-  for(let l of wrapText(String(o.b||''),w,14)){while(l.length>1&&txtW(l,14)>w){let k=l.length-1;while(k>1&&txtW(l.slice(0,k),14)>w)k--;
-    const c=Math.max(l.lastIndexOf('/',k-1),l.lastIndexOf('-',k-1))+1;if(c>k*0.5)k=c;L.push(l.slice(0,k));l=l.slice(k)}L.push(l)}
-  o.ln=L.length>2?[L[0],fitStr(L.slice(1).join(' '),w,14)]:L}return o.ln}
-function toastH(o,W){const n=toastLines(o,W).length;return n>1?70:n?54:40}
-function toastSlots(){if(SCR===SCREENS.shop)return 1;if(SCR!==SCREENS.menu)return 4;
- let y=TOAST_MEN.y,n=0;for(const o of toasts){y+=toastH(o,TOAST_MEN.w);if(y>TOAST_MEN.bot&&n)break;n++;y+=TOAST_GAP;if(n>=3)break}return Math.max(1,n)}
-function drawToasts(){const bot=SCR===SCREENS.worlds,men=SCR===SCREENS.menu,W=toastW();let yy=men?TOAST_MEN.y:bot?VH-14:64;
- toasts.slice(0,toastSlots()).forEach(o=>{const k=o.t<TOAST_IN?ease(o.t/TOAST_IN):o.t>TOAST_LIFE-TOAST_OUT?1-(o.t-(TOAST_LIFE-TOAST_OUT))/TOAST_OUT:1,h=toastH(o,W),L=toastLines(o,W);
-  const rm=RM(),x=men?TOAST_MEN.x-(rm?0:(1-k)*300):bot?VW/2-158:VW-330+(rm?0:(1-k)*360),y=bot?yy-h+(rm?0:(1-k)*26):yy;yy=bot?yy-h-TOAST_GAP:yy+h+TOAST_GAP;
-  ctx.save();ctx.globalAlpha=clamp(k,0,1);
-  ctx.fillStyle='rgba(10,6,26,.24)';rr(x,y+4,W,h,14);ctx.fill();ctx.fillStyle=INK;rr(x-2.5,y-2.5,W+5,h+5,16.5);ctx.fill();ctx.fillStyle='#272046';rr(x,y,W,h,14);ctx.fill();
-  const ach=o.ty=='ach',bc=ach?'#ffd45e':o.ty=='good'?'#7bdc3b':o.ty=='bad'?'#ff6b81':'#8dd3ff',bx=x+27,by=y+(L.length>1?27:h/2);
-  ctx.fillStyle=bc;ctx.beginPath();ctx.arc(bx,by,15,0,7);ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.stroke();
-  if(ach){ctx.fillStyle=INK;star5(bx,by+0.5,9.5,'#ffffff',INK,2)}
-  else{ctx.font=`bold 19px ${DFONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=INK;ctx.fillText(o.ty=='bad'?'!':'i',bx,by+1.5)}
-  const tx=x+52,ty=L.length?y+18:y+h/2;
-  ctx.font='bold 16px '+DFONT;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=ach?'#ffd45e':'#ffffff';
-  {let s=String(o.a);if(ctx.measureText(s).width>W-66){while(s.length>1&&ctx.measureText(s+'…').width>W-66)s=s.slice(0,-1);s+='…'}ctx.fillText(s,tx,ty)}
-  L.forEach((l,i)=>txt(l,tx,y+37+i*17,14,'#cfc9e6','left',false));
-  ctx.restore()})}
+// How long (it was a flat 5.4s): by length, 4.5-8s in a level and 6-10s on a menu; with a queue never under 3.5s / 6s.
+const TOAST_IN=0.45,TOAST_OUT=0.4,NOTE_WAIT=4,NOTE_GHOST=0.14,NOTE_W=424,NOTE_PW=430;
+function toastLife(o,play){const n=String(o.a).length+String(o.b||'').length;return play?clamp(4+n*0.06,4.5,8):clamp(5+n*0.07,6,10)}
+function toastMin(play){return play?3.5:6}
+function isPopScr(s){return s===SCREENS.news||s===SCREENS.daily||s===SCREENS.support||s===SCREENS.revive}
+function isResScr(s){return s===SCREENS.clear||s===SCREENS.over||s===SCREENS.cdone||s===SCREENS.sdone||s===SCREENS.rdone||s===SCREENS.chaosdone||s===SCREENS.ptdone||s===SCREENS.wclear||s===SCREENS.ending}
+function toastHeld(o){const s=SCR,W=SCREENS.wheel;if(s===SCREENS.intro||s===SCREENS.load||CAL.on||GUIDE)return true;
+ if(s===SCREENS.play)return!G||!!G.won||G.intro>0.4||!!MEETS.cur||(FT.g===G&&!!FT.cur)||HOLI.pop.length>0||(!o.now&&G.tipT>0.3&&!!hintGeom());
+ if(s===W&&(W.rev||W.multi||W.modal))return true;
+ return(isPopScr(s)||isResScr(s))&&(o.scr!==s||o.ty=='ach')} // (the exception: the answer to a tap there)
+function noteRing(earned){if(performance.now()-SFX_T>350)sfx('chime');if(earned)haptic('select')}
+// is the square under this rect, or heading into it?
+function noteOnSquare(r){const p=G&&G.player;if(!p||p.dead)return false;const x=p.x-G.cam.x+8,y=p.y-G.cam.y+8,
+ ax=clamp((p.vx||0)*0.3,-90,90),ay=clamp((p.vy||0)*0.3,-90,0);
+ return x+Math.max(0,ax)+40>r.x&&x+Math.min(0,ax)-40<r.x+r.w&&y+28>r.y&&y+ay-56<r.y+r.h}
+// bottom middle, a little higher, or (only if that is much clearer) the top: whichever covers least of this screen's keys
+function noteSpot(w,h){let best=0,bv=1e12;const x=(VW-w)/2;
+ for(const y of[VH-h-10,VH-h-58,8]){let v=0;for(const b of UI.prev)v+=Math.max(0,Math.min(x+w,b.x+b.w)-Math.max(x,b.x))*Math.max(0,Math.min(y+h,b.y+b.h)-Math.max(y,b.y));if(y<VH/2)v*=3;if(v<bv){bv=v;best=y}}
+ return best}
+function toastRect(o){
+ if(SCR===SCREENS.menu)return REM_R;
+ if(SCR===SCREENS.play){let y=56;const hg=G.tipT>0.3?hintGeom():null,sg=tutSign();if(hg)y=hg.y+hg.h+9;if(sg)y=Math.max(y,sg.y+sg.h+9);return{x:(VW-NOTE_PW)/2,y,w:NOTE_PW,h:68}}
+ if(isResScr(SCR))return REM_RC;
+ if(!o.spot||o.spot.scr!==SCR)o.spot={scr:SCR,y:noteSpot(NOTE_W,74)};return{x:(VW-NOTE_W)/2,y:o.spot.y,w:NOTE_W,h:74}}
+function updToasts(dt){const o=toasts[0];if(!o)return;
+ if(toastHeld(o)){o.v=0;return} // (it bounces in again when its turn comes back)
+ const play=SCR===SCREENS.play;if(o.life==null||o.pl!==play){o.pl=play;o.life=toastLife(o,play)}
+ if(!o.rang){o.rang=1;noteRing(o.ty=='ach')}
+ o.v+=dt;
+ const under=play&&noteOnSquare(toastRect(o));o.ga+=((under?NOTE_GHOST:1)-o.ga)*Math.min(1,dt*14);
+ if(under&&(o.wait+=dt)<NOTE_WAIT)return;
+ o.t+=dt;if(toasts.length>1)o.life=Math.min(o.life,Math.max(toastMin(play),o.t+TOAST_OUT));
+ if(o.t>o.life)toasts.shift()}
+// the picture in a card's badge, drawn round (0,0), s = about half its size. ic: a uiIcon name ('star','cart','lock'...),
+// 'tix' 'gem' 'coin' 'gift' 'key' 'note' 'mute' 'good', 'pu:<power-up>', 'item:<id>' (that skin, hat or trail). None:
+// by ty - a white star (earned), a tick (good), ! (bad), i (anything else)
+function noteIcon(ic,ty,s){ic=ic||(ty=='ach'?'star5':ty=='good'||ty=='bad'?ty:'info');
+ if(ic.slice(0,5)=='item:'){const it=ITEMS.find(i=>i.id==ic.slice(5));if(it){ctx.save();drawItemPreview(it,0,it.cat=='h'?s*0.3:0,it.cat=='t'?s*0.85:s*1.2);ctx.restore();return}ic='star5'}
+ if(ic.slice(0,3)=='pu:')return puIcon(ic.slice(3),0,0,s*1.1);
+ switch(ic){case'tix':return tixIcon(0,0,s);case'gem':return gemShape(0,0,s,'#5ff4ff');case'coin':return coinIcon(0,0,s,0);
+  case'gift':return giftIcon(0,s*0.12,s*1.7);case'key':return keyIcon(0,0,s*1.25);
+  case'note':case'mute':ctx.save();ctx.scale(s/8,s/8);toastGlyph(ic,0,0);ctx.restore();return;
+  case'star5':return star5(0,1,s*1.2,'#ffffff',INK,2.5)}
+ if(ICON[ic])return uiIcon(ic,0,0,s*1.05);
+ if(ic=='good'){ctx.strokeStyle=INK;ctx.lineWidth=s*0.38;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(-s*0.7,0);ctx.lineTo(-s*0.18,s*0.52);ctx.lineTo(s*0.72,-s*0.46);ctx.stroke();ctx.lineCap='butt';ctx.lineJoin='miter';return}
+ dtxt(ic=='bad'?'!':'i',0,0,Math.round(s*2.1),INK)}
+// a hard shake as it lands, then a small one every couple of seconds
+function noteWiggle(v){if(v<1.1)return v<0.2?0:Math.sin((v-0.2)*24)*0.45*(1.1-v)/0.9;const u=(v-1.1)%2.2;return u<0.5?Math.sin(u*26)*0.22*(1-u/0.5):0}
+// the line under a title: one row, shrunk a little if it must; two only for what can't be (a store link breaks at a /)
+function noteLines(l,w,z){for(let k=z;k>=z-2;k--)if(txtW(l,k)<=w)return[[l,k]];
+ const k=z-2;if(l.indexOf(' ')>=0){const L=wrapText(l,w,k);return(L.length>2?[L[0],fitStr(L.slice(1).join(' '),w,k)]:L).map(q=>[q,k])}
+ let n=l.length-1;while(n>1&&txtW(l.slice(0,n),k)>w)n--;const c=Math.max(l.lastIndexOf('/',n-1),l.lastIndexOf('-',n-1))+1;if(c>n*0.5)n=c;return[[l.slice(0,n),k],[fitStr(l.slice(n),w,k),k]]}
+// THE CARD, in g {x,y,w,h}. q: v seconds on screen, a opacity, from (+1 bounces up into place, -1 drops), col its colour,
+// icon(s), dark (a dark badge, for pictures of items), title, line, gold (earned: gold title), go (an arrow: a tap opens
+// it), x (width of the dismiss end), dn / dx (pressed / the x pressed), sx, sy (dragged off), bar (time left, 0-1)
+function noteCard(g,q){const{x,y,w,h}=g,rm=RM(),v=q.v,a=clamp(v/(rm?0.25:0.12),0,1)*q.a;if(a<=0.01)return;
+ const big=h>=84,small=h<60,R=Math.min(30,Math.round(h*0.34)),XW=q.x||0,cx=x+w/2,cy=y+h/2,P=small?5:8;
+ ctx.save();ctx.globalAlpha=a;
+ if(!rm){const e=eob(v/TOAST_IN),k=0.72+0.28*e;ctx.translate(cx+(q.sx||0),cy+(q.sy||0)+(q.from||1)*(1-e)*(small?10:36));ctx.scale(k,k);ctx.translate(-cx,-cy)}else if(q.sx||q.sy)ctx.translate(q.sx||0,q.sy||0);
+ const pul=rm?0.5:0.5+0.5*Math.sin(v*5);
+ ctx.strokeStyle=q.col;ctx.lineWidth=P;ctx.globalAlpha=a*(0.22+0.28*pul);rr(x-P,y-P,w+P*2,h+P*2,16+P);ctx.stroke();ctx.globalAlpha=a;
+ ctx.fillStyle='rgba(10,6,26,.3)';rr(x,y+5,w,h,16);ctx.fill();
+ ctx.fillStyle=INK;rr(x-3,y-3,w+6,h+6,19);ctx.fill();
+ ctx.fillStyle=q.col;rr(x,y,w,h,16);ctx.fill();
+ ctx.fillStyle=q.dn&&!q.dx?'#4b3f93':'#372c74';rr(x+4,y+4,w-8,h-8,12);ctx.fill();
+ const bx=x+13+R;
+ if(!rm&&v<1){ctx.globalAlpha=a*(1-v)*0.9;ctx.strokeStyle=q.col;ctx.lineWidth=2+4*(1-v);ctx.beginPath();ctx.arc(bx,cy,R+v*22,0,7);ctx.stroke();ctx.globalAlpha=a}
+ ctx.save();ctx.translate(bx,cy);if(!rm){const pop=1+0.28*Math.sin(clamp((v-0.15)/0.45,0,1)*Math.PI);ctx.scale(pop,pop);ctx.rotate(noteWiggle(v))}
+ ctx.fillStyle=q.dark?'#1f1848':q.col;ctx.beginPath();ctx.arc(0,0,R,0,7);ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=3;ctx.stroke();
+ if(q.dark){ctx.strokeStyle=q.col;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(0,0,R-3,0,7);ctx.stroke()}
+ q.icon(R*0.6);ctx.restore();ctx.globalAlpha=a;
+ const tx=bx+R+(small?12:14),arrow=q.go?(small?22:26):0,tw=x+w-tx-XW-arrow-10;
+ let title=String(q.title);const fa=big?25:small?19:22,fb=big?17:small?14:15,ts=Math.max(small?15:17,dFit(title,fa,tw));
+ if(dW(title,ts)>tw){while(title.length>1&&dW(title+'…',ts)>tw)title=title.slice(0,-1);title+='…'}
+ const L=q.line?noteLines(String(q.line),tw,fb):[],two=L.length>1,ty=L.length?cy-(big?14:small?9:11)-(two?8:0):cy;
+ dtxt(title,tx,ty,ts,q.gold?'#ffd45e':'#ffffff','left');
+ L.forEach((l,i)=>txt(l[0],tx,ty+(big?29:small?20:24)+i*(l[1]+2),l[1],'#ece8ff','left',false));
+ ctx.lineCap='round';ctx.lineJoin='round';
+ if(q.go){const n=rm?0:Math.max(0,Math.sin(v*5))*3,ax=x+w-XW-(small?14:17)+n,d=small?7:9;ctx.strokeStyle=q.col;ctx.lineWidth=small?3:4;ctx.beginPath();ctx.moveTo(ax-d/2,cy-d);ctx.lineTo(ax+d/2,cy);ctx.lineTo(ax-d/2,cy+d);ctx.stroke()}
+ if(XW){ctx.fillStyle='rgba(255,255,255,.16)';ctx.fillRect(x+w-XW,y+13,1.5,h-26);
+  const kx=x+w-XW/2-1,d=small?5.5:7.5;ctx.fillStyle=q.dx?'rgba(255,255,255,.28)':'rgba(255,255,255,.1)';ctx.beginPath();ctx.arc(kx,cy,small?15:19,0,7);ctx.fill();
+  ctx.strokeStyle='#ffffff';ctx.lineWidth=small?2.5:3.5;ctx.beginPath();ctx.moveTo(kx-d,cy-d);ctx.lineTo(kx+d,cy+d);ctx.moveTo(kx+d,cy-d);ctx.lineTo(kx-d,cy+d);ctx.stroke()}
+ ctx.lineCap='butt';ctx.lineJoin='miter';
+ if(!rm&&q.bar>0){ctx.save();rr(x+4,y+4,w-8,h-8,12);ctx.clip();ctx.globalAlpha=a*0.7;ctx.fillStyle=q.col;ctx.fillRect(x+4,y+h-8,(w-8)*q.bar,4);ctx.restore()}
+ ctx.restore()}
+const NOTE_COL={ach:'#ffd45e',good:'#7bdc3b',bad:'#ff6b81',info:'#8dd3ff'};
+function drawToasts(){const o=toasts[0];if(!o||!o.v||toastHeld(o))return;const g=toastRect(o);
+ noteCard(g,{v:o.v,a:clamp((o.life-o.t)/TOAST_OUT,0,1)*o.ga,from:g.y<VH/2?-1:1,col:NOTE_COL[o.ty]||NOTE_COL.info,title:o.a,line:o.b,gold:o.ty=='ach',
+  dark:/^(item|pu):/.test(o.ic||''),icon:s=>noteIcon(o.ic,o.ty,s)})}
+// ---- EARNED IN A RUN ----------------------------------------------------------------------------------------------
+// Anything won while a level is on (achievement, unlocked item) is kept here too and shown big on the results board
+// (UNLOCKED, see unlRow), so nobody has to have caught the toast. hol: a holiday item, whose own card then isn't needed.
+function earned(n,s,ic,o,hol){if(G&&(SCR===SCREENS.play||SCR===SCREENS.pause||SCR===SCREENS.revive)&&!UNL.some(u=>u.n==n&&u.s==s))UNL.push({n,s,ic,o,hol})}
+function unlBank(r){if(r.unl)return;r.unl=UNL.splice(0);
+ for(const u of r.unl){const i=toasts.indexOf(u.o);if(i>=0)toasts.splice(i,1);const k=HOLI.pop.findIndex(q=>q.id==u.hol);if(u.hol&&k>=0)HOLI.pop.splice(k,1)}}
+// go(): a results board takes what the run earned; home again, the list is done with, and run-only toasts go
+function noteScreen(name,arg){const res=/^(clear|over|cdone|sdone|rdone|chaosdone)$/.test(name),home=/^(menu|levels|modes|courses|sub|race)$/.test(name);
+ if(res&&arg&&typeof arg=='object')unlBank(arg);else if(home)UNL.length=0;
+ if(res||home)for(let i=toasts.length-1;i>=0;i--)if(toasts[i].live)toasts.splice(i,1)}
 function firework(x,y){const hue=rnd(0,360);for(let i=0;i<46;i++){const a=i/46*Math.PI*2,sp=rnd(120,260),l=rnd(0.8,1.4);FX.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,l,ml:l,c:`hsl(${hue+rnd(-20,20)},95%,65%)`,s:rnd(2,4),g:160,drag:1.2,sh:'sq'})}sfx('boom')}
 function confetti(n){for(let i=0;i<n;i++){const l=rnd(2,4);FX.push({x:rnd(0,VW),y:rnd(-60,-10),vx:rnd(-40,40),vy:rnd(60,200),l,ml:l,c:`hsl(${rnd(0,360)},90%,62%)`,s:rnd(4,8),g:40,sh:'sq'})}}
 
 // ================= GENTLE REMINDERS =================
 // IN-GAME ONLY. No push notifications, no permission prompts, nothing that can reach the player with the game closed.
-// A reminder is a slim banner in the top lane (REM_R, below) of the MAIN MENU and of the two "your run is over"
-// screens - a lane nothing else draws in, so it never covers a button and never has to swallow a tap meant for one
-// (remTap only consumes a click that actually landed inside its own rect, and it never takes keyboard focus at all).
-// It is never shown during play, so it cannot block play or steal a jump.
+// A reminder is the same big card as a toast (noteCard, see NOTIFICATIONS): on the MAIN MENU in the middle-bottom, under
+// More Modes (REM_R - the owner: "ppl arent looking up there"), and on the two "your run is over" screens along the top
+// (REM_RC, the one lane their boards leave free; held there while the board has an UNLOCKED row). Neither lane covers a
+// key, it never takes keyboard focus, and remTap only consumes a click that landed inside it. Never shown during play.
+// One at a time with the toasts: a toast takes the floor and the reminder steps aside.
 // NEVER NAG, three ways over:
 //   - `when` is re-checked every frame, so one that stops being true (you spent the ticket) removes itself;
-//   - acting on it, dismissing it with the x, letting it time out, or even just having read it for 3s retires it;
+//   - acting on it, dismissing it (the x or a swipe), letting it time out, or even just having read it for 3s retires it;
 //   - a retired rule is done for the whole session (REM.done is only cleared by reloading the game).
-// Stays REM_HOLD seconds, which is long enough to read two lines twice over, and fades rather than popping away.
+// Stays remHold() seconds - 8.5 to 13, longer for more words - and fades rather than popping away.
 // THE 2.0 PASS (owner: "the notifications that pop up need major reworking, they look kinda stupid and some are really
 // old"). Every line was checked against the code. Gone: the Weekly Climb one (the menu has its own Weekly Climb key
 // now), and every gameplay tip that the tutorial, the first-encounter cards or the Field Guide already teach - thin
 // platforms, purple zones and bounce pads, wall jumps, the hidden notes - plus the toy square's, which he teaches
-// himself ("Drag me."). Every one left says one thing in a title and one short line, and a tap opens what it is about.
-// A rule: k key, c badge colour, ic(x,y) its icon, a() title, b() the line, when() still true?, go() what a tap opens.
+// himself ("Drag me."). Every one left says one thing in a short title and one short line, and a tap opens what it is about.
+// A rule: k key, c colour, ic(x,y,s) its icon, a() title, b() the line, when() still true?, go() what a tap opens.
 // No go = there is nothing to open (a controls tip): no arrow is drawn and a tap anywhere just closes it.
-const REM_HOLD=9,REM_IN=0.5,REM_OUT=0.7,REM_DELAY=1.3,REM_READ=3;
+const REM_IN=0.45,REM_OUT=0.5,REM_DELAY=1.3,REM_READ=3,REM_SWIPE=56;
+function remHold(){const r=REM.cur;return r?clamp(7+(r.a()+r.b()).length*0.09,8.5,13):9}
 const REM_RULES=[
  // an update's What's New that the Daily Reward kept from popping up (see WHAT'S NEW): offered here, quietly, until it
  // opens - by this tap, or by itself on the next arrival at the menu
- {k:'news',c:'#7bdc3b',ic:(x,y)=>uiIcon('star',x,y,9.5),
-  a:()=>'New in '+APP_VER+(CHANGELOG[0]&&CHANGELOG[0].n?': '+CHANGELOG[0].n:''),
-  b:()=>'Tap to see what changed.',
+ {k:'news',c:'#7bdc3b',ic:(x,y,s)=>uiIcon('star',x,y,s),
+  a:()=>'New in '+APP_VER,
+  b:()=>'Tap to see what changed',
   when:()=>newsDue()&&SCR===SCREENS.menu,go:()=>go('news',{from:'menu'})},
  // the store has a newer version (iOS app only, see UPDATE CHECK). once: it comes up one time a launch, however it leaves
- {k:'upd',once:1,c:'#8dd3ff',ic:(x,y)=>upIcon(x,y,9),
-  a:()=>'Update available · '+UPCHK.v+' is out',
-  b:()=>'Tap to open the App Store.',
+ {k:'upd',once:1,c:'#8dd3ff',ic:(x,y,s)=>upIcon(x,y,s*0.95),
+  a:()=>'Update available',
+  b:()=>'Tap to get version '+UPCHK.v,
   when:()=>!!UPCHK.v&&SCR===SCREENS.menu,go:()=>openURL(STORE_URL)},
- {k:'tix',c:'#ff8fd8',ic:(x,y)=>tixIcon(x,y,9.5),
-  a:()=>S.tix==1?'You have a free spin':'You have '+fmtN(S.tix)+' free spins',
-  b:()=>'Tap to spin the Prize Wheel.',
+ {k:'tix',c:'#ff8fd8',ic:(x,y,s)=>tixIcon(x,y,s),
+  a:()=>S.tix==1?'1 free spin':fmtN(S.tix)+' free spins',
+  b:()=>'Tap to spin the wheel',
   when:()=>!S.dev&&S.tix>0,go:()=>go('wheel')},
  // the holiday event, in the season (see HOLIDAY SEASON): what the presents are for, and how far you are from the next
- {k:'holi',c:'#ff6b6b',ic:(x,y)=>giftIcon(x,y+1,17),
-  a:()=>{const nx=holiNext();return nx?'Holiday presents are out':'You won every holiday item'},
-  b:()=>{const nx=holiNext();if(!nx)return'Presents still count. See you next winter.';const it=holiItem(nx[0]),k=nx[1]-S.hol.n;
-   return S.hol.n?k+' more for the '+(it?it.n:'next one')+'.':'Open '+nx[1]+' to win a '+(it?it.n:'prize')+'.'},
+ {k:'holi',c:'#ff6b6b',ic:(x,y,s)=>giftIcon(x,y+1,s*1.75),
+  a:()=>holiNext()?'Holiday presents':'All holiday items won',
+  b:()=>{const nx=holiNext();if(!nx)return'See you next winter';const it=holiItem(nx[0]),k=nx[1]-S.hol.n;
+   return S.hol.n?k+' more for the '+(it?it.n:'next one'):'Open '+nx[1]+' to win a '+(it?it.n:'prize')},
   when:()=>holiOn()&&SCR===SCREENS.menu,go:()=>go('holiday')},
 ];
 // ---- TIPS -------------------------------------------------------------------------------------------------------
@@ -9926,102 +10030,94 @@ const REM_RULES=[
 // That is what stops a returning player getting tip 1 and tip 2 forever and never hearing about the shop.
 // Every title and line fits the banner at its size with no "..." - art/weekly.js measures each one.
 const TIP_FIRST=7,TIP_GAP=26;
-const tipIc=k=>(x,y)=>uiIcon(k,x,y,9.5);
-const tipMode=k=>(x,y)=>{ctx.save();ctx.translate(x,y);modeIcon(k,9.5,INK,'#ffffff');ctx.restore()};
-const tipGuy=(x,y)=>drawSq(x,y+8.5,17,gtime,{c:S.eq.c,h:'h_none'});
-const tipQ=(x,y)=>{ctx.font=`bold 22px ${DFONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=INK;ctx.fillText('?',x,y+1.5)};
+const tipIc=k=>(x,y,s)=>uiIcon(k,x,y,s);
+const tipMode=k=>(x,y,s)=>{ctx.save();ctx.translate(x,y);modeIcon(k,s,INK,'#ffffff');ctx.restore()};
+const tipGuy=(x,y,s)=>drawSq(x,y+s*0.9,s*1.8,gtime,{c:S.eq.c,h:'h_none'});
+const tipQ=(x,y,s)=>dtxt('?',x,y,Math.round(s*2.3),INK);
 const TIP_RULES=[
  {k:'t_shop',c:'#8dd3ff',ic:tipIc('cart'),a:()=>'Dress up your square',
-  b:()=>'Skins, hats and trails are in the Shop.',when:()=>true,go:()=>go('shop')},
- {k:'t_bag',c:'#ffb35c',ic:tipIc('bag'),a:()=>'Open your Backpack',
-  b:()=>'Your skins, hats, story log and trophies.',when:()=>true,go:()=>go('inv')},
- {k:'t_hold',c:'#8dd3ff',ic:tipGuy,a:()=>'Hold jump to go higher',
-  b:()=>'A quick tap is just a small hop.',when:()=>true},
- {k:'t_tix',c:'#ff8fd8',ic:(x,y)=>tixIcon(x,y,9.5),a:()=>'Trade coins for spins',
-  b:()=>fmtN(TIX_COST)+' coins buys a spin, up to '+TIX_BUY_MAX+' a day.',when:()=>S.coins>=TIX_COST&&tixBuyLeft()>0,go:()=>go('wheel')},
+  b:()=>'Skins, hats and trails',when:()=>true,go:()=>go('shop')},
+ {k:'t_bag',c:'#ffb35c',ic:tipIc('bag'),a:()=>'Your Backpack',
+  b:()=>'Skins, hats and trophies',when:()=>true,go:()=>go('inv')},
+ {k:'t_hold',c:'#8dd3ff',ic:tipGuy,a:()=>'Hold to jump higher',
+  b:()=>'A quick tap is a small hop',when:()=>true},
+ {k:'t_tix',c:'#ff8fd8',ic:(x,y,s)=>tixIcon(x,y,s),a:()=>'Trade coins for spins',
+  b:()=>fmtN(TIX_COST)+' coins a spin, '+TIX_BUY_MAX+' a day',when:()=>S.coins>=TIX_COST&&tixBuyLeft()>0,go:()=>go('wheel')},
  {k:'t_audio',c:'#cbc6da',ic:tipIc('gear'),a:()=>'Music too loud?',
-  b:()=>'Music has its own volume slider.',when:()=>true,go:()=>go('settings')},
- {k:'t_speed',c:'#f0b323',ic:tipMode('speed'),a:()=>'Try the Speed Courses',
-  b:()=>'Race the clock for a gold medal.',when:()=>endOpen(),go:()=>go('courses')},
- {k:'t_endless',c:'#ff7043',ic:tipMode('endless'),a:()=>'Endless Climb has no top',
-  b:()=>'It gets weirder the higher you go.',when:()=>endOpen(),go:()=>go('modes')},
- {k:'t_race',c:'#ff5f6d',ic:tipMode('race'),a:()=>'Race the ghost squares',
-  b:()=>S.finale?'You can even race them up THE TOP.':'Set the Bots from Easy to Perfect.',when:()=>endOpen()&&raceTracks().length>0,go:()=>go('race')},
- {k:'t_stars',c:'#ffd45e',ic:tipIc('podium'),a:()=>'Stars are all about speed',
-  b:()=>'Beat a level fast for up to three.',when:()=>S.tut&&totalStars()<3*8,go:()=>go('boards',{from:'menu',focus:'stars'})},
- {k:'t_cards',c:'#c9b8ff',ic:tipIc('card'),a:()=>{const n=cardCount();return'You have '+n+' Power-Up'+(n==1?'':'s')},
-  b:()=>'Play one from Pause in a Story level.',when:()=>cardCount()>0,go:()=>go('cards',{from:'menu'})},
+  b:()=>'It has its own slider',when:()=>true,go:()=>go('settings')},
+ {k:'t_speed',c:'#f0b323',ic:tipMode('speed'),a:()=>'Speed Courses',
+  b:()=>'Race the clock for gold',when:()=>endOpen(),go:()=>go('courses')},
+ {k:'t_endless',c:'#ff7043',ic:tipMode('endless'),a:()=>'Endless Climb',
+  b:()=>'It gets weirder up high',when:()=>endOpen(),go:()=>go('modes')},
+ {k:'t_race',c:'#ff5f6d',ic:tipMode('race'),a:()=>'Race ghost squares',
+  b:()=>S.finale?'Even up THE TOP':'Bots from Easy to Perfect',when:()=>endOpen()&&raceTracks().length>0,go:()=>go('race')},
+ {k:'t_stars',c:'#ffd45e',ic:tipIc('podium'),a:()=>'Stars are for speed',
+  b:()=>'Go fast for up to three',when:()=>S.tut&&totalStars()<3*8,go:()=>go('boards',{from:'menu',focus:'stars'})},
+ {k:'t_cards',c:'#c9b8ff',ic:tipIc('card'),a:()=>{const n=cardCount();return n+' Power-Up'+(n==1?'':'s')+' saved'},
+  b:()=>'Use them from Pause',when:()=>cardCount()>0,go:()=>go('cards',{from:'menu'})},
  {k:'t_field',c:'#7bdc3b',ic:tipQ,a:()=>'What was that thing?',
-  b:()=>'Look it up in the Field Guide.',when:()=>Object.keys(S.meet||{}).length>=4,go:()=>go('field',{from:'menu'})},
+  b:()=>'Check the Field Guide',when:()=>Object.keys(S.meet||{}).length>=4,go:()=>go('field',{from:'menu'})},
  {k:'t_hard',c:'#ec4e63',ic:tipMode('hard'),a:()=>'Reach THE TOP',
-  b:()=>'It unlocks Hard Mode and Marathon.',when:()=>!S.finale&&!!S.tut,go:()=>go('modes')},
+  b:()=>'Unlocks Hard Mode',when:()=>!S.finale&&!!S.tut,go:()=>go('modes')},
 ];
 const REM={done:{},cur:null,t:0,wait:REM_DELAY,tw:TIP_FIRST};
-// THE BANNER LANE, AT THE TOP OF THE SCREEN (the owner's call - the bottom strip read as cut off on a phone).
-// One banner size everywhere, REM_W x REM_H, in one of two places:
-//   MENU        the gap between Button Guide (ends x326) and the three corner keys (start x726). With a focused key's
-//               white ring and its breathe counted those reach about x337 and x718, so the lane is x340..712 and
-//               touches neither. (The old lane started at x152 and sat right on top of Button Guide.)
-//   CLEAR/OVER  centred; nothing above y=63 on either (the clear panel starts at y70, the over panel at y66).
-// The canvas is always 960x540, letterboxed (see fit), so these are the same pixels on a phone and on an iPad.
-const REM_W=372,REM_H=48,REM_R={x:340,y:8,w:REM_W,h:REM_H},REM_RC={x:VW/2-REM_W/2,y:8,w:REM_W,h:REM_H};
-// inside it: the badge's centre, where the words start, the dismiss zone (the right end, behind a hairline), and how
-// wide the words may run - with the open arrow (REM_TW) or without one (REM_TWI)
-const REM_BX=28,REM_TX=54,REM_XW=46,REM_TW=REM_W-REM_TX-REM_XW-24,REM_TWI=REM_W-REM_TX-REM_XW-12;
+// THE TWO LANES. MENU: under More Modes (it ends y378, its focus ring ~386), between the left-hand keys (end x220) and
+// the holiday presents (start x700); the toy square stands just under it. CLEAR/OVER: along the top - nothing above y=63
+// on either (the clear panel starts at y70, the over panel at y66). The canvas is always 960x540, letterboxed (see fit),
+// so these are the same pixels on a phone and on an iPad.
+const REM_R={x:268,y:393,w:424,h:88},REM_RC={x:VW/2-190,y:8,w:380,h:48};
+// the dismiss end's width (menu, run-over), and how wide the words may run on the menu's card, with the open arrow and
+// without one (noteCard's sums) - art/weekly.js measures every line against these
+const REM_XW=58,REM_XWC=46,REM_TW=REM_R.w-87-REM_XW-36,REM_TWI=REM_R.w-87-REM_XW-10;
 function remRect(){return SCR===SCREENS.menu?REM_R:REM_RC}
 // The main menu plus the two "your run is over" screens. Those two are where the owner wanted tips to turn up as well
 // ("sometimes after completing a game"), and neither of them draws anything in the top lane.
-function remOn(){return(SCR===SCREENS.menu||SCR===SCREENS.clear||SCR===SCREENS.over)&&STORE_OK&&!CAL.on} // saving blocked puts its own warning in this lane; nothing over the tilt calibration's shadow
-function remRetire(){if(REM.cur)REM.done[REM.cur.k]=1;REM.cur=null;REM.t=0;REM.wait=REM_DELAY}
+function remOn(){if(!STORE_OK||CAL.on||GUIDE)return false; // saving blocked has its own warning; never over the calibration or the guide
+ if(SCR===SCREENS.menu)return true;return(SCR===SCREENS.clear||SCR===SCREENS.over)&&!(SCR.r&&SCR.r.unl&&SCR.r.unl.length)&&!HOLI.pop.length}
+function remRetire(){if(REM.cur)REM.done[REM.cur.k]=1;REM.cur=null;REM.t=0;REM.dx=0;REM.wait=REM_DELAY}
+function remBusy(){return toasts.length>0&&!toastHeld(toasts[0])} // a toast has the floor
 function remUpd(dt){
- if(!remOn()){if(REM.cur&&REM.t>REM_READ)remRetire();else{REM.cur=null;REM.t=0}return}
- if(REM.cur){REM.t+=dt;if(!REM.cur.when()||REM.t>REM_HOLD+REM_OUT)remRetire();return}
+ if(!remOn()||remBusy()){if(REM.cur&&REM.t>REM_READ)remRetire();else{REM.cur=null;REM.t=0}return}
+ if(REM.cur){REM.t+=dt;if(!REM.cur.when()||REM.t>remHold()+REM_OUT)remRetire();return}
  if((REM.wait-=dt)>0)return;
- const r=REM_RULES.find(q=>!REM.done[q.k]&&q.when());if(r){REM.cur=r;REM.t=0;if(r.once)REM.done[r.k]=1;return}
+ const r=REM_RULES.find(q=>!REM.done[q.k]&&q.when());if(r){REM.cur=r;REM.t=0;if(r.once)REM.done[r.k]=1;noteRing(false);return}
  // nothing time-sensitive to say: maybe a tip, but only after TIP_GAP has passed since the last one
  if((REM.tw-=dt)>0)return;
- const t=pickTip();if(t){REM.cur=t;REM.t=0;REM.tw=TIP_GAP;S.tips=S.tips||{};S.tips[t.k]=(S.tips[t.k]|0)+1;save()}}
+ const t=pickTip();if(t){REM.cur=t;REM.t=0;REM.tw=TIP_GAP;S.tips=S.tips||{};S.tips[t.k]=(S.tips[t.k]|0)+1;save();noteRing(false)}}
 // least-seen first, ties broken at random, so the order is not the same on every install and nobody gets the same two
 // tips for a week while never being told the shop exists
 function pickTip(){const T=S.tips||{};let best=1e9,pool=[];
  for(const q of TIP_RULES){if(REM.done[q.k]||!q.when())continue;const n=T[q.k]|0;
   if(n<best){best=n;pool=[q]}else if(n==best)pool.push(q)}
  return pool.length?pool[Math.floor(Math.random()*pool.length)]:null}
-function remA(){const t=REM.t;return t<REM_IN?ease(t/REM_IN):t>REM_HOLD?1-clamp((t-REM_HOLD)/REM_OUT,0,1):1}
+function remA(){const t=REM.t,H=remHold();return t<REM_IN?ease(t/REM_IN):t>H?1-clamp((t-H)/REM_OUT,0,1):1}
+// a swipe dismisses it: sideways, or off its near edge (down on the menu, up on the run-over screens). Read off the raw
+// finger (uiTouch) or the pointer; a finger that has moved that far is never also a tap (see tEnd).
+function remSwipe(){REM.dx=0;if(!REM.cur||!remOn()||remA()<0.5)return false;
+ const T=uiTouch?{x0:uiTouch.x,y0:uiTouch.y,x:uiTouch.px,y:uiTouch.py}:PTR.down?{x0:PTR.x0,y0:PTR.y0,x:PTR.x,y:PTR.y}:null,g=remRect();
+ if(!T||!inR({x:T.x0,y:T.y0},g))return false;
+ const dir=SCR===SCREENS.menu?1:-1,dx=T.x-T.x0,away=(T.y-T.y0)*dir,side=Math.abs(dx)>=REM_SWIPE;
+ if(Math.abs(dx)>8)REM.dx=dx; // (it follows the finger)
+ if(!side&&away<REM_SWIPE*0.7)return false;
+ REM.fly={r:REM.cur,g,scr:SCR,t0:gtime,dx:side?dx:0,vx:side?Math.sign(dx):0,vy:side?0:dir};remRetire();sfx('move');return true}
 // returns true only when it actually swallowed the tap, so the menu underneath keeps every click that wasn't for it.
 // The right end (behind the hairline) only ever closes it; anywhere else opens what it is about (or, for a tip with
 // nothing to open, just closes it).
 function remTap(){if(!REM.cur||!remOn()||remA()<0.5||!mouse.click)return false;
- const g=remRect();if(mouse.x<g.x||mouse.x>g.x+g.w||mouse.y<g.y||mouse.y>g.y+g.h)return false;
- const r=REM.cur,close=mouse.x>g.x+g.w-REM_XW;remRetire();sfx('click');if(!close&&r.go)r.go();return true}
-// the banner's two type faces: the title in Lilita One (the labels' face), the line in Fredoka (the reading face)
-const REM_FA='bold 17px '+DFONT,REM_FB=14;
-function remFitA(s,w){ctx.font=REM_FA;if(ctx.measureText(s).width<=w)return s;let q=String(s);while(q.length>1&&ctx.measureText(q+'…').width>w)q=q.slice(0,-1);return q+'…'}
-// THE BANNER (2.0). One flat card in the UI KIT's family: a soft shadow, ONE ink outline, a flat navy face - no inner
-// rim, no sheen, no lip, so it reads as a notice and never as one more key. On the left a round badge in the
-// reminder's own colour carries its icon; the title and one plain line sit beside it; a small arrow in the badge colour
-// says "tap to open"; the right end, behind a hairline, is the x. A thin bar along the bottom runs down the time it has
-// left (not under Reduce Motion, where it also just fades in and out instead of sliding down from the top edge).
-function remDraw(){if(!REM.cur||!remOn())return;const r=REM.cur,a=remA(),g=remRect();if(a<=0.01)return;
- const {x,y,w,h}=g,cy=y+h/2,rm=RM(),go=!!r.go,P=(uiTouch&&!uiTouch.moved)?{x:uiTouch.px,y:uiTouch.py}:PTR.down?PTR:null,
-  dn=!!P&&a>=0.5&&inR(P,g),dx=dn&&P.x>x+w-REM_XW;
- ctx.save();ctx.globalAlpha=a;if(!rm)ctx.translate(0,-(1-a)*12);
- ctx.fillStyle='rgba(10,6,26,.24)';rr(x,y+4,w,h,14);ctx.fill();
- ctx.fillStyle=INK;rr(x-2.5,y-2.5,w+5,h+5,16.5);ctx.fill();
- ctx.fillStyle=dn&&!dx?'#342b5e':'#272046';rr(x,y,w,h,14);ctx.fill();
- ctx.fillStyle=r.c;ctx.beginPath();ctx.arc(x+REM_BX,cy,17,0,7);ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.stroke();
- r.ic(x+REM_BX,cy);
- const tw=go?REM_TW:REM_TWI;
- ctx.font=REM_FA;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle='#ffffff';ctx.fillText(remFitA(r.a(),tw),x+REM_TX,y+16);
- txt(fitStr(r.b(),tw,REM_FB),x+REM_TX,y+33,REM_FB,'#cfc9e6','left',false);
- ctx.lineCap='round';ctx.lineJoin='round';
- if(go){const ax=x+w-REM_XW-14;ctx.strokeStyle=r.c;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(ax-3.5,cy-7);ctx.lineTo(ax+3.5,cy);ctx.lineTo(ax-3.5,cy+7);ctx.stroke()}
- ctx.fillStyle='rgba(255,255,255,.14)';ctx.fillRect(x+w-REM_XW,y+10,1.5,h-20);
- const cx=x+w-REM_XW/2+1;if(dx){ctx.fillStyle='rgba(255,255,255,.14)';ctx.beginPath();ctx.arc(cx,cy,15,0,7);ctx.fill()}
- ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(cx-5.5,cy-5.5);ctx.lineTo(cx+5.5,cy+5.5);ctx.moveTo(cx+5.5,cy-5.5);ctx.lineTo(cx-5.5,cy+5.5);ctx.stroke();
- ctx.lineCap='butt';ctx.lineJoin='miter';
- if(!rm){const k=1-clamp((REM.t-REM_IN)/(REM_HOLD-REM_IN),0,1);if(k>0){ctx.save();rr(x,y,w,h,14);ctx.clip();ctx.globalAlpha=a*0.5;ctx.fillStyle=r.c;ctx.fillRect(x,y+h-3,w*k,3);ctx.restore()}}
- ctx.restore()}
+ const g=remRect();if(!inR(mouse,g))return false;
+ const r=REM.cur,close=mouse.x>g.x+g.w-(g===REM_R?REM_XW:REM_XWC);remRetire();sfx('click');if(!close&&r.go)r.go();return true}
+// The menu's square plays behind this lane, and a quick tap on him opens the tilt calibration. A tap on a card is the
+// card's, so it is aged out of that "quick tap" test first (capture phase: this runs before the square's own listener).
+addEventListener('pointerup',e=>{if(SCR===SCREENS.menu&&((REM.cur&&remOn())||(toasts.length&&toasts[0].v))&&inR(tpos(e),REM_R))PTR.t0=-1e9},true);
+// the card's title face and line size on the menu (art/weekly.js measures every reminder with them)
+const REM_FA='bold 25px '+DFONT,REM_FB=17;
+// the banner is noteCard in the rule's colour: its icon in the badge, an arrow when a tap opens something, the x end,
+// and a thin bar running down the time it has left
+function remCard(r,g,o){noteCard(g,Object.assign({from:g===REM_R?1:-1,col:r.c,title:r.a(),line:r.b(),icon:s=>r.ic(0,0,s),go:!!r.go,x:g===REM_R?REM_XW:REM_XWC},o))}
+function remDraw(){const F=REM.fly;if(F){const u=(gtime-F.t0)/0.22;if(u>=1||u<0||RM()||F.scr!==SCR)REM.fly=null;else remCard(F.r,F.g,{v:9,a:1-u,sx:F.dx+F.vx*u*240,sy:F.vy*u*70})}
+ if(!REM.cur||!remOn())return;const g=remRect(),H=remHold(),P=(uiTouch&&!uiTouch.moved)?{x:uiTouch.px,y:uiTouch.py}:PTR.down?PTR:null,
+  dn=!!P&&remA()>=0.5&&inR(P,g);
+ remCard(REM.cur,g,{v:REM.t,a:REM.t>H?remA():1,dn,dx:dn&&P.x>g.x+g.w-(g===REM_R?REM_XW:REM_XWC),sx:REM.dx||0,bar:1-clamp((REM.t-REM_IN)/(H-REM_IN),0,1)})}
 
 // ================= FIRST-ENCOUNTER TIPS =================
 // The list (MEET) and why it exists are up by the tutorial. This is the machinery:
@@ -10281,7 +10377,7 @@ function meetOv(k,pl){const x=pl.x+8,y=pl.y+8;ctx.save();ctx.lineCap='round';
 
 // ================= SCREENS =================
 let SCR=null,fadeA=1,gtime=0;
-function go(name,arg){UIA.t0=gtime;BTN.clear();if(SCREENS[name]!==SCR)tReset();if(SCR&&SCR===SCREENS.wheel&&SCREENS[name]!==SCR&&S.wpend)claimPrize();tapBlock=performance.now()+220;SCR=SCREENS[name];UI.selId=null;UI.hit=null;UI.clickId=null;UI.kb=false;UI.prev=[];UI.list=[];fadeA=0.85;mouse.moved=false;MBG.n++;SLD.id=null;if(SCR.enter)SCR.enter(arg)}
+function go(name,arg){UIA.t0=gtime;BTN.clear();if(SCREENS[name]!==SCR)tReset();if(SCR&&SCR===SCREENS.wheel&&SCREENS[name]!==SCR&&S.wpend)claimPrize();tapBlock=performance.now()+220;SCR=SCREENS[name];UI.selId=null;UI.hit=null;UI.clickId=null;UI.kb=false;UI.prev=[];UI.list=[];fadeA=0.85;mouse.moved=false;MBG.n++;SLD.id=null;noteScreen(name,arg);if(SCR.enter)SCR.enter(arg)}
 function backBtn(){button('back',20,18,110,42,'< Back',{fs:18})}
 // ---- MENU BACKDROPS -------------------------------------------------------------------------------------------
 // The menu backdrop varies between visits instead of every screen owning one fixed world for ever ("click shop, then
@@ -10420,8 +10516,7 @@ const PEN={x:0,y:0,w:VW,h:VH},
  WHL_R={x:834,y:360,w:116,h:128},DOT=58,DOTY=18,
  // WEEKLY CLIMB: beside PLAY, in the band right of it that nothing else uses - the wordmark's ink ends above y195,
  // the corner keys' name chip at y110, the Prize Wheel's pulse ring starts at y363, and PLAY's focus ring and breathe
- // reach x~668. Same height band as PLAY (centred on it), right edge level with the gear's. The left band is the
- // toasts' lane (TOAST_MEN), so the two never meet either.
+ // reach x~668. (Notifications have the middle-bottom, under More Modes: see REM_R.)
  WEEK_R={x:34,y:314,w:186,h:44}; // (owner: the big card beside PLAY was "so big and random" - it lives in the left stack now, sized like Leaderboards)
 // ---- THE PRIZE WHEEL, AS CORNER FURNITURE ----------------------------------------------------------------------
 // A real wheel standing in the bottom-right of the scene, deliberately running off the right edge of the screen so it
@@ -10509,7 +10604,7 @@ const GUIDE_STEPS=[
 let GUIDE=null;
 function guideStart(){GUIDE={i:0,t:0,L:GUIDE_STEPS.filter(q=>(q[0]=='menu'||endOpen())&&(q[1]!='holiday'||holiOn())),skip:null};guideGo()}
 function guideGo(){const q=GUIDE&&GUIDE.L[GUIDE.i];if(!q)return guideEnd();GUIDE.t=0;GUIDE.skip=null;if(SCR!==SCREENS[q[0]])go(q[0])}
-function guideNext(){if(!GUIDE)return;GUIDE.i++;if(GUIDE.i>=GUIDE.L.length){guideEnd();toast('That’s everything!','Tap Button Guide any time to see it again','info')}else guideGo()}
+function guideNext(){if(!GUIDE)return;GUIDE.i++;if(GUIDE.i>=GUIDE.L.length){guideEnd();toast('That’s everything!','Button Guide shows it again','good')}else guideGo()}
 function guideEnd(){GUIDE=null;if(SCR!==SCREENS.menu)go('menu')}
 // runs before the screen's own update; true = the guide owns this frame's input
 function guideUpd(dt){if(!GUIDE)return false;const q=GUIDE.L[GUIDE.i];if(!q||SCR!==SCREENS[q[0]])return false;GUIDE.t+=dt;
@@ -10638,7 +10733,7 @@ SCREENS.menu={enter(){musicPlay(0);lbSync();if(!this.b)this.b={x:480,y:VH-28,vx:
   const w=txtW(this.bl,16)+30,h=38,below=b.y-28-h-16<6;
   const bx=clamp(b.x-w/2,10,VW-10-w),by=below?b.y+30+16:b.y-28-16-h;
   const hits=q=>bx<q.x+q.w&&q.x<bx+w&&by-6<q.y+q.h&&q.y<by+h+6;
-  if(UI.prev.some(hits)||(REM.cur&&remOn()&&remA()>0.05&&hits(remRect())))return;
+  if(UI.prev.some(hits)||(REM.cur&&remOn()&&remA()>0.05&&hits(remRect()))||(toasts.length&&toasts[0].v&&hits(REM_R)))return;
   // pop in over ~0.15s, hold, fade out over the last 0.4s. Both are measured off THIS line's own hold (bh).
   const k=RM()?1:clamp(((this.bh||3.6)-this.bt)*7,0,1),sc=RM()?1:0.7+0.3*Math.min(1,k*1.6);
   ctx.save();ctx.globalAlpha=clamp(this.bt<0.4?this.bt/0.4:k,0,1);ctx.translate(bx+w/2,by+h/2);ctx.scale(sc,sc);ctx.translate(-w/2,-h/2);
@@ -11348,15 +11443,35 @@ function resRewards(L,y,t,t0,dur){const a=resA(t,t0);if(a<=0||!L.length)return;c
 function resHead(s,col,sub,y,t,size){const rm=RM(),k=rm?1:0.72+0.28*eob(t/0.42);let fs=size||50;if(dW(s,fs)>700)fs=Math.floor(fs*700/dW(s,fs));
  ctx.save();ctx.globalAlpha*=rm?1:clamp(t/0.16,0,1);ctx.translate(VW/2,y);ctx.scale(k,k);display(s,0,0,fs,col);ctx.restore();
  if(sub){ctx.save();ctx.globalAlpha*=rm?1:resA(t,0.12,0.3);txt(fitStr(sub,560,18),VW/2,y+fs*0.5+20,18,'#ece9f8','center');ctx.restore()}}
+// UNLOCKED: what the run earned (see earned()), a gold band at the foot of the card - up to three, each with its
+// picture big and wiggling as the row lands; more than three and the third place counts the rest
+const UNL_H=78,UNL_AT=1.9;
+function unlRow(L,t){return{h:UNL_H,draw:y=>{const a=resA(t,UNL_AT,0.32);if(a<=0)return;const rm=RM(),x=VW/2-RES_W/2+14,w=RES_W-28,by=y+13,bh=62,cy=by+35;
+ ctx.save();ctx.globalAlpha*=Math.min(1,a*2.5);if(!rm){const k=0.7+0.3*eob(a);ctx.translate(VW/2,cy);ctx.scale(k,k);ctx.translate(-VW/2,-cy);
+  ctx.strokeStyle='rgba(255,212,94,'+(0.2+0.2*Math.sin(gtime*5))+')';ctx.lineWidth=7;rr(x-6,by-6,w+12,bh+12,20);ctx.stroke()}
+ ctx.fillStyle=INK;rr(x-2.5,by-2.5,w+5,bh+5,16.5);ctx.fill();ctx.fillStyle=UIC.gold;rr(x,by,w,bh,14);ctx.fill();
+ const slots=Math.min(3,L.length),n=L.length>3?2:L.length,sw=w/slots,I=L.filter(u=>u.ic).concat(L.filter(u=>!u.ic)); // (new items first)
+ for(let i=0;i<n;i++){const u=I[i],room=sw-70,ns=dFit(u.n,20,room),ss=fitPx(u.s,14,room),gw=52+Math.max(dW(u.n,ns),txtW(u.s,ss)),gx=x+sw*i+(sw-gw)/2;
+  ctx.save();ctx.translate(gx+22,cy);if(!rm)ctx.rotate(noteWiggle(Math.max(0,t-UNL_AT-i*0.15)));
+  ctx.fillStyle='#1f1848';ctx.beginPath();ctx.arc(0,0,22,0,7);ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.stroke();noteIcon(u.ic,'ach',15);ctx.restore();
+  dtxt(u.n,gx+52,cy-9,ns,INK,'left');txt(u.s,gx+52,cy+13,ss,'#4a360a','left',false)}
+ if(L.length>3)dtxt('+'+(L.length-n)+' more',x+sw*2.5,cy,20,INK);
+ const pw=pillW('UNLOCKED',14);ctx.fillStyle=INK;rr(x+14,by-15.5,pw+4,29,14.5);ctx.fill();resPill('UNLOCKED',x+16+pw/2,by-1,'#ffffff',14);
+ ctx.restore()}}}
+// the row's own chime, as it lands
+function unlTick(){const r=isResScr(SCR)&&SCR.r;if(r&&r.unl&&r.unl.length&&!r.unlRang&&(RM()||SCR.t>=UNL_AT)){r.unlRang=1;sfx('chime');haptic('select')}}
 // the whole board: the headline block, then a card holding the rows ({h, draw(y)} - y is the row's top), then the
 // keys under it. The stack is centred in the band below the reminder lane (y 60 - see REM_RC) and above the bottom.
-function resBoard(o){const HH=o.sub?92:70,pad=10;let ch=pad*2;for(const r of o.rows)ch+=r.h;
- const tot=HH+ch+RES_KG+RES_KH,top=Math.round(Math.max(58,60+(472-tot)/2)),cy=top+HH,x=VW/2-RES_W/2;
- resHead(o.head,o.hc,o.sub,top+28,o.t,o.hs);
+function resBoard(o){const U=SCR.r&&SCR.r.unl,rows=U&&U.length?o.rows.concat(unlRow(U,o.t)):o.rows;
+ let HH=o.sub?92:70,pad=10,KG=RES_KG,ch=pad*2,hs=o.hs;for(const r of rows)ch+=r.h;
+ // an UNLOCKED row can make a board too tall for the screen: the headline, the padding and the gap give a little back
+ const tight=rows!==o.rows&&HH+ch+KG+RES_KH>476;if(tight){HH-=12;ch-=10;pad=5;KG=12;hs=(hs||50)-6}
+ const tot=HH+ch+KG+RES_KH,top=Math.round(Math.max(58,60+(472-tot)/2)),cy=top+HH,x=VW/2-RES_W/2;
+ resHead(o.head,o.hc,o.sub,top+(tight?24:28),o.t,hs);
  const rm=RM(),k=rm?1:eob(o.t/0.42);ctx.save();ctx.globalAlpha*=rm?1:clamp(o.t/0.2,0,1);ctx.translate(0,(1-k)*-36);
  resCard(x,cy,RES_W,ch,o.acc,o.fill);if(HOLI.look){xmasDraw('holly',x+30,cy+10,26,{rot:-0.5});xmasDraw('holly',x+RES_W-30,cy+10,26,{flip:1,rot:0.5})} // (HOLIDAY DECOR)
- let y=cy+pad;for(const r of o.rows){r.draw(y);y+=r.h}ctx.restore();
- return cy+ch+RES_KG}
+ let y=cy+pad;for(const r of rows){r.draw(y);y+=r.h}ctx.restore();
+ return cy+ch+KG}
 // the keys, in a centred row; `first` is drawn first so it is the one focused on arrival
 function resKeys(y,L,first){let W=-RES_KG+2;for(const k of L)W+=k[2]+RES_KG-2;let x=VW/2-W/2;const at=[];
  for(const k of L){at.push([k,x]);x+=k[2]+RES_KG-2}
@@ -11427,7 +11542,7 @@ SCREENS.clear={enter(r){this.r=r;this.t=0;this.pl=[0,0,0];this.sf={};FX.length=0
   updParts(FX,dt);if(this.t>0.3)uiNav(this);if(pressed.RST)this.onBtn('retry');else if(pressed.ESC)this.onBtn('levels')},
  // THE LEVEL CLEAR: headline, then the stars stamping down one by one (clearStar), then TIME / FALLS / JUMPS / GEMS
  // tiles, the record moments as pills, and the coins counting up - each beat after the last (see RESULTS BOARDS).
- draw(){winBack(.6);const r=this.r,t=resNow(this),T=this.t,rmc=RM(),story=r.mode=='story',hard=r.mode=='hard';
+ draw(){winBack(.6);const r=this.r,t=resNow(this),T=this.t,rmc=RM(),story=r.mode=='story',hard=r.mode=='hard',U=!!(r.unl&&r.unl.length);
   // the record moments: the same three chips the old stat rows carried, with the same rules (a Power Card run is
   // NOT RANKED and earns neither a best nor FLAWLESS)
   const pills=[];if(r.usedCard)pills.push(['NOT RANKED','#ffb35c']);else{if(r.bestT)pills.push(['NEW BEST TIME','#7bdc3b']);else if(r.time<=r.par)pills.push(['BEAT THE TARGET','#7bdc3b']);if(r.deaths==0)pills.push(['FLAWLESS','#7bdc3b'])}
@@ -11435,17 +11550,17 @@ SCREENS.clear={enter(r){this.r=r;this.t=0;this.pl=[0,0,0];this.sf={};FX.length=0
   const tiles=[['TIME',fmtT(r.time),null,'target '+fmtT(r.par)],['FALLS',''+r.deaths],['JUMPS',''+r.jumps]];
   if(story)tiles.push(['GEMS',gotG+' / '+r.gt,'#5ff4ff',r.newGems?'+'+r.newGems+' new':null,'#7bdc3b']);
   const rew=[['coin',r.coins,'coins','#ffd45e']];if(r.bonus)rew.push(['gem',r.bonus,'bonus gems','#5ff4ff']);
-  const rows=[{h:88,draw:y=>{
+  const rows=[{h:U?76:88,draw:y=>{
     if(story){const labs=starCuts(LEVELS[r.i]).map(x=>'Under '+cutTxt(x));this.sp=[];
-     for(let s=0;s<3;s++){const x=VW/2+(s-1)*112,sy=y+35,on=r.stars[s]&&(rmc||this.pl[s]);this.sp.push([x,sy+(rmc?0:(1-eob(T/0.42))*-36)]);
+     for(let s=0;s<3;s++){const x=VW/2+(s-1)*112,sy=y+(U?30:35),on=r.stars[s]&&(rmc||this.pl[s]);this.sp.push([x,sy+(rmc?0:(1-eob(T/0.42))*-36)]);
       if(on&&!rmc)clearStar(x,sy,T-0.55-s*0.38,!!r.newStars[s]);else star5(x,sy,26,on?'#ffd45e':'rgba(255,255,255,.1)',on?'#b8860b':'rgba(255,255,255,.18)',3);
-      txt(labs[s],x,sy+44,14,on?'#ffffff':'#8a87a0','center',false);
+      txt(labs[s],x,sy+(U?37:44),14,on?'#ffffff':'#8a87a0','center',false);
       if(on&&r.newStars[s]){const a=rmc?1:resA(T,0.68+s*0.38,0.2);if(a>0){ctx.save();ctx.globalAlpha*=a;resPill('NEW',x+50,sy-24,'#7bdc3b',13);ctx.restore()}}}}
-    else skull(VW/2,y+42,54,'#ff5c6c')}},
-   {h:14,draw:y=>resRule(y+5)},
-   {h:80,draw:y=>resTiles(tiles,y+38,t,1.3)}];
-  if(pills.length)rows.push({h:36,draw:y=>resPills(pills,y+17,t,1.65)});
-  rows.push({h:40,draw:y=>resRewards(rew,y+20,t,1.85,0.45)});
+    else skull(VW/2,y+(U?36:42),U?48:54,'#ff5c6c')}},
+   {h:U?4:14,draw:y=>resRule(y+(U?0:5))},
+   {h:U?72:80,draw:y=>resTiles(tiles,y+(U?33:38),t,1.3)}];
+  if(pills.length)rows.push({h:U?30:36,draw:y=>resPills(pills,y+(U?14:17),t,1.65)});
+  rows.push({h:U?32:40,draw:y=>resRewards(rew,y+(U?16:20),t,1.85,0.45)});
   // the very first clear is the only time the game explains what the coins it just handed you are for
   if(cTip)rows.push({h:20,draw:y=>{ctx.save();ctx.globalAlpha*=resA(t,2.2);txt('Coins buy skins in the Shop.',VW/2,y+8,14,'#d8d5ea','center',false);ctx.restore()}});
   const ky=resBoard({head:hard?'HARD CLEAR!':'LEVEL CLEAR!',hc:hard?'#ff5c6c':'#ffd45e',sub:lvTitle(r.i,'  ·  '),acc:hard?'#ff5c6c':themeOf().acc,t:T,rows});
@@ -11556,9 +11671,9 @@ SCREENS.revive={enter(){this.t=0;this.arm=-9;UI.selId='skip'},
   if(!busy)button('skip',VW/2-120,y+h-70,240,48,'See results',{fs:21})},
  onBtn(id){if(id=='skip')return endEndless();
   const ok=()=>SCR===SCREENS.revive&&G&&G.mode=='endless'&&G.player&&G.player.dead&&!G.endSaved;
-  if(id=='userev'){if((S.rev|0)<1||!ok())return;S.rev--;save();reviveRun();reviveResume();toast('Revive used',S.rev?(S.rev+' left'):'That was your last one','info');return}
+  if(id=='userev'){if((S.rev|0)<1||!ok())return;S.rev--;save();reviveRun();reviveResume();toast('Revive used',S.rev?(S.rev+' left'):'That was your last one','info','revive');return}
   if(id=='buyrev'){if(gtime-this.arm>=3){this.arm=gtime;sfx('click');return}
-   this.arm=-9;if(buyRev(1)){sfx('buy');toast('+1 Revive','Tap Use a Revive to keep climbing','ach')}else sfx('no');UI.selId='skip';return}
+   this.arm=-9;if(buyRev(1)){sfx('buy');toast('+1 Revive','Tap Use a Revive','ach','revive')}else sfx('no');UI.selId='skip';return}
   if(id=='adrev')adClaim('rev',()=>{if(ok()){reviveRun();reviveResume()}})}};
 // straight back into the climb, the way cardsResume does it: no fade, no loading beat, and a tap guard so the finger that
 // pressed the key can't carry over into a jump
@@ -11576,13 +11691,13 @@ SCREENS.over={enter(r){this.r=r;this.t=0;this.sf={};FX.length=0;musicPlay(0);if(
   // say WHY a replay paid fewer gems than it picked up, so a 0 never looks like a bug
   if(r.daily&&r.gemsRaw>r.gems)notes.push(["You already got this week’s gems - climb higher for more",'#b9b4d2']);
   if(r.rollover)notes.push(['New Weekly tower ready!','#ffd45e']);
-  const rows=[{h:122,draw:y=>{txt('YOU CLIMBED',VW/2,y+12,15,'#a9a4c4','center',false);
-     const fs=dFit(hs,92,RES_W-80),cu=RM()?1:ease(clamp(t/1,0,1)),k=RM()?1:0.6+0.4*eob(t/0.5),w=dW(hs,fs);
-     ctx.save();ctx.translate(VW/2,y+70);ctx.scale(k,k);dtxt(fmtN(Math.round((r.h|0)*cu))+'m',-w/2,0,fs,'#ffd45e','left');ctx.restore()}},
+  const U=!!(r.unl&&r.unl.length),rows=[{h:U?104:122,draw:y=>{txt('YOU CLIMBED',VW/2,y+(U?10:12),15,'#a9a4c4','center',false);
+     const fs=dFit(hs,U?74:92,RES_W-80),cu=RM()?1:ease(clamp(t/1,0,1)),k=RM()?1:0.6+0.4*eob(t/0.5),w=dW(hs,fs);
+     ctx.save();ctx.translate(VW/2,y+(U?60:70));ctx.scale(k,k);dtxt(fmtN(Math.round((r.h|0)*cu))+'m',-w/2,0,fs,'#ffd45e','left');ctx.restore()}},
    // a revived run says so in the same place a NEW BEST would go, in the Power-Up runs' NOT RANKED orange (see saveEndless)
-   {h:40,draw:y=>{if(r.revived)resPills([['NOT RANKED · revived','#ffb35c']],y+18,t,1.15);else if(r.best&&r.h>0)resPills([['NEW BEST','#7bdc3b']],y+18,t,1.15);else{ctx.save();ctx.globalAlpha*=resA(t,1.0);txt((r.daily?'Best this week  ':'Your best  ')+fmtN(r.bestV|0)+'m',VW/2,y+18,17,'#c9c5dc','center',false);ctx.restore()}}},
-   {h:14,draw:y=>resRule(y+4)},
-   {h:48,draw:y=>resRewards(rew,y+24,t,1.4,0.5)}];
+   {h:U?34:40,draw:y=>{if(r.revived)resPills([['NOT RANKED · revived','#ffb35c']],y+(U?15:18),t,1.15);else if(r.best&&r.h>0)resPills([['NEW BEST','#7bdc3b']],y+(U?15:18),t,1.15);else{ctx.save();ctx.globalAlpha*=resA(t,1.0);txt((r.daily?'Best this week  ':'Your best  ')+fmtN(r.bestV|0)+'m',VW/2,y+(U?15:18),17,'#c9c5dc','center',false);ctx.restore()}}},
+   {h:U?4:14,draw:y=>resRule(y+(U?0:4))},
+   {h:U?38:48,draw:y=>resRewards(rew,y+(U?19:24),t,1.4,0.5)}];
   if(notes.length)rows.push({h:notes.length*22+4,draw:y=>{ctx.save();ctx.globalAlpha*=resA(t,1.7);notes.forEach((l,i)=>txt(l[0],VW/2,y+10+i*22,15,l[1],'center',false));ctx.restore()}});
   const ky=resBoard({head:r.daily?'WEEKLY CLIMB':'ENDLESS CLIMB',hc:'#ffffff',acc:'#ffd45e',t:this.t,rows,hs:46});
   resKeys(ky,[['again',r.rollover?'New Tower':'Climb Again',190,{ic:'restart'}],['lbd','Leaderboard',190,{bg:'#ffe9a8',ic:'podium'}],['menu','Back',190]],'again');
@@ -12223,12 +12338,12 @@ SCREENS.shop={enter(){this.pSel=null;this.iSel=null;// Ask the App Store for the
    if(c.p){if(!buyProduct(c.p.id))noNativeBuy();return}
    // Revives ride the gem-item confirm as {n, cost, rv} - see revPanel - and are paid through buyRev, the death screen's
    // own buy, so the price and the REV_MAX cap are checked in exactly one place
-   if(c.it&&c.it.rv){const k=c.it.rv;if(buyRev(k)){sfx('buy');confetti(30);toast('+'+c.it.n,'Use '+(k>1?'them':'it')+' when you fall in Endless','ach');this.msg='Bought '+c.it.n+'!'}
+   if(c.it&&c.it.rv){const k=c.it.rv;if(buyRev(k)){sfx('buy');confetti(30);toast('+'+c.it.n,'For when you fall in Endless','ach','revive');this.msg='Bought '+c.it.n+'!'}
     else{sfx('no');this.msg=(S.rev|0)+k>REV_MAX?'You can hold '+REV_MAX+' Revives':'Not enough gems'}this.mt=1.5;return}
    const it=c.it,coin=!!it.coins,amt=coin?it.coins:it.cost;
    if((coin?S.coins:S.bank)<amt){sfx('no');this.msg=coin?'Not enough coins':'Not enough gems';this.mt=1.5;return}
    if(coin)S.coins-=amt;else S.bank-=amt;
-   S.own[it.id]=1;S.eq[it.cat]=it.id;sfx('buy');confetti(40);toast(it.n+' unlocked!','Equipped','ach');grant('shop');save();this.msg='Bought '+it.n+'!';this.mt=1.5;return}
+   S.own[it.id]=1;S.eq[it.cat]=it.id;sfx('buy');confetti(40);toast(it.n+' unlocked!','Equipped','ach','item:'+it.id);grant('shop');save();this.msg='Bought '+it.n+'!';this.mt=1.5;return}
   if(this.cf)return;
   if(id=='back')return go('menu');if(id=='pick'){const dp=dailyPickItem();if(dp){this.cat=dp.cat;this.sub='all';this.pg=shopPageOf(dp.cat,'all',dp.id);this.clr();UI.selId='it_'+dp.id;this.iSel={cat:dp.cat,id:dp.id}}return}
   // the filter is KEPT across Skins/Hats/Trails - you stay on OWNED (or PACKS) while you flick between them
@@ -12248,7 +12363,7 @@ SCREENS.shop={enter(){this.pSel=null;this.iSel=null;// Ask the App Store for the
   if(id=='rv'){this.pSel={cat:this.cat,rv:1};return} // the Revive row only opens its panel (revPanel); the buys are in there
   if(id=='rv_1'||id=='rv_3'){const k=id=='rv_1'?1:REV_PACK[0];if(!canBuyRev(k)){sfx('no');return}
    return this.ask({it:{n:k==1?'1 Revive':k+' Revives',cost:revCost(k),rv:k}})}
-  if(id=='adgems'){adClaim('gems',()=>{S.bank+=AD_GEMS;S.earned+=AD_GEMS;sfx('buy');toast('+'+AD_GEMS+' gems',clubOn()?'Club perk':'Thanks for watching','ach')});return}
+  if(id=='adgems'){adClaim('gems',()=>{S.bank+=AD_GEMS;S.earned+=AD_GEMS;sfx('buy');toast('+'+AD_GEMS+' gems',clubOn()?'Club perk':'Thanks for watching','ach','gem')});return}
   if(id=='buytix'){if(buyTix()){sfx('buy');this.msg='+1 spin ticket';this.mt=1.5}else{sfx('no');this.msg='Not enough coins';this.mt=1.5}return}
   if(id=='devclub'){setClub(!clubOn());this.msg=clubOn()?'DEV: Club active':'DEV: Club off';this.mt=1.5;return}if(id=='terms')return openURL('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/');if(id=='manage'){try{if(window.HopNative&&HopNative.manageSubscriptions)return HopNative.manageSubscriptions()}catch(e){}return openURL('https://apps.apple.com/account/subscriptions')}if(id=='privacy')return openURL('https://l3dprints26.github.io/hopscraper/privacy.html');
   if(id.startsWith('playw_')){playBonusWorld(+id.slice(6));return}
@@ -12890,11 +13005,11 @@ SCREENS.wheel={rot:{r:0,p:0},last:{r:null,p:null},prem:false,pa:0,pv:0,multi:nul
    if(!this.prem){if(!S.dev&&S.tix<=0)return;if(!S.dev)S.tix--;S.spun=1;save();this.startSpin(false,awardWheel);return}
    return this.spinPremium()}
   if(id=='m_yes'){this.modal=null;if(!S.dev)S.bank-=PWHEEL_COST;this.startSpin(true,awardPremium);return}
-  if(id=='buytix'){if(buyTix()){sfx('buy');toast('+1 spin ticket',fmtN(TIX_COST)+' coins exchanged','ach')}else sfx('no');return}
+  if(id=='buytix'){if(buyTix()){sfx('buy');toast('+1 spin ticket',fmtN(TIX_COST)+' coins exchanged','ach','tix')}else sfx('no');return}
   // the ad's reward IS a ticket (saved before anything turns, so it can never be lost), spent at once on a real spin if
   // the free wheel is still sitting idle in front of the player - the same honest spin a ticket always buys
   if(id=='adspin')return adClaim('spin',()=>{S.tix++;const W=SCREENS.wheel;save();
-   if(SCR===W&&!W.prem&&!W.spin&&!W.multi&&!W.rev&&!W.modal)W.onBtn('spin');else toast('+1 spin ticket',clubOn()?'Club perk':'Thanks for watching','ach')})}};
+   if(SCR===W&&!W.prem&&!W.spin&&!W.multi&&!W.rev&&!W.modal)W.onBtn('spin');else toast('+1 spin ticket',clubOn()?'Club perk':'Thanks for watching','ach','tix')})}};
 
 // ================= LEADERBOARDS =================
 // ONE MODEL, already shaped like an online board: every entry is {id, your value, your rank}. `id` is EXACTLY the
@@ -12920,7 +13035,7 @@ function gcOn(){return!!(window.HopNative&&HopNative.showBoard)}
 function lbRank(id){return LBR[id]||null}
 // "you should be able to see only the leaderboard per mode": every mode's result screen (and the boards screen) opens
 // THAT mode's board. In the app it is Apple's Game Center board for it; on the web, this screen focused on it.
-function gcHelp(){toast('Sign in to Game Center','Settings app > Game Center > sign in','info')}
+function gcHelp(){toast('Sign in to Game Center','Settings app > Game Center','info','podium',{now:1})}
 function openBoard(id,from){if(gcOn()&&HopNative.boardTop)return go('board',{id,from});if(gcOn()){HopNative.showBoard(id).then(ok=>{if(!ok)gcHelp()},gcHelp);return}go('boards',{from,focus:id})}
 // every saved best goes to Game Center once a launch - it keeps only the best, so a repeat costs nothing, and records
 // set before the boards existed (or offline) still get there
@@ -13810,7 +13925,7 @@ SCREENS.field={tab:0,enter(a){this.from=(a&&a.from)||'settings';this.open=null;t
   if(id.startsWith('ft')){this.tab=+id.slice(2);return}
   if(id.startsWith('fe')){const e=MEET[+id.slice(2)];if(S.meet[e.k]){this.open=e;sfx('check')}else{this.mt=1.8;sfx('no')}return}
   if(id=='fmeet'){S.set.meet=meetOn()?0:1;save();return}
-  if(id=='freset'){if(!this.conf){this.conf=1;this.confT=gtime;return}S.meet={};save();this.conf=0;toast('Tips are back on the way','Each card shows up again the next time you meet it','info')}},
+  if(id=='freset'){if(!this.conf){this.conf=1;this.confT=gtime;return}S.meet={};save();this.conf=0;toast('Tips are back','They show as you meet things','good')}},
  draw(){menuBG();ctx.fillStyle='rgba(10,8,22,.6)';ctx.fillRect(0,0,VW,VH);MEETPIC_N=0;
   if(this.open){ctx.fillStyle='rgba(8,6,18,.6)';ctx.fillRect(0,0,VW,VH);meetCard(this.open,VW/2,VH/2,{foot:'Tap anywhere to close',fa:1});return}
   const met=MEET.filter(e=>S.meet[e.k]).length;
@@ -14438,10 +14553,10 @@ SCREENS.rdone={enter(r){this.r=r;this.t=0;this.sf={};FX.length=0;musicPlay(7);if
  draw(){drawWorld();ctx.fillStyle='rgba(12,10,26,.55)';ctx.fillRect(0,0,VW,VH);const r=this.r,t=resNow(this),x0=VW/2-RES_W/2,w=RES_W,n=r.rows.length;
   const best=r.rows[0].t,pills=[];
   if(r.pb)pills.push([r.prev?'NEW BEST RUN':'SAVED AS YOUR GHOST','#7bdc3b']);
-  const notes=[];if(r.pb&&r.prev)notes.push('Was '+fmtT(r.prev));if(r.pace!=null)notes.push('Rival pace now '+fmtT(r.pace)+' (your last '+Math.min(5,raceRuns(r.key))+')');
+  const U=!!(r.unl&&r.unl.length),notes=[];if(r.pb&&r.prev&&!U)notes.push('Was '+fmtT(r.prev));if(r.pace!=null&&!U)notes.push('Rival pace now '+fmtT(r.pace)+' (your last '+Math.min(5,raceRuns(r.key))+')');
   const tList=0.35,tFoot=tList+n*0.07+0.3,
    // row height: as roomy as the screen allows for this many racers (THE TOP has six), so the keys never leave the screen
-   foot=(r.coins||pills.length?44:0)+(notes.length?notes.length*20+4:0),rh=Math.max(30,Math.min(46,Math.floor((474-92-RES_KG-RES_KH-20-4-14-foot)/n)));
+   foot=(r.coins||pills.length?44:0)+(notes.length?notes.length*20+4:0),rh=Math.max(U?28:30,Math.min(46,Math.floor((474-92-RES_KG-RES_KH-20-4-14-foot-(U?UNL_H-28:0))/n)));
   const rows=[{h:n*rh+4,draw:y=>r.rows.forEach((q,i)=>{const a=resA(t,tList+i*0.07,0.26);if(a<=0)return;const cy=y+i*rh+rh/2,me=q.r.me;
      ctx.save();ctx.globalAlpha*=a;if(!RM())ctx.translate((1-eob(a))*-24,0);
      if(me){ctx.fillStyle='rgba(255,212,94,.14)';rr(x0+14,cy-rh/2+3,w-28,rh-6,10);ctx.fill();ctx.fillStyle='#ffd45e';rr(x0+14,cy-rh/2+3,5,rh-6,2.5);ctx.fill()}
@@ -14597,7 +14712,9 @@ s64:{h:'1qzqkfg',o:5.992,p:42,b:[[5.992,'w%la%r^z|V8d|KU|LU_Cz|O.dDCa|O=z|OHz|RY
 //   TEST B  Big Obstacles  today's jumps; obstacles built so they can't be floated over
 // Both have WALL ASSIST on. Nothing about a playtest run counts (G.mode 'ptest', which no scoring path knows): no stars,
 // records, leaderboard, trophies (the jump/death counters the trophies read are put back), gems, coins or race bots.
-// TO REMOVE IT: delete this block, the lines tagged PLAYTEST in step() (X / WA / ajv / nf / hold / waStep / waSlide - with
+// TO REMOVE IT: delete this block (the gameplay recorder, REC-BEGIN to REC-END, is inside it), the R= line in
+// updAsteroids (put Math.random / rnd back), smk/replay.js, smk/rectest.js, smk/humanfit.js, smk/ptbot.js (and
+// hbot.js's 'pt' command), their lines in smk/check.sh, the lines tagged PLAYTEST in step() (X / WA / ajv / nf / hold / waStep / waSlide - with
 // X null each one is a no-op, so put the originals back as they read with X null), and the other PLAYTEST-tagged lines:
 // SCREENS.play's press buffer, hintGeom, drawHUD (chip + intro), SCREENS.load's title, and raceDef's 'p' key (used only
 // by smk/playtest.js to prove both levels with the race-bot search). Then delete smk/playtest.js.
@@ -14660,6 +14777,9 @@ function waAhead(L,p,WA){const d=p.lock>0?p.lockDir:p.vx>30?1:p.vx<-30?-1:0;if(!
  const far=WA.reach+Math.max(Math.abs(p.vx),RUN*0.5)*p.buf,x0=d>0?p.x+p.w:p.x;
  for(let s=WA.reach;;s+=4){const q=Math.min(s,far),x=x0+d*q;if(solidAt(L,x,p.y+3)||solidAt(L,x,p.y+p.h-3))return true;if(q>=far)return false}}
 // ---- THE TWO LEVELS ----
+// smk/playtest.js proves both can be beaten; smk/hbot.js pt plays each obstacle with a HUMAN bot (three levels of skill)
+// and 'pt windows' measures how exact each hop has to be. That is why TEST B's landing between its two spike groups
+// under the spiked ceiling is 3 tiles with a flag on it: as 1 tile it allowed about 70 ms on the take-off.
 // Drawn as text so they are easy to edit: # solid  = thin platform  ^ v < > spikes  c belt (pushes left)  C belt (right)
 // X crumble  S start  E exit  1-9 flags, in the order you reach them (checkpoints only move forward). Saws in m, in
 // tiles: ['saw', x1,y1, x2,y2, speed, phase]. The border is always solid. Same obstacles in the same order in both:
@@ -14720,7 +14840,7 @@ const PLAYTEST=[
    '#............##.................##......##..##',
    '#............##.................##......##..##',
    '#.......................................##..##',
-   '#............4...................3......##..##',
+   '#............5...................4......##..##',
    '##########################################..##',
    '##########################################..##',
    '#...................######################..##',
@@ -14730,10 +14850,10 @@ const PLAYTEST=[
    '#...................######################..##',
    '#...................######################..##',
    '#...................######################..##',
-   '#...................############.vvvvvvv##..##',
+   '#...................############...vvvvv##..##',
    '#...................#########...........##..##',
    '#...........................................##',
-   '#.S...............1..........^^^.^^^..^^.2..##',
+   '#.S...............1..........^^^.2.^^..^.3..##',
    '#####............###ccccccccc#################',
    '#####^^^^^^^^^^^^#############################',
    '##############################################',
@@ -14743,13 +14863,13 @@ const PLAYTEST=[
 function startPlaytest(i){const def=PLAYTEST[i],L=buildLevel(def,{});L.gems.length=0;L.coins.length=0;
  G=newG({mode:'ptest',idx:i,L,intro:2.6,tipT:8,mods:new Set(),gs:1});spawn();updCam(0,true);enterPlay(WORLDS[def.wd].song)}
 const PT_BEST=[null,null]; // this session's fastest clears - shown, never saved
-const PT_MENU={title:'PLAYTEST',wd:0,sub:'Test levels for new jump ideas. Nothing here is saved or ranked.',
+const PT_MENU={title:'PLAYTEST',wd:0,sub:'Test levels for new jump ideas. Nothing here counts or is ranked.',
  foot:'Both have easier wall jumps: hold toward a wall, tap jump.',
  items:[0,1].map(i=>({n:PLAYTEST[i].lab+'  ·  '+PLAYTEST[i].n.toUpperCase(),d:i?'Today’s jumps. Obstacles you can’t float over.':'Smaller air jumps, shorter hold. Normal obstacles.',
   ok:()=>true,stat:()=>PT_BEST[i]!=null?'Best '+fmtT(PT_BEST[i]):'',go:()=>startPlaytest(i)}))};
 modeCards=(f=>function(){const a=f.apply(this,arguments);
  // App Store build: hidden (the iOS app serves the game from capacitor://). The web page keeps it so the owner can keep testing.
- if(location.protocol!=='capacitor:')a.push({k:'ptest',ic:'ptest',c:'#9b7bd8',n:'PLAYTEST',d:'Two test levels: smaller jumps, or bigger obstacles.',ok:true,stat:'Not saved',go:()=>go('sub',PT_MENU)});return a})(modeCards);
+ if(location.protocol!=='capacitor:')a.push({k:'ptest',ic:'ptest',c:'#9b7bd8',n:'PLAYTEST',d:'Two test levels: smaller jumps, or bigger obstacles.',ok:true,stat:'Not ranked',go:()=>go('sub',PT_MENU)});return a})(modeCards);
 // a lab flask: a test
 modeIcon=(f=>function(k,s,ink,paper){if(k!='ptest')return f.apply(this,arguments);ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
  ctx.beginPath();ctx.moveTo(-s*0.28,-s*0.95);ctx.lineTo(-s*0.28,-s*0.25);ctx.lineTo(-s*0.85,s*0.72);ctx.quadraticCurveTo(-s*0.9,s*0.95,-s*0.6,s*0.95);
@@ -14768,11 +14888,117 @@ SCREENS.ptdone={enter(r){this.r=r;this.t=0;FX.length=0;musicPlay(7);confetti(40)
  draw(){winBack(.5);const r=this.r,d=PLAYTEST[r.i],t=resNow(this);
   const rows=[{h:76,draw:y=>resTime(r.time,y+36,t,0.35,60)},{h:14,draw:y=>resRule(y+4)},
    {h:80,draw:y=>resTiles([['FALLS',''+r.deaths],['WALL KICKS',''+r.wk],['BEST',fmtT(PT_BEST[r.i])]],y+38,t,1.1)},
-   {h:26,draw:y=>{ctx.save();ctx.globalAlpha*=resA(t,1.3);txt('Playtest - nothing is saved or ranked.',VW/2,y+12,14,'#a9a4c4','center',false);ctx.restore()}}];
+   {h:26,draw:y=>{ctx.save();ctx.globalAlpha*=resA(t,1.3);txt('Playtest - nothing counts. The run is recorded on this device only.',VW/2,y+12,14,'#a9a4c4','center',false);ctx.restore()}}];
   const ky=resBoard({head:d.lab+' CLEAR',hc:'#c9b6ff',sub:d.n,acc:'#9b7bd8',t,rows});
   resKeys(ky,[['again','Again',170,{ic:'restart'}],['other','Play '+PLAYTEST[1-r.i].lab,200],['list','Back',150]],'again');
   drawParts(FX)},
  onBtn(id){if(id=='again')return startPlaytest(this.r.i);if(id=='other')return startPlaytest(1-this.r.i);go('sub',PT_MENU)}};
+//==REC-BEGIN== ---------- GAMEPLAY RECORDER (web only; goes with the PLAYTEST block) ----------
+// The owner asked the game to record how he plays, so the test levels can be judged against a real player
+// (smk/humanfit.js reads the file and builds a bot profile from it). Every playtest run is recorded; with the switch in
+// the Playtest menu on, Story and Endless runs are too. NEVER in the iOS app, and nothing is ever sent anywhere: runs
+// sit in this browser's localStorage until he presses Save my runs or Copy.
+// A run = what it takes to play it again exactly (smk/replay.js): the level or mode, the tower seed and generator
+// options, the seed for the one random thing physics uses (World 6 meteors), Reduce Motion (it changes the death
+// slow-mo's length), and the keys on every physics step, run-length encoded:
+//   in   "<mask><count>,..."  mask = one base-32 digit: 1 left, 2 right, 4 down, 8 jump held, 16 jump pressed before
+//                              this step; count = base 36
+//   ev   [step, kind, ...]    'd' death x,y   'k' checkpoint reached   'rev' a revive   'set'/'buf'/'ca'/'xj'/'die' =
+//                              something outside step() changed the player (a Power-Up, say), replayed the same way
+//   pos  x,y every REC_EVERY steps (Endless y counted from the top of the whole tower)
+// Nothing about the person: no name, no date, no device. Oldest runs are dropped at REC_MAX runs / REC_CHARS characters
+// (the game's save shares localStorage, so this stays well under the browser's limit).
+const REC_KEY='hops_runs_v1',REC_LIVE='hops_run_live',REC_SW='hops_rec_on';
+const REC_MAX=60,REC_CHARS=1200000,REC_STEPS=120*60*30,REC_MIN=60,REC_EVERY=12,REC_FLUSH=600;
+const REC={run:null,busy:0,pend:null,count:null,arm:-9,down:null};
+function recWeb(){return location.protocol!=='capacitor:'}
+function recGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function recPut(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);return true}catch(e){return false}}
+function recOn(){return recGet(REC_SW)=='1'}
+function recAll(){try{const a=JSON.parse(recGet(REC_KEY)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
+function recStore(a){while(a.length>REC_MAX)a.shift();let s=JSON.stringify(a);
+ while(a.length&&(s.length>REC_CHARS||!recPut(REC_KEY,s))){a.shift();s=JSON.stringify(a)}
+ if(!a.length)recPut(REC_KEY,null);REC.count=a.length}
+function recCount(){if(REC.count==null)REC.count=recAll().length;return REC.count}
+function recWants(g){return recWeb()&&!g.rc&&!g.devRun&&!g.god&&(g.mode=='ptest'||((g.mode=='story'||g.mode=='endless')&&recOn()))}
+function recBuf(){const X=G.L.def.px;return X&&X.wa?X.wa.buf:0.13} // what a jump press sets p.buf to (see SCREENS.play)
+function recSnap(){const p=G.player;return[p.x,p.y,p.vx,p.vy,p.aj,p.buf,!!p.dead,G.cardActive||0,G.xjumpBonus|0]}
+function recStart(){const g=G,L=g.L,p=g.player;
+ if(g.t||g.time||g.deaths||g.moved)return; // only from the very first step: a run joined halfway could not be replayed
+ const m={v:1,gv:APP_VER+' '+BUILD,id:g.mode=='endless'?'e':(g.mode=='ptest'?'p':'s')+g.idx,rm:RM()?1:0,px:L.def.px||null};
+ if(g.mode=='endless'){m.seed=L.recSeed;m.opt=L.recOpt}else m.lh=raceHash(L.def);
+ if(L.astSpawn&&L.astSpawn.length){m.rs=Math.random()*4294967296>>>0;g.rrng=mulberry(m.rs)}
+ REC.run={m,g,n:0,mask:-1,len:0,in:[],pos:[],ev:[],pd:false,ck:-1,t:0,h:0,s:[p.x,p.y,p.vx,p.vy,p.aj,0,!!p.dead,0,0]}}
+function recPre(R){const p=G.player,s=R.s,i=R.n;let k=(keys.L?1:0)|(keys.R?2:0)|(keys.D?4:0)|(keys.J||keys.U?8:0);
+ // anything that changed since the last step came from outside step(): keep it, so a replay can do the same
+ if(p.dead&&!s[6])R.ev.push([i,'die']);
+ if(p.x!==s[0]||p.y!==s[1]||p.vx!==s[2]||p.vy!==s[3]||p.aj!==s[4])R.ev.push([i,'set',p.x,p.y,p.vx,p.vy,p.aj]);
+ if(p.buf!==s[5]){if(p.buf===recBuf())k|=16;else R.ev.push([i,'buf',p.buf])}
+ if((G.cardActive||0)!==s[7])R.ev.push([i,'ca',G.cardActive||0,G.cardT||0]);
+ if((G.xjumpBonus|0)!==s[8])R.ev.push([i,'xj',G.xjumpBonus|0]);
+ if(k===R.mask)R.len++;else{if(R.len)R.in.push(R.mask.toString(32)+R.len.toString(36));R.mask=k;R.len=1}
+ R.pd=!!p.dead}
+function recPost(R){const i=R.n++,p=G.player,y=p.y+(G.L.es?G.L.es.top*TS:0),ck=G.checkIdx==null?-1:G.checkIdx;
+ if(p.dead&&!R.pd)R.ev.push([i,'d',Math.round(p.x),Math.round(y)]);
+ if(ck!==R.ck){R.ck=ck;R.ev.push([i,'k',ck])}
+ if(i%REC_EVERY==0)R.pos.push(Math.round(p.x),Math.round(y));
+ R.s=recSnap();R.t=G.time;R.h=G.height|0;
+ if(REC.pend)recEnd(REC.pend);else if(G.won)recEnd('win');else if(R.n>=REC_STEPS)recEnd('long');else if(R.n%REC_FLUSH==0)recFlush()}
+function recPack(R,out){const o=Object.assign({},R.m),q=R.in.slice();if(R.len)q.push(R.mask.toString(32)+R.len.toString(36));
+ o.out=out;o.n=R.n;o.t=R.t;o.deaths=R.g.deaths;if(o.id=='e')o.h=R.h;o.end=R.s.slice(0,4);o.in=q.join(',');o.pos=R.pos;o.ev=R.ev;return o}
+// finish the run being recorded (out: win, over, quit, restart, left, long). Under half a second, or never moved: nothing.
+function recEnd(out){const R=REC.run;if(!R)return;if(REC.busy){REC.pend=out;return}REC.run=null;REC.pend=null;recPut(REC_LIVE,null);
+ if(R.n<REC_MIN||!R.g.moved)return;const a=recAll();a.push(recPack(R,out));recStore(a)}
+// the run in progress is also written every few seconds and when the page is hidden, so closing the tab loses little
+function recFlush(){const R=REC.run;if(R&&R.n>=REC_MIN&&R.g.moved)recPut(REC_LIVE,JSON.stringify(recPack(R,'open')))}
+function recRecover(){if(!recWeb())return;const l=recGet(REC_LIVE);if(!l)return;recPut(REC_LIVE,null);
+ try{const o=JSON.parse(l);o.out='closed';const a=recAll();a.push(o);recStore(a)}catch(e){}}
+step=(f=>function(dt){let R=REC.run;
+ if(SCR===SCREENS.play&&G&&G.player){if(R&&R.g!==G){recEnd('left');R=null}
+  if(!R&&!G.recTried){G.recTried=1;if(recWants(G))recStart();R=REC.run}
+  else if(R&&(G.god||G.devRun)){REC.run=null;recPut(REC_LIVE,null);R=null}} // (DEV tools: not gameplay)
+ if(!R||R.g!==G||dt!==DT)return f.apply(this,arguments);
+ recPre(R);REC.busy=1;try{f.apply(this,arguments)}finally{REC.busy=0}recPost(R)})(step);
+const REC_LEAVE={menu:1,modes:1,sub:1,levels:1,title:1,courses:1,over:1,clear:1,ptdone:1,race:1};
+go=(f=>function(name){if(REC.run&&REC_LEAVE[name])recEnd(name=='over'&&G&&G.player&&G.player.dead?'over':'quit');return f.apply(this,arguments)})(go);
+restartLevel=(f=>function(){recEnd('restart');return f.apply(this,arguments)})(restartLevel);
+reviveRun=(f=>function(){const R=REC.run;f.apply(this,arguments);if(R&&R.g===G){R.ev.push([R.n,'rev']);R.s=recSnap()}})(reviveRun);
+endLevel=(f=>function(seed,opt){const L=f.apply(this,arguments);L.recSeed=seed;L.recOpt=opt?JSON.parse(JSON.stringify(opt)):null;return L})(endLevel);
+addEventListener('pagehide',recFlush);document.addEventListener('visibilitychange',()=>{if(document.hidden)recFlush()});
+// ---- getting them out: the Playtest menu's panel ----
+function recExport(){return JSON.stringify({app:'hopscraper',kind:'runs',v:1,runs:recAll()})}
+function recSave(){try{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([recExport()],{type:'application/json'}));a.href=u;a.download='hopscraper-runs.json';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),8000);toast('Saved','hopscraper-runs.json is in Downloads','info')}
+ catch(e){toast('Could not save','Try Copy instead','info')}}
+function recCopy(){const s=recExport(),n=recCount();
+ const done=ok=>toast(ok?'Copied':'Could not copy',ok?n+(n==1?' run is':' runs are')+' on the clipboard':'Use Save my runs instead','info');
+ const old=()=>{try{const t=document.createElement('textarea');t.value=s;t.setAttribute('readonly','');t.style.cssText='position:fixed;left:-9999px;top:0';
+   document.body.appendChild(t);t.select();t.setSelectionRange(0,s.length);const ok=document.execCommand('copy');t.remove();return ok}catch(e){return false}};
+ try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(s).then(()=>done(true),()=>done(old()));return}}catch(e){}
+ done(old())}
+function recAct(id){if(!recCount())return;if(id=='recsave')recSave();else if(id=='reccopy')recCopy()}
+function recBtn(id){if(id=='recsw'){recPut(REC_SW,recOn()?null:'1');return}
+ if(id=='recclr'){if(gtime-REC.arm<4){REC.arm=-9;recPut(REC_KEY,null);recPut(REC_LIVE,null);REC.count=0;toast('Cleared','All recorded runs are deleted','info')}else REC.arm=gtime;return}
+ if(!mouse.click)recAct(id)} // keys only: a tap or click is handled inside its own pointer event (phones need that to copy)
+addEventListener('pointerdown',e=>{REC.down=SCR===SCREENS.sub?tpos(e):null},true);
+addEventListener('pointerup',e=>{const d=REC.down;REC.down=null;if(!d||SCR!==SCREENS.sub||SCR.cfg!==PT_MENU||performance.now()<tapBlock)return;
+ const q=tpos(e);if(Math.hypot(q.x-d.x,q.y-d.y)>22)return;
+ const b=UI.prev.find(b=>(b.id=='recsave'||b.id=='reccopy')&&!b.o.disabled&&inR(q,b)&&inR(d,b));if(b)recAct(b.id)},true);
+function recPanel(){const n=recCount(),on=recOn(),x=VW/2-300,armed=gtime-REC.arm<4;
+ uiPanel(x-12,308,624,178,{r:18,rim:'#9b7bd8'});
+ button('recsw',x+4,320,592,58,'',{bg:on?'#d9f7df':'#ffffff',draw:(w)=>{
+  txt('Record my gameplay',-w/2+18,-10,20,INK,'left',false);txt('Also records Story and Endless runs. Playtest runs are always recorded.',-w/2+18,13,13,'#3b3752','left',false);
+  const sx=w/2-72;ctx.fillStyle=on?'#17924f':'#8c88a6';rr(sx,-15,56,30,15);ctx.fill();ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(on?sx+41:sx+15,0,11,0,7);ctx.fill();
+  txt(on?'ON':'OFF',sx-10,1,16,INK,'right',false)}});
+ txt(n+(n==1?' run':' runs')+' recorded',x+10,419,19,'#ffffff','left');
+ button('recsave',x+190,394,186,48,'Save my runs',{fs:18,disabled:!n,bg:UIC.green,col:'#b6ff7a'});
+ button('reccopy',x+390,394,96,48,'Copy',{fs:18,disabled:!n});
+ button('recclr',x+500,394,96,48,armed?'Sure?':'Clear',{fs:18,disabled:!n,bg:armed?'#ffd0d5':'#ffffff'});
+ txt('Kept only in this browser. Nothing is sent anywhere.',VW/2,464,13,'#d8d5ea','center',false)}
+SCREENS.sub.draw=(f=>function(){f.apply(this,arguments);if(this.cfg===PT_MENU&&recWeb())recPanel()})(SCREENS.sub.draw);
+SCREENS.sub.onBtn=(f=>function(id){if(this.cfg===PT_MENU&&id.slice(0,3)=='rec')return recBtn(id);return f.apply(this,arguments)})(SCREENS.sub.onBtn);
+recRecover();
+//==REC-END==
 //==PLAYTEST-END==
 
 // ================= LOOP =================
@@ -14809,17 +15035,17 @@ function frame(now){const raw=Math.max(0,(now-last)/1000),dt=Math.min(0.05,raw);
  const rot=rotOn();
  if(rot&&playing())go('pause');
  if(jank)slowT=0;
- else if((S.set.gfx||'auto')=='auto'&&AUTOLV<2&&SCR===SCREENS.play&&!rot){if(fpsEma>Math.max(0.027,minDt*1.4)){slowT+=dt;if(slowT>2.5){AUTOLV++;applyGfx();toast('Graphics lowered','Change it in Settings','info')}}else slowT=Math.max(0,slowT-dt*0.5)}
+ else if((S.set.gfx||'auto')=='auto'&&AUTOLV<2&&SCR===SCREENS.play&&!rot){if(fpsEma>Math.max(0.027,minDt*1.4)){slowT+=dt;if(slowT>2.5){AUTOLV++;applyGfx();toast('Graphics lowered','Change it in Settings','info','gear')}}else slowT=Math.max(0,slowT-dt*0.5)}
  try{
  // M un-mutes to an audible level: if the Music slider itself was dragged to 0, "Music on" has to actually mean on
- if(pressed.MUTE){S.set.music=S.set.music?0:1;if(S.set.music&&!vnum('vmus',0.8))S.set.vmus=defSave().set.vmus;applyVol();save();toast(S.set.music?'Music on':'Music off','Press M to toggle','info',S.set.music?'note':'mute')}
- const updOn=UPD&&(SCR===SCREENS.menu||SCR===SCREENS.title||SCR===SCREENS.levels),UR=SCR===SCREENS.menu?{x:300,y:392,w:330,h:36}:SCR===SCREENS.levels?{x:VW-300,y:20,w:280,h:38}:{x:VW/2-160,y:20,w:320,h:38};
+ if(pressed.MUTE){S.set.music=S.set.music?0:1;if(S.set.music&&!vnum('vmus',0.8))S.set.vmus=defSave().set.vmus;applyVol();save();const i=toasts.findIndex(q=>q.ic=='note'||q.ic=='mute');if(i>=0)toasts.splice(i,1);toast(S.set.music?'Music on':'Music off','Press M to toggle','info',S.set.music?'note':'mute',{now:1})}
+ const updOn=UPD&&(SCR===SCREENS.menu||SCR===SCREENS.title||SCR===SCREENS.levels),UR=SCR===SCREENS.menu?{x:340,y:12,w:372,h:40}:SCR===SCREENS.levels?{x:VW-300,y:20,w:280,h:38}:{x:VW/2-160,y:20,w:320,h:38};
  if(updOn&&mouse.click&&inR(mouse,UR)){mouse.click=false;try{location.reload()}catch(e){}}
  // remTap runs BEFORE the screen's own update so a tap that landed on the reminder isn't also read as a menu press -
  // and it only clears the click when it really was inside the banner, so the menu keeps every other tap
  const gIn=!rot&&guideUpd(dt);
- if(!rot&&!gIn&&remTap())mouse.click=false;
- if(!rot){if(!gIn)SCR.update(dt);if(SCR!==SCREENS.intro)updToasts(dt);remUpd(dt);wheelIdle(dt)}
+ if(!rot&&!gIn&&(remSwipe()||remTap()))mouse.click=false;
+ if(!rot){if(!gIn)SCR.update(dt);if(SCR!==SCREENS.intro)updToasts(dt);remUpd(dt);unlTick();wheelIdle(dt)}
  holiTick(); // the holiday season switches itself on and off with the date (see HOLIDAY SEASON)
  wzAudio(); // THE WEIRD STUFF's music / effects levels (back to normal on every other screen)
  audioAwayTick(); // the leave mute's last net (see LEAVING MUTES AT ONCE)
@@ -14837,7 +15063,7 @@ function frame(now){const raw=Math.max(0,(now-last)/1000),dt=Math.min(0.05,raw);
  // frames, bail out to the menu (which draws from save data only) and say so, instead of locking the player out.
  }catch(e){console.error(e);
   if(++drawErrs>=30){drawErrs=0;
-   try{if(G)G.won=0;go('menu');toast('Something went wrong','Your progress is saved','info')}catch(e2){console.error(e2)}}}
+   try{if(G)G.won=0;go('menu');toast('Something went wrong','Your progress is saved','bad')}catch(e2){console.error(e2)}}}
  for(const k in pressed)delete pressed[k];mouse.click=false;typedDigit=null;typedDel=false;MWHEEL=0;
  requestAnimationFrame(frame)}
 meetMigrate(); // an old save's first load: mark what it has already beaten (needs the level data, so it runs here)
