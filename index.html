@@ -257,6 +257,9 @@ function defSave(){return{lv:{},hard:{},course:{},dev:0,bank:0,earned:0,st:{jump
  // offer. A save from before ads simply has neither and gets these defaults - nothing used yet today.
  ver:2,cver:COURSE_VER,coins:0,tix:0,tixDay:0,drDay:0,drN:0,dtix:0,wtix:0,rvAt:0,spun:0,cardTip:0,dbl:0,coinMed:{},club:0,clubExp:0,clubDay:0,clubMonth:-1,clubSpinWeek:-1,txDone:{},iap:{},pw:0,tixBuyDay:0,tixBuy:0,seenVer:'',
  adDay:0,adN:{spin:0,gems:0},
+ // supFirst = the day this save first reached the menu, supAt = the day the Support me card last opened (day numbers, see
+ // SUPPORT ME: WHEN). A save from before them has neither: its three days start with this version.
+ supFirst:0,supAt:0,
  // rev = Revive items owned (see REVIVE ITEMS above). Missing on every save from before them = none.
  rev:0,
  // hol = the holiday event's presents (see holiFix above and HOLIDAY SEASON)
@@ -1679,7 +1682,7 @@ migrateStore();
 // special items, pack skins, stocked cards, delivered transactions) and the daily/weekly claim markers (no re-farming).
 // seenVer rides along too: a reset is not a new update, and the player has already read these notes.
 function resetSave(){const o=S,n=defSave();
- for(const k of['dbl','club','clubExp','chaos','world6','goldworld','monsterworld','txDone','iap','cards','tixDay','drDay','drN','dtix','wtix','rvAt','clubDay','clubMonth','clubSpinWeek','pw','tixBuyDay','tixBuy','seenVer','adDay','adN','rev'])if(o[k]!=null)n[k]=o[k];
+ for(const k of['supFirst','supAt','dbl','club','clubExp','chaos','world6','goldworld','monsterworld','txDone','iap','cards','tixDay','drDay','drN','dtix','wtix','rvAt','clubDay','clubMonth','clubSpinWeek','pw','tixBuyDay','tixBuy','seenVer','adDay','adN','rev'])if(o[k]!=null)n[k]=o[k];
  for(const it of ITEMS)if((it.iap||it.pack)&&o.own[it.id])n.own[it.id]=1;
  // the holiday event rides along too: it only runs a few weeks a year, so a reset in February would otherwise take
  // the items away until next winter. Keeping today's tally as well means a reset can't reopen today's presents.
@@ -9895,6 +9898,11 @@ const REM_RULES=[
   a:()=>'New in '+APP_VER+(CHANGELOG[0]&&CHANGELOG[0].n?': '+CHANGELOG[0].n:''),
   b:()=>'Tap to see what changed.',
   when:()=>newsDue()&&SCR===SCREENS.menu,go:()=>go('news',{from:'menu'})},
+ // the store has a newer version (iOS app only, see UPDATE CHECK). once: it comes up one time a launch, however it leaves
+ {k:'upd',once:1,c:'#8dd3ff',ic:(x,y)=>upIcon(x,y,9),
+  a:()=>'Update available · '+UPCHK.v+' is out',
+  b:()=>'Tap to open the App Store.',
+  when:()=>!!UPCHK.v&&SCR===SCREENS.menu,go:()=>openURL(STORE_URL)},
  {k:'tix',c:'#ff8fd8',ic:(x,y)=>tixIcon(x,y,9.5),
   a:()=>S.tix==1?'You have a free spin':'You have '+fmtN(S.tix)+' free spins',
   b:()=>'Tap to spin the Prize Wheel.',
@@ -9968,7 +9976,7 @@ function remUpd(dt){
  if(!remOn()){if(REM.cur&&REM.t>REM_READ)remRetire();else{REM.cur=null;REM.t=0}return}
  if(REM.cur){REM.t+=dt;if(!REM.cur.when()||REM.t>REM_HOLD+REM_OUT)remRetire();return}
  if((REM.wait-=dt)>0)return;
- const r=REM_RULES.find(q=>!REM.done[q.k]&&q.when());if(r){REM.cur=r;REM.t=0;return}
+ const r=REM_RULES.find(q=>!REM.done[q.k]&&q.when());if(r){REM.cur=r;REM.t=0;if(r.once)REM.done[r.k]=1;return}
  // nothing time-sensitive to say: maybe a tip, but only after TIP_GAP has passed since the last one
  if((REM.tw-=dt)>0)return;
  const t=pickTip();if(t){REM.cur=t;REM.t=0;REM.tw=TIP_GAP;S.tips=S.tips||{};S.tips[t.k]=(S.tips[t.k]|0)+1;save()}}
@@ -10440,10 +10448,41 @@ function drawMiniWheel(bw,bh,sel){const r=MWR,TAU=Math.PI*2,sp=S.dev||S.tix>0,cx
   chip(cx-r-4,cy-r+2,w,28,{rim:'#ff8fd8'});
   tixIcon(cx-r+11,cy-r+16,7.5);txt(t,cx-r+25,cy-r+17,15,'#ffd45e','left',false)}
  ctx.restore()}
+// ---- UPDATE CHECK (iOS app only) ------------------------------------------------------------------------------------
+// Once a launch, from the first arrival at the menu (by then the wrapper's HopNative is certainly there): ask the App
+// Store which version it has. Newer than APP_VER = the 'upd' banner in REM_RULES. Offline, or any odd answer, says
+// nothing. The web build never asks - it has chkUpd.
+const LOOKUP_URL='https://itunes.apple.com/lookup?id=6815023745';
+const UPCHK={asked:0,busy:0,v:''};
+// is 'a' newer than 'b', number by number (2.10 beats 2.9, 2.1.0 equals 2.1). Anything that isn't a version: false.
+function verNewer(a,b){const re=/^\d+(\.\d+)*$/;a=String(a);b=String(b);if(!re.test(a)||!re.test(b))return false;
+ const x=a.split('.'),y=b.split('.');for(let i=0;i<Math.max(x.length,y.length);i++){const d=(+x[i]||0)-(+y[i]||0);if(d)return d>0}return false}
+function upCheck(){if(UPCHK.asked||!window.HopNative||!window.fetch)return;UPCHK.asked=1;UPCHK.busy=1;
+ const end=()=>{UPCHK.busy=0};
+ try{fetch(LOOKUP_URL,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{const v=j&&j.results&&j.results[0]&&j.results[0].version;
+  if(verNewer(v,APP_VER))UPCHK.v=String(v);end()}).catch(end)}catch(e){end()}}
+function upIcon(x,y,s){ctx.fillStyle=INK;ctx.beginPath();ctx.moveTo(x,y-s);ctx.lineTo(x+s,y);ctx.lineTo(x+s*0.4,y);ctx.lineTo(x+s*0.4,y+s*0.9);
+ ctx.lineTo(x-s*0.4,y+s*0.9);ctx.lineTo(x-s*0.4,y);ctx.lineTo(x-s,y);ctx.closePath();ctx.fill()}
+// ---- SUPPORT ME: WHEN (the card itself is SCREENS.support) -----------------------------------------------------------
+// Only on an arrival at the menu that nothing else wants: not before SUP_WAIT_DAYS days and SUP_LEVELS levels cleared,
+// at most once every SUP_GAP days, never for a Club member or anyone who has paid for anything, never while the update
+// check is still out or its banner is still to come. SUP_HOLD: an arrival pop-up just ran, so the way back stays plain.
+const SUP_WAIT_DAYS=3,SUP_LEVELS=10,SUP_GAP=10;
+let SUP_HOLD=0;
+function isSupporter(){return clubOn()||!!S.club||S.clubExp>0||!!S.dbl||!!S.chaos||BONUS_WORLD_KEYS.some(k=>!!S[k])||
+ Object.keys(S.iap||{}).length>0||Object.keys(S.txDone||{}).length>0||ITEMS.some(i=>(i.iap||i.pack)&&!!S.own[i.id])}
+function supDays(a,b){return Math.round((dayMs(b)-dayMs(a))/864e5)}
+function supDue(){if(S.dev||GUIDE||UPCHK.busy||(UPCHK.v&&!REM.done.upd)||isSupporter())return false;const d=todaySeed();
+ if(!dayNum(S.supFirst)||supDays(S.supFirst,d)<SUP_WAIT_DAYS)return false;
+ if(Object.values(S.lv||{}).filter(r=>r&&r.done).length<SUP_LEVELS)return false;
+ return !dayNum(S.supAt)||supDays(S.supAt,d)>=SUP_GAP}
+// dev mode only: U on the menu opens the card whatever the rules say (for screenshots), without touching supAt
+addEventListener('keydown',e=>{if(S.dev&&SCR===SCREENS.menu&&(e.key==='u'||e.key==='U'))go('support',{force:1})});
 // The pop-ups the menu can open on arrival, ONE PER ARRIVAL and in this order: the Daily Reward first (it has a
 // deadline), then What's New - but never straight behind the Daily Reward: Daily's Continue comes back through
 // menu.enter and that arrival stays plain (NEWS_HOLD), so What's New opens on the next one. What's New marks itself
-// seen the moment it opens, so closing it lands on a plain menu and never loops.
+// seen the moment it opens, so closing it lands on a plain menu and never loops. The Support me card comes last, and
+// never on the arrival that is the way back from one of the other two (see SUPPORT ME: WHEN).
 // ---- BUTTON GUIDE (menu > Button Guide) ------------------------------------------------------------------------------
 // Dims everything except one button, points at it with an arrow and says what it does, one button at a time (3/14).
 // Any tap or key moves on; a step on another screen takes you there; Skip or Back ends it. While a step is on screen
@@ -10504,7 +10543,10 @@ SCREENS.menu={enter(){musicPlay(0);lbSync();if(!this.b)this.b={x:480,y:VH-28,vx:
   this.bt=2.2;this.bl=null;this.bi=0;CAL.on=false;claimPrize();clubDaily();flushSaveMsgs();
   // ONE ARRIVAL POP-UP AT MOST (see WHAT'S NEW): the Daily Reward first, it has a deadline. Its Continue comes back
   // through here, and that arrival is left plain - What's New waits for the next one (the banner lane offers it now).
-  if(drState().can){NEWS_HOLD=1;go('daily')}else if(NEWS_HOLD)NEWS_HOLD=0;else if(newsDue())go('news')},
+  if(!dayNum(S.supFirst))S.supFirst=todaySeed();
+  upCheck();
+  if(drState().can){NEWS_HOLD=1;SUP_HOLD=1;go('daily')}else if(NEWS_HOLD){NEWS_HOLD=0;SUP_HOLD=0}else if(newsDue()){SUP_HOLD=1;go('news')}
+  else if(SUP_HOLD)SUP_HOLD=0;else if(supDue())go('support')},
  // toyGrab runs BEFORE uiNav on purpose - it is what decides who owns this frame's press. dt is CLAMPED AT BOTH ENDS:
  // two rAF callbacks can arrive with the same timestamp (it happens when the tab is refocused), which made dt exactly
  // 0 - and the drag branch divides by dt, so 0/0 turned the square's velocity into NaN and it vanished for the rest of
@@ -13475,6 +13517,34 @@ function noteCellRect(j){const rows=Math.ceil(PIP_IDX.length/2),c=Math.floor(j/r
 function hopPortrait(i,x,y,s,o){o=o||{};
  if(o.sil){ctx.fillStyle='rgba(255,255,255,.16)';rr(x-s/2,y-s,s,s,s*0.24);ctx.fill();txt('?',x,y-s/2+1,Math.round(s*0.62),'rgba(255,255,255,.45)','center',false);return}
  drawSq(x,y,s,gtime,{c:PIP.c,h:PIP.h,face:o.face||1,lx:o.lx||0,ly:o.ly||0,mood:o.mood||'look',seed:(i|0)*1.37})}
+// ---- SUPPORT ME (owner: "a pop-up that is kinda like my own ad that says they can buy a pack, share, or subscribe") -----
+// A card over the menu. When it may open: see SUPPORT ME: WHEN. Not now is the default pick (and Esc). The keys only
+// open things that already exist - the shop's Packs tab, the share sheet, the shop's Club panel - so any purchase still
+// goes through the shop's own confirm. On the web the two buying keys say purchases open in the app. No rating ask here
+// (App Review 5.6.1), no countdowns, no discounts.
+const SUP_W=620,SUP_X=(VW-SUP_W)/2,SUP_Y=54,SUP_H=432;
+SCREENS.support={enter(a){this.t=0;UI.selId='supno';if(!(a&&a.force)){S.supAt=todaySeed();save()}},
+ update(dt){this.t+=dt;uiNav(this);if(pressed.ESC&&SCR===this)this.close()},
+ close(){go('menu');fadeA=0;MBG.seen=MBG.n},
+ draw(){const rm=RM(),a=rm?1:clamp(this.t/0.2,0,1),k=rm?1:eob(this.t/0.42),cx=VW/2;newsBack('menu');
+  ctx.fillStyle='rgba(10,7,26,'+(0.74*a).toFixed(3)+')';ctx.fillRect(0,0,VW,VH);
+  ctx.save();ctx.translate(0,(1-k)*36);resCard(SUP_X,SUP_Y,SUP_W,SUP_H,UIC.gold);
+  // your square, and Pip beside it
+  const bob=rm?0:Math.abs(Math.sin(gtime*3))*5;
+  drawSq(cx-24,SUP_Y+90-bob,56,gtime,{c:S.eq.c,h:S.eq.h});hopPortrait(0,cx+36,SUP_Y+90,36,{face:-1,lx:-1});
+  display('Support Hopscraper',cx,SUP_Y+130,44,'#ffd45e');
+  wrapText('Hopscraper is made by one person. If you’re having fun, here’s how to help me keep making it better.',SUP_W-120,18)
+   .forEach((l,i)=>txt(l,cx,SUP_Y+175+i*25,18,'#e4e0f4','center',false));
+  const w=180,g=14,x=cx-(w*3+g*2)/2,y=SUP_Y+240;
+  [['suppack','Get a Pack','#c2600a',h=>uiIcon('pack',0,h,15)],['supshare','Share','#2f9e6e',h=>uiIcon('share',0,h,16)],
+   ['supclub','Join the Club','#c08a12',h=>crownIcon(0,h,17)]].forEach((q,i)=>button(q[0],x+i*(w+g),y,w,92,'',{acc:q[2],
+    draw:(bw,bh)=>{q[3](-15);dtxt(q[1],0,22,dFit(q[1],22,bw-20),INK)}}));
+  button('supno',cx-110,SUP_Y+356,220,52,'Not now',{fs:22});
+  ctx.restore()},
+ onBtn(id){if(id=='supno')return this.close();if(id=='supshare')return shareGame();
+  if(!window.HopNative)return noNativeBuy();
+  if(id=='suppack'){SCREENS.shop.cat='p';return go('shop')}
+  if(id=='supclub'){SCREENS.shop.cat='g';go('shop');const i=PRODUCTS.findIndex(p=>p.type=='sub');SCREENS.shop.pSel={cat:'g',i};UI.selId='pr_'+i}}};
 SCREENS.notes={enter(a){this.from=(a&&a.from)||'trophies';this.open=null;this.mt=0;this.mi=0},
  update(dt){
   // the opened line swallows nothing and registers no buttons: any tap or key closes it and that is all it does
