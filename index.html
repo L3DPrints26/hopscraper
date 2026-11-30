@@ -14922,12 +14922,12 @@ function recStore(a){while(a.length>REC_MAX)a.shift();let s=JSON.stringify(a);
  while(a.length&&(s.length>REC_CHARS||!recPut(REC_KEY,s))){a.shift();s=JSON.stringify(a)}
  if(!a.length)recPut(REC_KEY,null);REC.count=a.length}
 function recCount(){if(REC.count==null)REC.count=recAll().length;return REC.count}
-function recWants(g){return recWeb()&&!g.rc&&!g.devRun&&!g.god&&(g.mode=='ptest'||((g.mode=='story'||g.mode=='endless')&&recOn()))}
+function recWants(g){return recWeb()&&!g.rc&&!g.devRun&&!g.god&&(g.mode=='ptest'||g.mode=='nmap'||((g.mode=='story'||g.mode=='endless')&&recOn()))} // (NEWMAP: always, like a playtest)
 function recBuf(){const X=G.L.def.px;return X&&X.wa?X.wa.buf:0.13} // what a jump press sets p.buf to (see SCREENS.play)
 function recSnap(){const p=G.player;return[p.x,p.y,p.vx,p.vy,p.aj,p.buf,!!p.dead,G.cardActive||0,G.xjumpBonus|0]}
 function recStart(){const g=G,L=g.L,p=g.player;
  if(g.t||g.time||g.deaths||g.moved)return; // only from the very first step: a run joined halfway could not be replayed
- const m={v:1,gv:APP_VER+' '+BUILD,id:g.mode=='endless'?'e':(g.mode=='ptest'?'p':'s')+g.idx,rm:RM()?1:0,px:L.def.px||null};
+ const m={v:1,gv:APP_VER+' '+BUILD,id:g.mode=='endless'?'e':g.mode=='nmap'?'n0':(g.mode=='ptest'?'p':'s')+g.idx,rm:RM()?1:0,px:L.def.px||null}; // (NEWMAP: 'n0')
  if(g.mode=='endless'){m.seed=L.recSeed;m.opt=L.recOpt}else m.lh=raceHash(L.def);
  if(L.astSpawn&&L.astSpawn.length){m.rs=Math.random()*4294967296>>>0;g.rrng=mulberry(m.rs)}
  REC.run={m,g,n:0,mask:-1,len:0,in:[],pos:[],ev:[],pd:false,ck:-1,t:0,h:0,s:[p.x,p.y,p.vx,p.vy,p.aj,0,!!p.dead,0,0]}}
@@ -14961,7 +14961,7 @@ step=(f=>function(dt){let R=REC.run;
   else if(R&&(G.god||G.devRun)){REC.run=null;recPut(REC_LIVE,null);R=null}} // (DEV tools: not gameplay)
  if(!R||R.g!==G||dt!==DT)return f.apply(this,arguments);
  recPre(R);REC.busy=1;try{f.apply(this,arguments)}finally{REC.busy=0}recPost(R)})(step);
-const REC_LEAVE={menu:1,modes:1,sub:1,levels:1,title:1,courses:1,over:1,clear:1,ptdone:1,race:1};
+const REC_LEAVE={menu:1,modes:1,sub:1,levels:1,title:1,courses:1,over:1,clear:1,ptdone:1,nmdone:1,race:1};
 go=(f=>function(name){if(REC.run&&REC_LEAVE[name])recEnd(name=='over'&&G&&G.player&&G.player.dead?'over':'quit');return f.apply(this,arguments)})(go);
 restartLevel=(f=>function(){recEnd('restart');return f.apply(this,arguments)})(restartLevel);
 reviveRun=(f=>function(){const R=REC.run;f.apply(this,arguments);if(R&&R.g===G){R.ev.push([R.n,'rev']);R.s=recSnap()}})(reviveRun);
@@ -14989,7 +14989,7 @@ addEventListener('pointerup',e=>{const d=REC.down;REC.down=null;if(!d||SCR!==SCR
 function recPanel(){const n=recCount(),on=recOn(),x=VW/2-300,armed=gtime-REC.arm<4;
  uiPanel(x-12,308,624,178,{r:18,rim:'#9b7bd8'});
  button('recsw',x+4,320,592,58,'',{bg:on?'#d9f7df':'#ffffff',draw:(w)=>{
-  txt('Record my gameplay',-w/2+18,-10,20,INK,'left',false);txt('Also records Story and Endless runs. Playtest runs are always recorded.',-w/2+18,13,13,'#3b3752','left',false);
+  txt('Record my gameplay',-w/2+18,-10,20,INK,'left',false);txt('Also records Story and Endless runs. Playtest and New Level runs always are.',-w/2+18,13,13,'#3b3752','left',false);
   const sx=w/2-72;ctx.fillStyle=on?'#17924f':'#8c88a6';rr(sx,-15,56,30,15);ctx.fill();ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(on?sx+41:sx+15,0,11,0,7);ctx.fill();
   txt(on?'ON':'OFF',sx-10,1,16,INK,'right',false)}});
  txt(n+(n==1?' run':' runs')+' recorded',x+10,419,19,'#ffffff','left');
@@ -15524,8 +15524,8 @@ modeIcon=(f=>function(k,s,ink,paper){if(k!='bld')return f.apply(this,arguments);
 //==BUILDER-END==
 
 //==NEWMAP-BEGIN== ============== NEW LEVEL: LEAP AND CLIMB (web only, hidden in the iOS app) ==============
-// One level, about 1.5 story levels long, built for the game exactly as it plays: long jumps, scaling walls, sliding
-// down them. More Modes > New Level. Nothing about a run counts (G.mode 'nmap', which no scoring path knows).
+// One level, about three story levels long, built for the game exactly as it plays: long jumps, scaling walls, sliding
+// down them, a blade, beams, belts and a pad. More Modes > New Level. Nothing about a run counts (G.mode 'nmap', which no scoring path knows).
 // Notes: levels/new-level.md. The owner on the first try at this (a decorated city, test physics): "waaaay too much
 // going on... i was focused on the background... passthrough but look like they wouldnt be" - so: a normal world's own
 // tiles and sky, no scenery at all, solid blocks only (no thin planks), and spikes, saws and lava are all that move
@@ -15533,64 +15533,106 @@ modeIcon=(f=>function(k,s,ink,paper){if(k!='bld')return f.apply(this,arguments);
 // (hintGeom's tip, drawHUD's two labels, SCREENS.load's title), smk/newmap*.js, levels/ and the newmap line in
 // smk/check.sh.
 const NM_RECIPE=`
-level world=4 h=30 w=66 floor=26
-; ---- 1 JUMP FAR: a hop, then a long pit with a spiked post in it
+level world=4 h=32 w=130 floor=28
+; ---- 1 LEAPS: a hop, then a long pit with a spiked post in it
 pack start at=1
-tile up 8,25 3x1
-tile air 13,26 9x1
-tile up 13,27 9x1
-tile block 17,22 1x6
-tile up 17,21
-flag 23,25
-; ---- 2 UP THE WALL, SLIDE DOWN: scale it, drop down its far side past the spikes, hop the pit under the overhang
-tile block 27,15 2x11
-tile block 32,1 7x20
-tile left 31,17 1x3
-tile right 29,21 1x3
-tile air 33,26 6x1
-tile up 33,27 6x1
-flag 40,25
-; ---- 3 LEAP AND CLING: jump the lava, catch the far wall, climb it
-tile lava 43,26 7x2
-tile block 50,12 3x14
-tile left 49,20 1x6
-flag 51,11
-; ---- 4 THE LAST LEAP: off the top, past the blade, down to the door
-tile air 53,26 7x1
-tile up 53,27 7x1
-tile block 60,17 5x9
-saw 57,9 57,17 v=2.6
-exit 62,16
-coin 8,22
-coin 9,21
-coin 10,22
-coin 14,21
-coin 16,19
-coin 18,19
-coin 20,21
-coin 26,23
-coin 26,21
-coin 26,19
-coin 26,17
-coin 29,17
-coin 29,19
-coin 31,21
-coin 31,23
-coin 33,23
-coin 35,22
-coin 37,23
-coin 44,22
-coin 45,20
-coin 46,19
-coin 48,17
-coin 49,15
-coin 49,13
-coin 54,10
-coin 58,11
-coin 60,13
-gem 17,17
-gem 28,10
-gem 56,5
+tile up 6,27 4x1
+tile air 12,28 8x1
+tile up 12,29 8x1
+tile block 13,1 6x18
+tile block 15,24 2x6
+tile up 15,23 2x1
+saw 20,19 20,26 v=3 ph=0.2
+flag 22,27
+; ---- 2 THE GAUNTLET: bounce up, crossing from face to face between the spikes
+tile block 24,1 2x23
+tile block 30,4 4x24
+tile left 29,17 1x3
+tile right 26,11 1x4
+tile left 29,5 1x3
+flag 32,3
+; ---- 3 SLIDE: down the slot, past spikes on both faces, with a blade crossing it
+tile block 38,1 2x22
+tile right 34,7 1x3
+tile left 37,13 1x3
+tile right 34,19 1x3
+saw 34,11 37,11 v=2
+flag 42,27
+; ---- 4 THIN LEDGES: long leaps over lava, under a low roof
+tile block 45,1 16x20
+tile lava 45,28 19x2
+tile block 49,21
+tile block 57,21
+tile block 52,25 1x1
+tile block 60,24 1x1
+tile block 64,22 2x6
+saw 55,21 55,27 v=4.2
+saw 62,17 62,26 v=4.4 ph=0.5
+saw 58,21 58,25 v=3.6 ph=0.2
+flag 66,27
+; ---- 5 BEAMS: scale the wall between two beams
+tile block 68,1 2x23
+tile block 73,8 4x20
+tile laser 70,19 3x1
+tile laser2 70,15 3x1
+tile laser2 70,12 3x1
+flag 75,7
+; ---- 6 BELT TO WALL: drop to the belt, jump the blade, leap off the end onto the far wall
+tile block 80,1 9x8
+tile block 79,1 1x11
+tile block 80,16 9x12
+tile air 77,28 3x1
+tile up 77,29 3x1
+tile beltr 81,16 7x1
+saw 84,11 84,15 v=3
+saw 92,7 92,18 v=3.8 ph=0.4
+tile lava 89,28 7x2
+tile block 96,6 4x24
+tile left 95,10 1x10
+flag 98,5
+; ---- 7 THE RUN OUT: down the belts under the two gates, and the pad throws you into the door
+tile air 100,28 26x1
+tile up 100,29 26x1
+tile block 103,11 5x19
+tile beltr 103,11 5x1
+tile block 108,1 2x8
+tile block 112,17 3x13
+tile beltr 112,17 3x1
+saw 109,9 109,19 v=4.2 ph=0.3
+saw 117,16 117,25 v=5 ph=0.1
+tile block 116,1 2x15
+tile block 119,23 5x7
+tile pad 122,22
+tile block 126,12 3x18
+exit 127,11
+coin 7,24
+coin 15,21
+coin 16,21
+coin 28,23
+coin 27,18
+coin 28,12
+coin 27,6
+coin 35,10
+coin 36,16
+coin 35,24
+coin 48,24
+coin 52,23
+coin 55,22
+coin 60,22
+coin 63,20
+coin 71,22
+coin 71,16
+coin 71,10
+coin 84,9
+coin 91,10
+coin 94,8
+coin 105,8
+coin 113,14
+coin 121,20
+coin 124,12
+gem 28,15
+gem 56,27
+gem 117,22
 `;
 // the level, compiled once from the recipe: no physics override, the same jumps as the rest of the game
 let NM_C=null;
@@ -15622,7 +15664,7 @@ SCREENS.nmdone={enter(r){this.r=r;this.t=0;FX.length=0;musicPlay(7);confetti(30)
  draw(){winBack(.5);const r=this.r,t=resNow(this);
   const rows=[{h:76,draw:y=>resTime(r.time,y+36,t,0.35,60)},{h:14,draw:y=>resRule(y+4)},
    {h:80,draw:y=>resTiles([['FALLS',''+r.deaths],['GEMS',r.gems+' / '+r.ng],['COINS',r.coins+' / '+r.nc]],y+38,t,0.9)},
-   {h:26,draw:y=>{ctx.save();ctx.globalAlpha*=resA(t,1.2);txt('Not ranked - nothing counts here.  Best this visit: '+fmtT(NM_BEST),VW/2,y+12,14,'#a9a4c4','center',false);ctx.restore()}}];
+   {h:26,draw:y=>{ctx.save();ctx.globalAlpha*=resA(t,1.2);txt('Nothing counts. Recorded on this device only.  Best this visit: '+fmtT(NM_BEST),VW/2,y+12,14,'#a9a4c4','center',false);ctx.restore()}}];
   const ky=resBoard({head:'LEVEL CLEAR',hc:'#ffd9a0',sub:'Leap and Climb',acc:'#ff9a3c',t,rows});
   resKeys(ky,[['again','Again',200,{ic:'restart'}],['list','Back',170]],'again');drawParts(FX)},
  onBtn(id){if(id=='again')return startNewMap();go('modes')}};
