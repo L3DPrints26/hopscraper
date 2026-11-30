@@ -2711,7 +2711,7 @@ if(window.ART)ART.under=xmasBack;
 // ---- IN A LEVEL ----
 // is the level's dressing up? World 1 under the snow (in Endless: its World 1 stretch), never the tutorial, the
 // playtest levels (More Modes > Playtest: they are there to judge the jumps) or a first-encounter picture
-function xmasLvOn(){return HOLI.look&&!!G&&!!G.L&&G.mode!='tut'&&G.mode!='ptest'&&G.mode!='btest'&&G.mode!='nmap'&&!MEET_DRAW&&themeOf()===WORLDS[0]} // (BUILDER + NEWMAP: their own scenery)
+function xmasLvOn(){return HOLI.look&&!!G&&!!G.L&&G.mode!='tut'&&G.mode!='ptest'&&G.mode!='btest'&&G.mode!='nmap'&&!MEET_DRAW&&themeOf()===WORLDS[0]} // (BUILDER: its own scenery; NEWMAP: none)
 // a hash of a tile, 0..1 (where the props go: the same level always gets the same ones)
 function xmasH(x,y,s){let h=Math.imul(x+101,0x9E3779B1)^Math.imul(y+977,0x85EBCA77)^Math.imul(s+13,0xC2B2AE35);h^=h>>>15;h=Math.imul(h,0x2C1B3C6D);h^=h>>>13;return(h>>>0)/4294967296}
 // the in-level props, [name, height]; a spot takes the first of them (from a hashed start) that fits there. Never a
@@ -3481,7 +3481,6 @@ function chunkOf(L,ti,cx,cy){const key=ti+(ti===0&&HOLI.look?'s':'')+':'+cx+','+
   // (one tile round the chunk as well: whatever of its neighbours' tops and spikes reaches over the chunk's edge is
   // in it, and the canvas is covered right to its edge, so two chunks side by side meet without a seam)
   for(let y=y0-1;y<=y1+1;y++)for(let x=x0-1;x<=x1+1;x++){const c=out(x,y)?'#':L.g[y][x],px=x*TS,py=y*TS;
-   if(L.def&&L.def.nm&&nmOpen(L,x,y))continue; // NEWMAP: open sky over the rooftops instead of the border wall
    // no-jump zone continues behind spikes/pads placed inside it (drawn only; no gameplay change)
    if(c!='N'&&'^v<>B'.indexOf(c)>=0&&nN(x,y)>=2){ctx.fillStyle=getNPat();ctx.fillRect(px,py,TS,TS)}
    if(c=='N'){ctx.fillStyle=getNPat();ctx.fillRect(px,py,TS,TS)}
@@ -15524,162 +15523,93 @@ modeIcon=(f=>function(k,s,ink,paper){if(k!='bld')return f.apply(this,arguments);
  ctx.strokeStyle=paper;ctx.lineWidth=s*0.18;ctx.beginPath();ctx.moveTo(s*0.72,-s*0.76);ctx.lineTo(s*0.72,-s*0.26);ctx.moveTo(s*0.47,-s*0.51);ctx.lineTo(s*0.97,-s*0.51);ctx.stroke();ctx.restore()})(modeIcon);
 //==BUILDER-END==
 
-//==NEWMAP-BEGIN== ============== NEW LEVEL: THE SCRAPER (web only, hidden in the iOS app) ==============
-// One showcase level built for TEST B's physics (today's jumps + the easier wall jumps). More Modes > New Level.
-// Nothing about a run counts (G.mode 'nmap', which no scoring path knows). Notes: levels/the-scraper.md
-// It uses the PLAYTEST block's wall assist (PT_WA, waStep) and the BUILDER's recipe format (bldRecipe): keep those two
-// if their test menus ever go. To remove: this block, the lines tagged NEWMAP (hintGeom's tip, drawHUD's two labels,
-// SCREENS.load's title, xmasLvOn, chunkOf's open sky), smk/newmap*.js, levels/ and the newmap line in smk/check.sh.
+//==NEWMAP-BEGIN== ============== NEW LEVEL: LEAP AND CLIMB (web only, hidden in the iOS app) ==============
+// One level, about 1.5 story levels long, built for the game exactly as it plays: long jumps, scaling walls, sliding
+// down them. More Modes > New Level. Nothing about a run counts (G.mode 'nmap', which no scoring path knows).
+// Notes: levels/new-level.md. The owner on the first try at this (a decorated city, test physics): "waaaay too much
+// going on... i was focused on the background... passthrough but look like they wouldnt be" - so: a normal world's own
+// tiles and sky, no scenery at all, solid blocks only (no thin planks), and spikes, saws and lava are all that move
+// or shine. It uses the BUILDER's recipe format (bldRecipe). To remove: this block, the lines tagged NEWMAP
+// (hintGeom's tip, drawHUD's two labels, SCREENS.load's title), smk/newmap*.js, levels/ and the newmap line in
+// smk/check.sh.
 const NM_RECIPE=`
-level world=2 h=64 w=140 floor=60
-; ---- 1 STREET: start, a hop, the hanging girder, the belt
+level world=4 h=30 w=66 floor=26
+; ---- 1 JUMP FAR: a hop, then a long pit with a spiked post in it
 pack start at=1
-pack coin-arc at=7
-pack spike-hop d=2 at=16
-tile block 26,54 8x2
-tile up 29,59 3x1
-coin 28,57 n=4
-gem 30,53
-pack belt-gap d=1 at=35
-tile block 40,54 5x2
-coin 42,57 n=2
-pack flag-rest at=47
-deco fence 13,59
-deco crates 24,59
-deco cone 33,59
-deco barrel 46,59
-; ---- 2 BOUNCE ALLEY: two chimneys
-tile block 54,46 1x12
-tile block 58,52 3x8
-tile block 63,43 1x15
-tile block 67,50 2x10
-tile up 51,59 2x1
-tile up 61,59
-tile up 66,59
-coin 55,56
-coin 57,54
-coin 55,52
-coin 57,50
-coin 59,49
-coin 64,56
-coin 66,54
-coin 64,52
-coin 66,50
-coin 64,48
-flag 70,59
-; ---- THE TOWER: walls and floors
-tile block 71,1 2x55
-tile block 73,50 17x3
-tile block 88,53 2x5
-tile block 76,40 17x3
-tile block 76,43 2x5
-tile block 73,14 12x19
-tile block 85,11 2x27
-tile block 91,19 2x21
-tile block 93,19 4x44
-; 3 LOBBY and the first shaft
-pack saw-run d=1 at=74,60
-tile up 85,59
-coin 90,56
-coin 92,54
-coin 90,52
-coin 92,50
-coin 90,48
-deco crate 86,59
-; 4 FLOOR TWO and the second shaft
-flag 86,49
-tile beltr 83,50 3x1
-tile block 79,43 5x3
-tile up 79,49 2x1
-saw 84,43 84,49 v=2.6 ph=0.1
-coin 79,47 n=3
-coin 73,46
-coin 75,44
-coin 73,42
-coin 75,40
-deco pipes 74,49
-; 5 FLOOR THREE and the BIG CHIMNEY
-flag 78,39
-saw 81,35 81,39 v=3
-saw 84,35 84,39 v=3 ph=0.35
-tile up 90,39
-coin 82,38 n=2
-tile thin 87,33 2x1
-tile thin 89,26 2x1
-coin 87,36
-coin 90,34
-coin 87,31
-coin 90,29
-coin 87,24
-coin 90,22
-coin 87,20
-coin 89,17
-deco console 74,39
-; ---- 6 ROOFTOPS
-flag 94,18
-tile block 97,25 42x38
-tile block 97,19 2x6
-tile block 103,19 4x6
-tile block 113,19 6x6
-tile block 122,19 17x6
-tile up 99,24 4x1
-tile up 107,24 6x1
-tile up 119,24 3x1
-plat 107,19 110,19 v=2.2 w=3
-saw 110,14 110,17 v=2.6 ph=0.3
-tile block 104,12 10x2
-saw 116,14 116,18 v=3
-coin 100,16 n=2
-coin 108,16
-coin 109,15 n=2
-coin 111,16
-coin 119,15 n=2
-deco chimney 104,18
-deco dish 114,18
-deco crates 91,18
-; ---- 7 THE ANTENNA
-flag 123,18
-tile pad 126,18
-tile up 130,18 6x1
-tile block 130,12 6x1
-tile block 132,1 1x9
-tile block 136,6 3x7
-saw 128,5 128,11 v=2.2
-exit 137,5
-coin 126,15
-coin 126,12
-coin 126,9
-coin 127,7
-coin 133,10
-coin 133,8
-coin 135,7
-coin 133,6
-deco banner 138,5
-deco starlamp 130,11
-gem 63,42
-gem 74,13
-gem 89,25
-gem 126,4
+tile up 8,25 3x1
+tile air 13,26 9x1
+tile up 13,27 9x1
+tile block 17,22 1x6
+tile up 17,21
+flag 23,25
+; ---- 2 UP THE WALL, SLIDE DOWN: scale it, drop down its far side past the spikes, hop the pit under the overhang
+tile block 27,15 2x11
+tile block 32,1 7x20
+tile left 31,17 1x3
+tile right 29,21 1x3
+tile air 33,26 6x1
+tile up 33,27 6x1
+flag 40,25
+; ---- 3 LEAP AND CLING: jump the lava, catch the far wall, climb it
+tile lava 43,26 7x2
+tile block 50,12 3x14
+tile left 49,20 1x6
+flag 51,11
+; ---- 4 THE LAST LEAP: off the top, past the blade, down to the door
+tile air 53,26 7x1
+tile up 53,27 7x1
+tile block 60,17 5x9
+saw 57,9 57,17 v=2.6
+exit 62,16
+coin 8,22
+coin 9,21
+coin 10,22
+coin 14,21
+coin 16,19
+coin 18,19
+coin 20,21
+coin 26,23
+coin 26,21
+coin 26,19
+coin 26,17
+coin 29,17
+coin 29,19
+coin 31,21
+coin 31,23
+coin 33,23
+coin 35,22
+coin 37,23
+coin 44,22
+coin 45,20
+coin 46,19
+coin 48,17
+coin 49,15
+coin 49,13
+coin 54,10
+coin 58,11
+coin 60,13
+gem 17,17
+gem 28,10
+gem 56,5
 `;
-// the level, compiled once from the recipe: flags in the order written (the route climbs, so they can't be sorted by
-// column), TEST B's physics (today's jumps + wall assist) on this level only
+// the level, compiled once from the recipe: no physics override, the same jumps as the rest of the game
 let NM_C=null;
 function nmLevel(){if(NM_C)return NM_C;const D=bldRecipe(NM_RECIPE).doc,def=bldDef(D);
- def.k=D.k.map(p=>p.slice());Object.assign(def,{n:'The Scraper',lab:'NEW LEVEL',nm:1,px:{wa:PT_WA},
-  tip:'Tap jump on a wall to bounce off it. Flags save your spot.'});
+ def.k=D.k.map(p=>p.slice());Object.assign(def,{n:'Leap and Climb',lab:'NEW LEVEL',nm:1,
+  tip:'Hold toward a wall to slide. Tap jump on it to climb.'});
  return NM_C={def,coins:D.cn,doc:D}}
 let NM_BEST=null; // this session's fastest clear - shown, never saved
 function startNewMap(){const q=nmLevel(),L=buildLevel(q.def,{coins:q.coins});TRACE.lvl='NEW';
- G=newG({mode:'nmap',idx:-1,L,intro:2.6,tipT:7,mods:new Set(),gs:1});spawn();updCam(0,true);enterPlay(WORLDS[q.def.wd].song)}
+ G=newG({mode:'nmap',idx:-1,L,intro:2.4,tipT:6,mods:new Set(),gs:1});spawn();updCam(0,true);enterPlay(WORLDS[q.def.wd].song)}
 modeCards=(f=>function(){const a=f.apply(this,arguments);
  // web only, like Playtest (the iOS app serves the game from capacitor://); it sits just before the Playtest card
- if(location.protocol!=='capacitor:'){const i=a.findIndex(m=>m.k=='ptest');a.splice(i<0?a.length:i,0,{k:'nmap',ic:'nmap',c:'#ff9a3c',n:'NEW LEVEL',d:'The Scraper: bounce all the way to the top.',ok:true,stat:NM_BEST!=null?'Best '+fmtT(NM_BEST):'Not ranked',go:startNewMap})}return a})(modeCards);
-// a tower with lit windows and an antenna
-modeIcon=(f=>function(k,s,ink,paper){if(k!='nmap')return f.apply(this,arguments);ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
- ctx.fillStyle=paper;ctx.strokeStyle=ink;ctx.lineWidth=s*0.14;rr(-s*0.5,-s*0.5,s,s*1.5,s*0.1);ctx.fill();ctx.stroke();
- ctx.beginPath();ctx.moveTo(0,-s*0.5);ctx.lineTo(0,-s*1.05);ctx.stroke();ctx.fillStyle=ink;ctx.beginPath();ctx.arc(0,-s*1.05,s*0.13,0,7);ctx.fill();
- for(let y=0;y<3;y++)for(let x=0;x<2;x++)ctx.fillRect(-s*0.3+x*s*0.38,-s*0.3+y*s*0.38,s*0.22,s*0.2);ctx.restore()})(modeIcon);
-onWinDone=(f=>function(){if(G&&G.mode=='nmap')return go('nmdone',{time:G.time,deaths:G.deaths,wk:G.wk|0,gems:G.gemsRun,ng:G.L.gems.length,coins:G.coinsRun,nc:G.L.coins.length});return f.apply(this,arguments)})(onWinDone);
+ if(location.protocol!=='capacitor:'){const i=a.findIndex(m=>m.k=='ptest');a.splice(i<0?a.length:i,0,{k:'nmap',ic:'nmap',c:'#ff9a3c',n:'NEW LEVEL',d:'Leap far, climb walls, slide down them.',ok:true,stat:NM_BEST!=null?'Best '+fmtT(NM_BEST):'Not ranked',go:startNewMap})}return a})(modeCards);
+// a tall wall and the square leaping at it
+modeIcon=(f=>function(k,s,ink,paper){if(k!='nmap')return f.apply(this,arguments);ctx.save();ctx.lineJoin='round';
+ ctx.fillStyle=paper;ctx.strokeStyle=ink;ctx.lineWidth=s*0.13;rr(s*0.2,-s*0.95,s*0.6,s*1.9,s*0.1);ctx.fill();ctx.stroke();
+ ctx.save();ctx.translate(-s*0.42,-s*0.2);ctx.rotate(0.3);rr(-s*0.3,-s*0.3,s*0.6,s*0.6,s*0.14);ctx.fill();ctx.stroke();ctx.restore();
+ ctx.fillStyle=ink;for(const[x,y,r]of[[-0.62,0.42,0.11],[-0.78,0.76,0.08]]){ctx.beginPath();ctx.arc(x*s,y*s,r*s,0,7);ctx.fill()}ctx.restore()})(modeIcon);
+onWinDone=(f=>function(){if(G&&G.mode=='nmap')return go('nmdone',{time:G.time,deaths:G.deaths,gems:G.gemsRun,ng:G.L.gems.length,coins:G.coinsRun,nc:G.L.coins.length});return f.apply(this,arguments)})(onWinDone);
 restartLevel=(f=>function(){if(G&&G.mode=='nmap'){startNewMap();fadeA=1;return}return f.apply(this,arguments)})(restartLevel);
 SCREENS.pause.onBtn=(f=>function(id){if(id=='quit'&&G&&G.mode=='nmap')return go('modes');return f.apply(this,arguments)})(SCREENS.pause.onBtn);
 // no first-encounter cards, and the trophy counters (jumps, falls, play time) don't move
@@ -15687,164 +15617,22 @@ meetUpd=(f=>function(){if(G&&G.mode=='nmap')return false;return f.apply(this,arg
 step=(f=>function(){const t=G&&G.mode=='nmap',v=S.st.time;f.apply(this,arguments);if(t)S.st.time=v})(step);
 onJump=(f=>function(){const t=G&&G.mode=='nmap',j=S.st.jumps;f.apply(this,arguments);if(t)S.st.jumps=j})(onJump);
 die=(f=>function(){const t=G&&G.mode=='nmap',d=S.st.deaths;f.apply(this,arguments);if(t)S.st.deaths=d})(die);
-SCREENS.nmdone={enter(r){this.r=r;this.t=0;FX.length=0;musicPlay(7);confetti(60);this.best=NM_BEST==null||r.time<NM_BEST;if(this.best)NM_BEST=r.time},
+SCREENS.nmdone={enter(r){this.r=r;this.t=0;FX.length=0;musicPlay(7);confetti(30);if(NM_BEST==null||r.time<NM_BEST)NM_BEST=r.time},
  update(dt){this.t+=dt;updParts(FX,dt);if(this.t>0.4)uiNav(this);if(pressed.RST)this.onBtn('again');else if(pressed.ESC&&this.t>0.4)this.onBtn('list')},
  draw(){winBack(.5);const r=this.r,t=resNow(this);
   const rows=[{h:76,draw:y=>resTime(r.time,y+36,t,0.35,60)},{h:14,draw:y=>resRule(y+4)},
-   {h:80,draw:y=>resTiles([['FALLS',''+r.deaths],['WALL KICKS',''+r.wk],['GEMS',r.gems+' / '+r.ng],['COINS',r.coins+' / '+r.nc]],y+38,t,1.1)},
-   {h:26,draw:y=>{ctx.save();ctx.globalAlpha*=resA(t,1.3);txt('Not ranked - nothing counts here.  Best this visit: '+fmtT(NM_BEST),VW/2,y+12,14,'#a9a4c4','center',false);ctx.restore()}}];
-  const ky=resBoard({head:'YOU REACHED THE TOP',hc:'#ffd9a0',sub:'The Scraper',acc:'#ff9a3c',t,rows});
+   {h:80,draw:y=>resTiles([['FALLS',''+r.deaths],['GEMS',r.gems+' / '+r.ng],['COINS',r.coins+' / '+r.nc]],y+38,t,0.9)},
+   {h:26,draw:y=>{ctx.save();ctx.globalAlpha*=resA(t,1.2);txt('Not ranked - nothing counts here.  Best this visit: '+fmtT(NM_BEST),VW/2,y+12,14,'#a9a4c4','center',false);ctx.restore()}}];
+  const ky=resBoard({head:'LEVEL CLEAR',hc:'#ffd9a0',sub:'Leap and Climb',acc:'#ff9a3c',t,rows});
   resKeys(ky,[['again','Again',200,{ic:'restart'}],['list','Back',170]],'again');drawParts(FX)},
  onBtn(id){if(id=='again')return startNewMap();go('modes')}};
-// ---------- SCENERY (drawn only: collision comes from the recipe alone) ----------
-// Back to front: a city sky that goes from sunset at street level to night at the top (instead of the world's own sky),
-// with the goal tower on the horizon; behind the blocks the street billboard, the cut-open tower (windows, lamps,
-// floor signs, "up" chevrons in every shaft), the rooftop crane and the mast; over the deep blocks lit office windows,
-// the tower's sign and the girder bracing. Nothing here is solid or looks like a hazard.
-const NM_SKY=[['#3b4c96','#8f67ad','#e8888a','#ffca8f'],['#070a22','#121a4a','#2f2d6b','#69477f']]; // street, top
-const NM_LAY=[ // city layers, far to near: [fill, side parallax, climb parallax, min h, max h, min w, max w, window alpha]
- ['rgba(78,60,128,.50)',.06,.11,90,215,34,70,.45],['rgba(50,38,98,.70)',.13,.22,60,175,44,90,.65],['rgba(27,21,60,.88)',.25,.36,34,118,56,112,.85]];
-// the shafts you bounce up: [left column, right column, top row, floor row]
-const NM_SHAFT=[[55,57,50,59],[64,66,48,59],[90,92,48,57],[73,75,38,48],[87,90,13,38],[133,135,5,11]];
-const NM_BASE=470,NM_CW=1280,NM_CH=300;
-function nmCanvas(key,w,h,fn){let c=SPR.get(key);if(c)return c;c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');withCtx(g,()=>fn(g));c._w=w;c._h=h;SPR.set(key,c);return c} // (1x: soft silhouettes, little memory)
-const nmPut=(c,x,y)=>ctx.drawImage(c,x,y,c._w,c._h);
-function nmSky(i){return nmCanvas('nmsky'+i,8,270,g=>{const gr=g.createLinearGradient(0,0,0,270);[0,.4,.72,1].forEach((o,k)=>gr.addColorStop(o,NM_SKY[i][k]));g.fillStyle=gr;g.fillRect(0,0,8,270)})}
-// one city layer as two tiles that wrap: the buildings, and their lit windows (stronger the higher you are)
-function nmCity(i,lights){return nmCanvas('nmcity'+i+(lights?'l':''),NM_CW,NM_CH,g=>{const[fill,,,h0,h1,w0,w1]=NM_LAY[i],R=mulberry(7001+i*131);
-  for(let x=0;x<NM_CW;){const w=Math.round(w0+R()*(w1-w0)),h=Math.round(h0+R()*R()*(h1-h0)+R()*24),top=R(),seed=R()*1e9|0;
-   for(const ox of x+w>NM_CW?[0,-NM_CW]:[0]){const bx=x+ox,by=NM_CH-h,Q=mulberry(seed);
-    if(!lights){g.fillStyle=fill;g.beginPath();g.rect(bx,by,w-3,h);
-     if(top<.22){g.rect(bx+w*.2,by-12,w*.55,12);g.rect(bx+w*.44,by-30,3,18)}else if(top<.38){g.rect(bx+w*.3,by-8,w*.3,8)}
-     else if(top<.5){g.moveTo(bx,by);g.lineTo(bx+(w-3)/2,by-22);g.lineTo(bx+w-3,by)}else if(top<.6){g.rect(bx+7,by-18,16,12);g.rect(bx+9,by-7,2,7);g.rect(bx+19,by-7,2,7)}g.fill()}
-    else for(let wy=by+9;wy<NM_CH-6;wy+=11)for(let wx=bx+6;wx<bx+w-11;wx+=9){const v=Q();if(v>.24)continue;g.fillStyle=v<.17?'#ffd79a':'#a9d8ff';g.fillRect(wx,wy,3.4,4.6)}}
-   x+=w}})}
-function nmCloud(){return nmCanvas('nmcloud',220,70,g=>{g.fillStyle='#fff';for(const[x,y,r]of[[48,46,20],[80,34,28],[118,38,24],[150,48,18],[178,52,12]]){g.beginPath();g.arc(x,y,r,0,7);g.fill()}rr(26,44,168,22,11);g.fill()})}
-// the sky of this level: replaces the world's own (drawBG). cam: camera in px
-function nmBG(){const L=G.L,cx=G.cam.x,cy=G.cam.y,low=L.H*TS-VH,alt=clamp(1-cy/low,0,1),rise=Math.max(0,low-cy),t=gtime,rm=RM();
- ctx.drawImage(nmSky(0),0,0,VW,VH);if(alt>0){ctx.globalAlpha=ease(alt);ctx.drawImage(nmSky(1),0,0,VW,VH);ctx.globalAlpha=1}
- if(alt>.25){const st=starTile();ctx.globalAlpha=clamp((alt-.25)*1.5,0,1);for(let x=-((cx*.03)%480);x<VW;x+=480)for(let y=-((cy*.03)%270)-270;y<VH*.8;y+=270)ctx.drawImage(st,x,y);ctx.globalAlpha=1}
- // the sun sets as you climb, the moon comes up
- const sx=250-cx*.012,sy=300+rise*.3;if(sy<VH+80){glow('#ffd9a0',sx,sy,190,.75*(1-alt*.5));ctx.globalAlpha=1;ctx.fillStyle='#fff0cc';ctx.beginPath();ctx.arc(sx,sy,34,0,7);ctx.fill()}
- if(alt>.15){const mx=742-cx*.008,my=250-alt*170,a=clamp((alt-.15)*1.6,0,1);glow('#cfe0ff',mx,my,90,.55*a);ctx.globalAlpha=a;ctx.fillStyle='#eef2ff';ctx.beginPath();ctx.arc(mx,my,24,0,7);ctx.fill();
-  ctx.fillStyle='rgba(150,165,215,.5)';for(const[dx,dy,r]of[[-8,-5,5],[7,6,7],[9,-10,3]]){ctx.beginPath();ctx.arc(mx+dx,my+dy,r,0,7);ctx.fill()}ctx.globalAlpha=1}
- if(QUAL){const c=nmCloud();for(const[x,y,s,p,v,a]of[[80,70,1,.05,5,.20],[520,150,.7,.09,8,.16],[900,40,.85,.07,6,.14],[300,-170,1.1,.1,7,.2],[760,-60,.8,.06,4,.16]]){
-   const W=VW+260,X=(((x-cx*p+(rm?0:t*v))%W)+W)%W-240,Y=y+rise*p*1.5;if(Y>VH||Y<-90)continue;ctx.globalAlpha=a;ctx.drawImage(c,X,Y,220*s,70*s)}ctx.globalAlpha=1}
- for(let i=0;i<3;i++){const[fill,p,q,,,,,wa]=NM_LAY[i],y=NM_BASE-NM_CH+rise*q+i*8;
-  // the goal, seen from the street: the tower on the horizon (it fades as the real one comes into view)
-  if(i==1)nmGoal(722-cx*.1,NM_BASE+rise*.16,clamp(1-(cx-520)/330,0,1),t);
-  if(y>VH)continue;let x=-((cx*p+i*417)%NM_CW);const c=nmCity(i),w=nmCity(i,1);
-  for(;x<VW;x+=NM_CW){nmPut(c,x,y);ctx.globalAlpha=wa*(.55+.45*alt);nmPut(w,x,y);ctx.globalAlpha=1}
-  if(y+NM_CH<VH){ctx.fillStyle=fill;ctx.fillRect(0,y+NM_CH,VW,VH-y-NM_CH)}}
- if(QUAL){const W=2400,bx=VW+90-((cx*.1+(rm?560:t*11+560))%W),by=92+rise*.12+(rm?0:Math.sin(t*.7)*3);if(bx>-90&&by<VH+40){ctx.save();ctx.translate(bx,by);ctx.scale(.62,.62);ctx.globalAlpha=.9;nmBlimp(0,0);ctx.restore()}}
- if(!rm&&(G.won||(G.player&&G.player.x>128*TS&&G.player.y<13*TS)))nmFireworks(t)}
-function nmGoal(x,base,a,t){if(a<=0||x<-90||x>VW+90)return;ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#3a2c6c';ctx.beginPath();
- ctx.moveTo(x-44,base);ctx.lineTo(x-40,base-232);ctx.lineTo(x-28,base-232);ctx.lineTo(x-24,base-318);ctx.lineTo(x-11,base-318);ctx.lineTo(x-9,base-352);ctx.lineTo(x-2,base-352);ctx.lineTo(x-1,base-410);ctx.lineTo(x+1,base-410);ctx.lineTo(x+2,base-352);
- ctx.lineTo(x+9,base-352);ctx.lineTo(x+11,base-318);ctx.lineTo(x+24,base-318);ctx.lineTo(x+28,base-232);ctx.lineTo(x+40,base-232);ctx.lineTo(x+44,base);ctx.closePath();ctx.fill();
- ctx.fillStyle='rgba(255,214,150,.75)';const R=mulberry(99);for(let y=14;y<306;y+=13){const hw=y>236?18:y>0?34:0;for(let k=-hw;k<hw;k+=11)if(R()<.34)ctx.fillRect(x+k+2,base-y,4,5)}
- const on=RM()||Math.sin(t*3.2)>-.2;if(on){ctx.globalAlpha=a;glow('#ff5a5a',x,base-411,16,a);ctx.globalAlpha=a;ctx.fillStyle='#ff6a6a';ctx.beginPath();ctx.arc(x,base-411,3,0,7);ctx.fill()}ctx.restore()}
-function nmBlimp(x,y){ctx.save();ctx.translate(x,y);ctx.fillStyle='#2a2252';ctx.beginPath();ctx.moveTo(62,-6);ctx.lineTo(96,-30);ctx.lineTo(90,0);ctx.lineTo(96,30);ctx.lineTo(62,6);ctx.fill();
- ctx.fillStyle='#e9e2f6';ctx.beginPath();ctx.ellipse(0,0,80,27,0,0,7);ctx.fill();ctx.fillStyle='#c3b4e0';ctx.beginPath();ctx.ellipse(0,0,80,27,0,.15,Math.PI-.15);ctx.fill();
- ctx.fillStyle='#2a2252';rr(-20,25,40,11,5);ctx.fill();ctx.fillStyle='#ffd45e';for(let i=0;i<3;i++)ctx.fillRect(-13+i*11,28,6,4);
- txt('GO HIGHER',0,0,17,'#3a2c6c','center',false);ctx.restore()}
-function nmFireworks(t){ctx.save();ctx.lineCap='round';for(let k=0;k<5;k++){const per=1.4,u=((t+k*per/5)%per)/per,n=Math.floor((t+k*per/5)/per),R=mulberry(n*53+k*977),x=80+R()*(VW-160),y=70+R()*200,col=['#ffd45e','#ff7aa8','#8fe8ff','#b6ff7a','#ffffff'][(n+k)%5];
-  const r=ease(Math.min(1,u*1.6))*(70+R()*50),a=clamp(1.7-u*1.8,0,1),fall=u*u*40;if(QUAL){ctx.globalCompositeOperation='lighter';glow(col,x,y+fall,r*1.25,a*.4);ctx.globalCompositeOperation='source-over'}
-  ctx.globalAlpha=a;ctx.strokeStyle=col;ctx.lineWidth=3.2;ctx.beginPath();
-  for(let i=0;i<26;i++){const an=i/26*PI2+R()*.2,q=r*(i%2?1:.68),c=Math.cos(an),s=Math.sin(an);ctx.moveTo(x+c*q*.78,y+s*q*.78+fall*.8);ctx.lineTo(x+c*q,y+s*q+fall)}ctx.stroke()}ctx.restore()}
-// ---- behind the blocks (world coordinates) ----
-const nmIn=(x0,y0,x1,y1)=>x1*TS>G.cam.x-60&&x0*TS<G.cam.x+VW+60&&y1*TS>G.cam.y-60&&y0*TS<G.cam.y+VH+60;
-// a painted sign board: lines of text on a dark plate; k = the first line's colour
-function nmSign(cx,cy,lines,size,k,dir){const x=cx*TS,y=cy*TS;let w=0;for(const l of lines)w=Math.max(w,txtW(l,size));const aw=dir?size+14:0,W=w+aw+28,h=lines.length*(size+6)+14;
- ctx.fillStyle='rgba(20,14,40,.82)';rr(x-W/2,y-h/2,W,h,9);ctx.fill();ctx.strokeStyle=k;ctx.lineWidth=2.5;rr(x-W/2+3,y-h/2+3,W-6,h-6,7);ctx.stroke();
- lines.forEach((l,i)=>txt(l,x-aw/2,y-h/2+10+(size+6)*i+size/2,size,i?'#ffffff':k,'center',false));if(dir)nmArrow(x+W/2-aw/2-9,y,dir,size*.52,k)}
-function nmArrow(x,y,dir,s,col){ctx.save();ctx.translate(x,y);ctx.rotate({r:0,d:Math.PI/2,l:Math.PI,u:-Math.PI/2}[dir]);ctx.fillStyle=col;ctx.beginPath();
- ctx.moveTo(s,0);ctx.lineTo(0,-s);ctx.lineTo(0,-s*.42);ctx.lineTo(-s,-s*.42);ctx.lineTo(-s,s*.42);ctx.lineTo(0,s*.42);ctx.lineTo(0,s);ctx.closePath();ctx.fill();ctx.restore()}
-// chevrons drifting up a shaft: "bounce up here"
-function nmChevrons(S){const[a,b,top,bot]=S;if(!nmIn(a,top,b+1,bot+1))return;const x=(a+b+1)*TS/2,y0=(top+1)*TS,y1=(bot-1)*TS,gap=62,off=RM()?0:(gtime*38)%gap;
- ctx.save();ctx.lineWidth=5;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#ffd45e';
- for(let y=y1-off;y>y0;y-=gap){ctx.globalAlpha=.34*clamp((y-y0)/50,0,1)*clamp((y1-y)/40+.25,0,1);ctx.beginPath();ctx.moveTo(x-13,y+8);ctx.lineTo(x,y-4);ctx.lineTo(x+13,y+8);ctx.stroke()}ctx.restore()}
-function nmLamp(x,y,len){const px=x*TS,py=y*TS;ctx.fillStyle='#15102c';ctx.fillRect(px-1,py,2,len);ctx.beginPath();ctx.moveTo(px-9,py+len+7);ctx.lineTo(px-5,py+len);ctx.lineTo(px+5,py+len);ctx.lineTo(px+9,py+len+7);ctx.closePath();ctx.fill();
- if(QUAL){ctx.save();ctx.globalCompositeOperation='lighter';glow('#ffcf80',px,py+len+16,52,.42);ctx.restore()}ctx.fillStyle='#ffe9b8';ctx.fillRect(px-5,py+len+7,10,3)}
-function nmStreetLamp(x){if(!nmIn(x-2,54,x+2,60))return;const px=x*TS,b=60*TS;ctx.fillStyle='#231b44';ctx.fillRect(px-2.5,b-104,5,104);ctx.fillRect(px-2.5,b-104,22,4);ctx.fillRect(px-7,b-6,14,6);
- if(QUAL){ctx.save();ctx.globalCompositeOperation='lighter';glow('#ffcf80',px+17,b-94,46,.5);ctx.restore()}ctx.fillStyle='#ffe9b8';rr(px+11,b-100,13,8,3);ctx.fill()}
-// the cut-open tower: a dim back wall with windows onto the evening, floor by floor
-function nmInterior(){const x0=73,x1=93,y0=11,y1=60;if(!nmIn(x0,y0,x1,y1))return;
- ctx.fillStyle='#2b2154';ctx.fillRect(x0*TS,19*TS,(x1-x0)*TS,(y1-19)*TS);
- for(let r=20;r<y1;r+=5)for(let c=x0;c<x1;c+=4){const X=c*TS+14,Y=r*TS+16,w=TS*4-28,h=TS*5-34;if(!nmIn(c,r,c+4,r+5))continue;const lit=((c*7+r*13)%5)==0;
-  ctx.fillStyle=lit?'#6a4c70':'#3d3274';rr(X,Y,w,h,7);ctx.fill();ctx.fillStyle=lit?'rgba(255,205,140,.18)':'rgba(150,180,255,.10)';ctx.fillRect(X+4,Y+4,w-8,h*.42);
-  ctx.fillStyle='#241b49';ctx.fillRect(X+w/2-1.5,Y,3,h);ctx.fillRect(X,Y+h*.55,w,3);ctx.fillRect(X-4,Y+h,w+8,4)}
- // the lift shaft's cables up the big chimney
- ctx.fillStyle='rgba(12,8,30,.5)';ctx.fillRect(88.55*TS,13*TS,2,27*TS);ctx.fillRect(89.4*TS,13*TS,2,27*TS)}
-function nmGirderBack(x0,x1,y,top){ctx.strokeStyle='rgba(30,22,60,.7)';ctx.lineWidth=2.5;ctx.beginPath();for(const x of[x0+.6,x1-.6]){ctx.moveTo(x*TS,top*TS);ctx.lineTo(x*TS,y*TS)}ctx.stroke()}
-function nmLattice(x0,x1,y0,y1,col,w){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x0,y1);ctx.moveTo(x1,y0);ctx.lineTo(x1,y1);
- const h=Math.abs(x1-x0)*1.1;for(let y=y1;y>y0+4;y-=h){const t=Math.max(y0,y-h);ctx.moveTo(x0,y);ctx.lineTo(x1,t);ctx.moveTo(x1,y);ctx.lineTo(x0,t);ctx.moveTo(x0,t);ctx.lineTo(x1,t)}ctx.stroke()}
-function nmBack(){ctx.save();const rm=RM(),t=gtime;
- // ---- the street: the billboard, lamps, the hanging girders, how to bounce
- if(nmIn(1,45,16,60)){ctx.fillStyle='#231b44';for(const x of[4.2,12.8])ctx.fillRect(x*TS-4,52*TS,8,8*TS);nmLattice(4.2*TS,12.8*TS,54.4*TS,56*TS,'rgba(35,27,68,.8)',2);
-  const X=2.2*TS,Y=47*TS,W=12.8*TS,H=5.6*TS;ctx.fillStyle=INK;rr(X-4,Y-4,W+8,H+8,14);ctx.fill();const g=ctx.createLinearGradient(0,Y,0,Y+H);g.addColorStop(0,'#3c2f7a');g.addColorStop(1,'#221a4c');ctx.fillStyle=g;rr(X,Y,W,H,11);ctx.fill();
-  for(let i=0;i<=16;i++){const on=rm||((i+Math.floor(t*3))%3)>0;ctx.fillStyle=on?'#ffe29a':'#7a6a9c';for(const y of[Y+8,Y+H-8]){ctx.beginPath();ctx.arc(X+10+i*(W-20)/16,y,2.6,0,7);ctx.fill()}}
-  drawSq(X+30,Y+H*.5+11,22,t,{mood:'happy'});txt('HOPSCRAPER',X+W/2+20,Y+H*.4,40,'#ffd45e');txt('THE SCRAPER  -  GO UP',X+W/2+6,Y+H*.73,17,'#ffffff','center',false);nmArrow(X+W-26,Y+H*.73,'r',9,'#ffffff')}
- for(const x of[14.6,34.2,51,69])nmStreetLamp(x);
- if(nmIn(22,37,50,60)){nmGirderBack(26,34,54,40);nmGirderBack(40,45,54,40);ctx.fillStyle='#231b44';ctx.fillRect(24*TS,40*TS-5,24*TS,7);ctx.fillRect(47*TS,40*TS-5,30,19);nmLattice(45.6*TS,46.7*TS,38*TS,60*TS,'rgba(35,27,68,.72)',2.2)}
- if(nmIn(43,45,55,53))nmSign(48.6,50,['WALL BOUNCE','tap jump on a wall'],20,'#ffd45e','r');
- if(nmIn(58,36,66,43))nmSign(60.2,45.4,['KEEP GOING'],15,'#8fe8ff','u');
- // ---- the tower
- nmInterior();for(const S of NM_SHAFT)nmChevrons(S);
- if(nmIn(73,50,93,60)){nmSign(75.6,54.6,['LOBBY'],20,'#ffd45e','r');for(const x of[78.5,85])nmLamp(x,53,10)}
- if(nmIn(73,40,93,50)){nmSign(88.3,45.2,['FLOOR 2'],17,'#ffd45e','l');for(const x of[74.5,86.5])nmLamp(x,43,8)}
- if(nmIn(73,30,93,40)){nmSign(78.6,35,['FLOOR 3'],17,'#ffd45e','r');for(const x of[77.5,82.5])nmLamp(x,33,8)}
- // ---- the rooftops: the crane over the long gap, vents and tanks
- if(nmIn(98,6,118,26)){const b=19*TS;nmLattice(113.3*TS,114.7*TS,8*TS,b,'#c7843f',2.5);ctx.fillStyle='#c7843f';ctx.fillRect(100*TS,11.2*TS,19*TS,5);ctx.fillRect(100*TS,9.6*TS,19*TS,3);nmLattice(113.2*TS,114.8*TS,7*TS,8*TS,'#c7843f',2);
-  ctx.strokeStyle='rgba(255,230,190,.45)';ctx.lineWidth=1.5;ctx.beginPath();for(const x of[101,106,111]){ctx.moveTo(x*TS,11.4*TS);ctx.lineTo(114*TS,7*TS)}ctx.moveTo(118.5*TS,11.4*TS);ctx.lineTo(114*TS,7*TS);ctx.stroke();ctx.fillStyle='#5a4a78';rr(116.4*TS,11.4*TS,48,26,4);ctx.fill();
-  if(rm||Math.sin(t*3.2+1)>-.2){ctx.save();ctx.globalCompositeOperation='lighter';glow('#ff6a6a',114*TS,6.9*TS,14,.9);ctx.restore()}}
- if(nmIn(108,2,129,10))nmNeon(118.5,4.6);
- if(nmIn(92,12,97,19))nmSign(93.6,14.6,['ROOFTOPS'],17,'#8fe8ff','r');
- // ---- the mast at the very top
- if(nmIn(127,0,139,20)){nmLattice(129.6*TS,135.4*TS,13*TS,19*TS,'#8a7fb8',2.5);nmLattice(137.35*TS,138.15*TS,.4*TS,6*TS,'#b9aede',2);
-  if(rm||Math.sin(t*3.2+2)>-.2){ctx.save();ctx.globalCompositeOperation='lighter';glow('#ff5a5a',137.75*TS,.8*TS,26,1);ctx.restore()}ctx.globalAlpha=1;ctx.fillStyle='#ff8a8a';ctx.beginPath();ctx.arc(137.75*TS,.8*TS,3.5,0,7);ctx.fill();
-  nmSign(124.2,14.4,['LAUNCH'],18,'#ff9ec0','d')}
- ctx.restore()}
-function nmNeon(cx,cy){const x=cx*TS,y=cy*TS,t=gtime,fl=RM()?1:(t%7<.12?.55:1);ctx.save();
- ctx.fillStyle='#1b1440';ctx.fillRect(x-150,y+30,6,19*TS-y-30);ctx.fillRect(x+144,y+30,6,19*TS-y-30);ctx.fillStyle='rgba(18,12,44,.86)';rr(x-172,y-36,344,70,14);ctx.fill();
- if(QUAL){ctx.globalCompositeOperation='lighter';for(const k of[-110,-36,36,110])glow('#ff5c8a',x+k,y,76,.3*fl);ctx.globalCompositeOperation='source-over'}
- ctx.globalAlpha=fl;ctx.font=fontOf(46);ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.strokeStyle='#ff5c8a';ctx.lineWidth=7;ctx.strokeText('HOPSCRAPER',x,y);ctx.fillStyle='#fff1f6';ctx.fillText('HOPSCRAPER',x,y);ctx.restore()}
-// ---- over the blocks ----
-// the solid mass under the route reads as five buildings: [first column, tint, window style] - tall pairs, office
-// strips, small squares
-const NM_BLD=[[71,null,0],[101,'rgba(150,70,110,.24)',1],[110,'rgba(20,110,130,.22)',2],[121,'rgba(110,80,170,.22)',0],[131,'rgba(150,70,110,.20)',2]];
-const NM_WIN=[[2,3,14,30,5,7],[3,2,56,13,8,10],[2,2,12,13,6,9]]; // per style: columns apart, rows apart, w, h, x and y inside the cell
-const nmBldAt=x=>{let k=0;while(k+1<NM_BLD.length&&x>=NM_BLD[k+1][0])k++;return k};
-// windows on blocks with blocks all round them (so never on an edge you can touch), found once per level
-function nmWindows(L){if(L.nmWin)return L.nmWin;const solid=(x,y)=>x<0||y<0||x>=L.W||y>=L.H||L.g[y][x]=='#',deep=(x,y)=>{for(let j=-1;j<2;j++)for(let i=-1;i<2;i++)if(!solid(x+i,y+j))return false;return true},a=[];
- NM_BLD.forEach(([x0,,s],b)=>{const[dx,dy,w,h,ox,oy]=NM_WIN[s],x1=b+1<NM_BLD.length?NM_BLD[b+1][0]:L.W-1,wide=Math.ceil((ox+w)/TS),high=Math.ceil((oy+h)/TS);
-  for(let y=14;y<L.H-5;y+=dy)for(let x=x0+1;x+wide<=x1;x+=dx){let in_=true;for(let j=0;j<high&&in_;j++)for(let i=0;i<wide&&in_;i++)in_=deep(x+i,y+j);if(!in_)continue;
-   const v=((x*73856093)^(y*19349663))>>>0;a.push([x*TS+ox,y*TS+oy,w,h,v%100<(s==2?30:22)?1+(v%3==0):0])}});return L.nmWin=a}
-function nmFront(){const L=G.L,cx=G.cam.x,cy=G.cam.y;ctx.save();
- // each building its own shade (below the roof line, so the tops you stand on stay bright), with a dark seam between
- for(let y=Math.max(19,Math.floor(cy/TS));y<=Math.min(L.H-2,Math.floor((cy+VH)/TS));y++)for(let x=Math.max(101,Math.floor(cx/TS));x<=Math.min(L.W-1,Math.floor((cx+VW)/TS));x++){
-  if(L.g[y][x]!='#'||L.g[y-1][x]!='#')continue;const k=nmBldAt(x);ctx.fillStyle=NM_BLD[k][1];ctx.fillRect(x*TS,y*TS,TS,TS);if(y>=25&&x==NM_BLD[k][0]){ctx.fillStyle='rgba(8,5,22,.6)';ctx.fillRect(x*TS-2,y*TS,5,TS)}}
- for(const[x,y,w,h,k]of nmWindows(L)){if(x<cx-w-4||x>cx+VW||y<cy-h-4||y>cy+VH)continue;ctx.fillStyle='rgba(8,5,22,.55)';ctx.fillRect(x-2,y-2,w+4,h+4);ctx.fillStyle=k==1?'#ffcf7d':k==2?'#9fd6ff':'#3a3a72';ctx.fillRect(x,y,w,h);
-  ctx.fillStyle=k?'rgba(255,255,255,.35)':'rgba(190,200,255,.16)';ctx.fillRect(x,y,w,h*.3);ctx.fillStyle='rgba(8,5,22,.55)';
-  if(w>20)for(let i=w/3;i<w-2;i+=w/3)ctx.fillRect(x+i-1,y,2,h);else{ctx.fillRect(x+w/2-1,y,2,h);ctx.fillRect(x,y+h/2-1,w,2)}}
- // girder bracing on the hanging beams and the crane's jib block
- for(const[x0,x1,y0,y1]of[[26,34,54,56],[40,45,54,56],[104,114,12,14]]){if(!nmIn(x0,y0,x1,y1))continue;const X=x0*TS,Y=y0*TS,W=(x1-x0)*TS,H=(y1-y0)*TS;ctx.fillStyle='#c7843f';ctx.fillRect(X,Y+3,W,H-3);ctx.fillStyle='#8f5526';ctx.fillRect(X,Y+H-7,W,7);
-  ctx.strokeStyle='#6d3f1c';ctx.lineWidth=4;ctx.beginPath();for(let k=0;k<W;k+=H){const e=Math.min(H,W-k);ctx.moveTo(X+k,Y+6);ctx.lineTo(X+k+e,Y+H-8);ctx.moveTo(X+k+e,Y+6);ctx.lineTo(X+k,Y+H-8)}ctx.stroke();
-  ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.strokeRect(X+1,Y+4,W-2,H-5);ctx.fillStyle='#ffd7a0';ctx.fillRect(X+2,Y+4,W-4,2)}
- // the tower's name down its street face
- if(nmIn(71,24,73,52)){const x=72*TS;ctx.fillStyle='rgba(16,10,40,.9)';rr(x-19,27.4*TS,38,24.2*TS,10);ctx.fill();ctx.strokeStyle='#8fe8ff';ctx.lineWidth=2.5;rr(x-16,27.4*TS+3,32,24.2*TS-6,8);ctx.stroke();
-  [...'HOPSCRAPER'].forEach((c,i)=>{const y=29*TS+i*55.6;if(QUAL){ctx.globalCompositeOperation='lighter';glow('#5fd8ff',x,y,24,.35);ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1}txt(c,x,y,34,i<3?'#ffd45e':'#ffffff','center',false)})}
- ctx.restore()}
-// this level is open to the sky: the border along the top, and up the right side above the roofs, is not drawn (it is
-// still solid). A wall that reaches the top carries on up out of the picture.
-function nmOpen(L,x,y){const w=(i,j)=>i>0&&i<L.W-1&&L.g[j][i]=='#';return(y<=0&&!w(x,1))||(x>=L.W-1&&y<19&&!(y>0&&w(L.W-2,y)))}
-// the hooks: this level's own sky and no world particles (only while its world is being drawn - the menus use drawBG
-// too), the scenery behind the blocks, the windows and signs over them
-let NM_W=0;
-drawWorld=(f=>function(){NM_W=G&&G.L&&G.L.def&&G.L.def.nm?1:0;try{return f.apply(this,arguments)}finally{NM_W=0}})(drawWorld);
-drawBG=(f=>function(){if(NM_W)return nmBG();return f.apply(this,arguments)})(drawBG);
-drawFX=(f=>function(){if(NM_W)return;return f.apply(this,arguments)})(drawFX);
-xmasLevel=(f=>function(){if(NM_W)nmBack();return f.apply(this,arguments)})(xmasLevel);
-xmasWalls=(f=>function(){f.apply(this,arguments);if(NM_W)nmFront()})(xmasWalls);
+// the one thing drawn that isn't a story level's: a still, soft red light behind every spike and blade, so what kills
+// you is the first thing you see (owner: "i kept running into spikes and saws")
+function nmDanger(){const L=G.L,x0=Math.max(1,Math.floor(G.cam.x/TS)-1),x1=Math.min(L.W-2,x0+Math.ceil(VW/TS)+2),y0=Math.max(1,Math.floor(G.cam.y/TS)-1),y1=Math.min(L.H-2,y0+Math.ceil(VH/TS)+2);
+ const at={'^':[12,18],v:[12,6],'<':[18,12],'>':[6,12]};ctx.save();
+ for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const q=at[L.g[y][x]];if(q)glow('#ff2d55',x*TS+q[0],y*TS+q[1],21,0.7)}
+ for(const m of L.movers)if(m.t=='saw')glow('#ff2d55',m.x,m.y,27,0.7);ctx.restore()}
+xmasLevel=(f=>function(){if(G.L.def&&G.L.def.nm)nmDanger();return f.apply(this,arguments)})(xmasLevel); // (just before the blocks)
 //==NEWMAP-END==
 
 // ================= LOOP =================
