@@ -1164,6 +1164,7 @@ document.addEventListener('touchstart',e=>{e.preventDefault();lastTouch=performa
    if(Math.hypot(p.x-RB.x,p.y-RB.y)<RB.r*1.7){pressed.RST=true;continue}
    // the Power Cards pill opens the full list (name + what it does + Use) instead of firing a mystery icon
    if(cardPillHit(p.x,p.y)){go('cards',{from:'play'});continue}
+   if(bldEditHit(p.x,p.y)){bldBack();continue} // BUILDER: the test run's Edit key
    if(p.x<VW*0.45&&!STK){STK={id:t.identifier,bx:p.x,by:p.y,kx:p.x,ky:p.y};tp.set(t.identifier,'stick')}else{tp.set(t.identifier,'jump');pressed.J=true}} // every new jump finger is a fresh press, even if another is down
   // px/py = where the menu finger is RIGHT NOW (x/y stay at the touch-down point, which is what the tap test needs).
   // Sliders read this rather than PTR so a drag works from the raw touch stream, whatever the browser does with
@@ -2710,7 +2711,7 @@ if(window.ART)ART.under=xmasBack;
 // ---- IN A LEVEL ----
 // is the level's dressing up? World 1 under the snow (in Endless: its World 1 stretch), never the tutorial, the
 // playtest levels (More Modes > Playtest: they are there to judge the jumps) or a first-encounter picture
-function xmasLvOn(){return HOLI.look&&!!G&&!!G.L&&G.mode!='tut'&&G.mode!='ptest'&&!MEET_DRAW&&themeOf()===WORLDS[0]}
+function xmasLvOn(){return HOLI.look&&!!G&&!!G.L&&G.mode!='tut'&&G.mode!='ptest'&&G.mode!='btest'&&!MEET_DRAW&&themeOf()===WORLDS[0]} // (BUILDER: its own scenery)
 // a hash of a tile, 0..1 (where the props go: the same level always gets the same ones)
 function xmasH(x,y,s){let h=Math.imul(x+101,0x9E3779B1)^Math.imul(y+977,0x85EBCA77)^Math.imul(s+13,0xC2B2AE35);h^=h>>>15;h=Math.imul(h,0x2C1B3C6D);h^=h>>>13;return(h>>>0)/4294967296}
 // the in-level props, [name, height]; a spot takes the first of them (from a hashed start) that fits there. Never a
@@ -9288,7 +9289,7 @@ function drawHUD(){const L=G.L,md=G.mode;
   const dist=Math.max(0,Math.floor((G.lavaY-(G.player.y+16))/TS));hudPill(VW/2-90,12,180,30);txt('LAVA '+dist+'m below',VW/2,27,15,dist<5?'#ff6b4a':'#ffd2b0')}
  else if(md=='tut'){hudPill(HUDX,10,170,40);txt('TUTORIAL',HUDX+18,31,18,'#ffd45e','left');const sg=tutSign();
   if(sg)thSign(sg)} // see THE TUTORIAL'S DIRECTIONS, IN THE WORLD
- else{const isC=md=='course';let lab=isC?'COURSE':md=='speed'?'MARATHON':md=='hspeed'?('HARD RUN · '+modLabel(G.idx)):md=='hard'?('HARD · '+modLabel(G.idx)):md=='chaos'?('CHAOS · '+[...(G.mods||[])].map(k=>MODN[k]).join(' + ')):md=='ptest'?G.L.def.lab:lvLabel(G.idx);let nm=isC?COURSES[G.idx].n:md=='ptest'?G.L.def.n:LEVELS[G.idx].n; // (PLAYTEST: its own label)
+ else{const isC=md=='course';let lab=isC?'COURSE':md=='speed'?'MARATHON':md=='hspeed'?('HARD RUN · '+modLabel(G.idx)):md=='hard'?('HARD · '+modLabel(G.idx)):md=='chaos'?('CHAOS · '+[...(G.mods||[])].map(k=>MODN[k]).join(' + ')):(md=='ptest'||md=='btest')?G.L.def.lab:lvLabel(G.idx);let nm=isC?COURSES[G.idx].n:(md=='ptest'||md=='btest')?G.L.def.n:LEVELS[G.idx].n; // (PLAYTEST + BUILDER: their own label)
   if(lab=='TOP'&&String(nm).toUpperCase()=='THE TOP'){lab=nm;nm=''} // "TOP  THE TOP" read as a stutter
   // the chip fits itself to the space left of the coin chip instead of running off the right, and keeps HUDX of clearance
   // at the left edge so its rounded cap is always visible (a long CHAOS label used to bury both ends)
@@ -9333,7 +9334,7 @@ function drawHUD(){const L=G.L,md=G.mode;
  drawHint();
  ftDraw(); // a field tip, if one is up (see FIELD TIPS) - under the hint, so they never meet
  if(G.intro>0){const k=G.intro>2?ease((2.4-G.intro)/0.4):G.intro<0.4?G.intro/0.4:1;ctx.globalAlpha=clamp(k,0,1);const x=VW/2+(1-k)*-200;
-  const en=md=='endless'||md=='daily';let big=en?(md=='daily'?'WEEKLY CLIMB':'ENDLESS'):md=='course'?COURSES[G.idx].n:md=='ptest'?G.L.def.lab:lvLabel(G.idx);let sub=en?(md=='daily'?'Same tower for everyone this week':'How high can you go?'):md=='course'?'GO GO GO':md=='ptest'?G.L.def.n:LEVELS[G.idx].n; // (PLAYTEST: its own banner)
+  const en=md=='endless'||md=='daily';let big=en?(md=='daily'?'WEEKLY CLIMB':'ENDLESS'):md=='course'?COURSES[G.idx].n:(md=='ptest'||md=='btest')?G.L.def.lab:lvLabel(G.idx);let sub=en?(md=='daily'?'Same tower for everyone this week':'How high can you go?'):md=='course'?'GO GO GO':(md=='ptest'||md=='btest')?G.L.def.n:LEVELS[G.idx].n; // (PLAYTEST + BUILDER: their own banner)
   const hardMod=(md=='hard'||md=='hspeed');if(hardMod)sub=LEVELS[G.idx].n;
   if(big=='TOP'&&String(sub).toUpperCase()=='THE TOP'){big=sub;sub=''} // same "TOP / THE TOP" stutter the HUD chip had
   ctx.fillStyle='rgba(15,12,30,.55)';ctx.fillRect(0,VH/2-70,VW,hardMod?190:120);txt(big,x,VH/2-30,44,themeOf().acc);txt(sub,x,VH/2+18,26,'#fff');
@@ -11771,7 +11772,8 @@ const MODE_X=[36,340,644],MODE_Y=[96,304],MODE_W=280,MODE_H=192;
 SCREENS.modes={enter(){musicPlay(0)},update(){uiNav(this);if(pressed.ESC)go('menu')},
  draw(){menuBG();backBtn();header('MODES');
   // 6 cards = the 3x2 grid; 7 (with Race) = four across the top, three centred under them
-  const MC=modeCards(),mcols=MC.length>6?4:3,mw=mcols==4?214:MODE_W,mg=mcols==4?16:24;
+  // 9 (web, with the test cards) = five across the top  (BUILDER)
+  const MC=modeCards(),mcols=MC.length>8?5:MC.length>6?4:3,mw=mcols==5?176:mcols==4?214:MODE_W,mg=mcols==5?12:mcols==4?16:24;
   MC.forEach((m,i)=>{const ok=!!m.ok,row=i<mcols?0:1,inr=row?MC.length-mcols:mcols,x=Math.round(VW/2-(inr*mw+(inr-1)*mg)/2+(row?i-mcols:i)*(mw+mg)),y=MODE_Y[row];
    button(m.k,x,y,mw,MODE_H,'',{disabled:!ok,bg:ok?mixh('#ffffff',m.c,0.13):'#a5a2b4',col:ok?mixh('#ffffff',m.c,0.34):'#a5a2b4',draw:(bw,bh,sel)=>{
     const band=ok?m.c:'#7e7b90',dk=ok?mixh(m.c,'#14102a',0.68):'#4e4c60';
@@ -11780,8 +11782,8 @@ SCREENS.modes={enter(){musicPlay(0)},update(){uiNav(this);if(pressed.ESC)go('men
     const g=ctx.createLinearGradient(-bw/2,-bh/2,bw/2,-bh/2+78);g.addColorStop(0,'rgba(255,255,255,.26)');g.addColorStop(1,'rgba(0,0,0,.16)');ctx.fillStyle=g;ctx.fillRect(-bw/2,-bh/2,bw,78);
     ctx.fillStyle=INK;ctx.fillRect(-bw/2,-bh/2+75,bw,3);ctx.restore();
     ctx.save();ctx.translate(0,-57);if(ok)modeIcon(m.ic,25,dk,'#ffffff');else lockIcon(0,0,34,'#e6e4ee');ctx.restore();
-    txt(m.n,0,-2,txtW(m.n,24)>bw-26?21:24,ok?'#1d1a2e':'#4e4c60','center',false);
-    wrapText(ok?m.d:m.lock,bw-30,13).slice(0,2).forEach((l,k)=>txt(l,0,26+k*17,13,ok?'#3b3752':'#4e4c60','center',false));
+    txt(m.n,0,-2,mcols==5?fitPx(m.n,21,bw-18):txtW(m.n,24)>bw-26?21:24,ok?'#1d1a2e':'#4e4c60','center',false);
+    const ds=mcols==5?12:13;wrapText(ok?m.d:m.lock,bw-(mcols==5?14:30),ds).slice(0,2).forEach((l,k)=>txt(l,0,26+k*17,ds,ok?'#3b3752':'#4e4c60','center',false));
     if(ok)txt(m.stat,0,74,16,dk,'center',false);
     // the Daily is the one card that can genuinely be waiting for you: a soft ring says so with no extra UI
     if(m.hot&&!sel){const F=UI.face;ctx.save();ctx.globalAlpha=0.45+0.35*Math.sin(gtime*3.6);ctx.strokeStyle='#ff77c8';ctx.lineWidth=4;rr(-F.w/2+2,-F.h/2+2,F.w-4,F.h-4,F.r-2);ctx.stroke();ctx.restore()}}})});
@@ -15000,6 +15002,526 @@ SCREENS.sub.onBtn=(f=>function(id){if(this.cfg===PT_MENU&&id.slice(0,3)=='rec')r
 recRecover();
 //==REC-END==
 //==PLAYTEST-END==
+
+//==BUILDER-BEGIN== ============== LEVEL BUILDER (TEST - web only, hidden in the iOS app) ==============
+// A Mario Maker style prototype: levels snapped together from PACKS (ready-made pieces) and single tiles. One DOC
+// format, filled three ways: the on-screen builder (More Modes > Level Builder (test)), the short text RECIPE
+// (builder/*.hop; smk/builder.js pictures it and has the human bot play it) and the level CODE (Copy / Paste).
+// bldDef turns a doc into ordinary level data for buildLevel. A test run counts for nothing.
+// To remove: this block, the lines tagged BUILDER (drawHUD's two labels, the modes grid, xmasLvOn, the touch Edit
+// key), smk/builder*.js, smk/sidebot.js, builder/ and the builder lines in smk/check.sh.
+const BLD_CH='.#=^v<>~XBNlLcCTtD'; // the tiles a doc may hold, in the level code's order: only ever append
+// decoration kinds, drawn behind the blocks and never solid (the code stores the index: only ever append)
+const BLD_DK=['tree','pine','bush','rock','flowers','mushroom','fence','sign','planks','logs','stump','barrel','crate','cart','wheel','rack','console','tube','pipes','warn','dish','crystal','spire','skull','lantern','chain','chimney','cloud','banner','starlamp','rocket','gantry','tank','cone','crates','xtree','snowman','ginger','lamp','cane','gifts','wreath','garland'];
+const BLD_MAXW=140,BLD_MAXH=64,BLD_LIM={k:10,gm:40,cn:250,m:80,pt:4,hd:6,dc:200};
+// ---------- the doc ----------
+function bldDoc(W,H,wd){const g=[];for(let y=0;y<H;y++)g.push(new Array(W).fill('.'));return{W,H,wd:wd|0,g,s:[2,H-4],e:[W-3,H-4],k:[],gm:[],cn:[],key:null,m:[],pt:[],hd:[],dc:[],rise:null}}
+function bldFloor(D,F){for(let y=Math.max(1,F);y<D.H-1;y++)for(let x=1;x<D.W-1;x++)D.g[y][x]='#'}
+function bldBlank(W,H,wd){const D=bldDoc(W||40,H||22,wd||0);bldFloor(D,D.H-3);return D}
+// why this doc can't be a level ('' = it can). Every way in (a pasted code above all) goes through here.
+function bldCheck(D){const int=v=>Number.isInteger(v),rg=(v,a,b)=>int(v)&&v>=a&&v<=b,nm=(v,a,b)=>typeof v=='number'&&v>=a&&v<=b;
+ if(!rg(D.W,12,BLD_MAXW)||!rg(D.H,12,BLD_MAXH))return'size';if(!rg(D.wd,0,WORLDS.length-1))return'world';
+ const W=D.W,H=D.H,inx=x=>rg(x,1,W-2),iny=y=>rg(y,1,H-2),pt=p=>Array.isArray(p)&&p.length==2&&inx(p[0])&&iny(p[1]);
+ if(D.g.length!=H||D.g.some(r=>r.length!=W||r.some(c=>typeof c!='string'||c.length!=1||BLD_CH.indexOf(c)<0)))return'tiles';
+ if(!pt(D.s)||!pt(D.e))return'start or exit';if(D.s[0]==D.e[0]&&D.s[1]==D.e[1])return'start on exit';
+ for(const k in BLD_LIM)if(!Array.isArray(D[k])||D[k].length>BLD_LIM[k])return'too many ('+k+')';
+ if(!D.k.every(pt)||!D.gm.every(pt)||!D.cn.every(pt)||(D.key&&!pt(D.key)))return'item position';
+ for(const m of D.m){const t=m[0];
+  if(t=='saw'){if(!(m.length==7&&inx(m[1])&&iny(m[2])&&inx(m[3])&&iny(m[4])&&nm(m[5],0,12)&&nm(m[6],0,1)))return'saw'}
+  else if(t=='orb'){if(!(m.length==6&&inx(m[1])&&iny(m[2])&&rg(m[3],1,8)&&rg(m[4],1,8)&&nm(m[5],-6,6)))return'saw ring'}
+  else if(t=='plat'){if(!(m.length==7&&rg(m[6],1,8)&&inx(m[1])&&inx(m[1]+m[6]-1)&&iny(m[2])&&inx(m[3])&&inx(m[3]+m[6]-1)&&iny(m[4])&&nm(m[5],0.5,8)))return'moving platform'}
+  else if(t=='rkt'){if(!(m.length==7&&inx(m[1])&&iny(m[2])&&'LRUD'.indexOf(m[3])>=0&&String(m[3]).length==1&&nm(m[4],0.8,10)&&(m[5]=='s'||m[5]=='h')&&nm(m[6],0,10)))return'rocket'}
+  else return'mover'}
+ for(const q of D.pt){if(!(q.length==5&&pt([q[0],q[1]])&&pt([q[2],q[3]])&&(q[0]!=q[2]||q[1]!=q[3])&&['','U','L','R'].indexOf(q[4])>=0))return'portal'}
+ for(const c of D.hd)if(!(c.length==4&&inx(c[0])&&iny(c[1])&&rg(c[2],1,W)&&rg(c[3],1,H)&&c[0]+c[2]<=W&&c[1]+c[3]<=H))return'cover';
+ for(const d of D.dc)if(!(d.length==4&&BLD_DK.indexOf(d[0])>=0&&inx(d[1])&&iny(d[2])&&(d[3]==0||d[3]==1)))return'decoration';
+ if(D.rise&&!(D.rise.length==2&&nm(D.rise[0],0,20)&&nm(D.rise[1],0.1,4)))return'rising lava';
+ return''}
+// doc -> ordinary level data (the same format as LEVELS): tiles become rects; flags are numbered along the route
+function bldDef(D){const r=[],W=D.W,H=D.H,done=D.g.map(q=>q.map(()=>0));
+ for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const c=D.g[y][x];if(c=='.'||done[y][x])continue;let w=1;while(x+w<W-1&&D.g[y][x+w]==c&&!done[y][x+w])w++;
+  let h=1;grow:while(y+h<H-1){for(let i=0;i<w;i++)if(D.g[y+h][x+i]!=c||done[y+h][x+i])break grow;h++}
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++)done[y+j][x+i]=1;r.push([c,x,y,w,h])}
+ const cp=a=>a.map(q=>q.slice()),tall=H>W,k=cp(D.k).sort((a,b)=>tall?b[1]-a[1]||a[0]-b[0]:a[0]-b[0]||b[1]-a[1]);
+ const def={wd:D.wd,n:'Test level',lab:'BUILDER',W,H,t:0,s:D.s.slice(),e:D.e.slice(),r,g:cp(D.gm),k,m:cp(D.m),pt:cp(D.pt),hd:cp(D.hd),dc:cp(D.dc),bld:1};
+ if(D.key)def.key=D.key.slice();if(D.rise)def.rise={d:D.rise[0],v:D.rise[1]};return def}
+function bldLevel(D){return buildLevel(bldDef(D),{coins:D.cn})}
+// ---------- the level CODE: "HOP1." + base64url of a packed doc with a checksum. Numbers only: no names, no text ----------
+const BLD_B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',BLD_MV=['saw','orb','plat','rkt'],BLD_VENT=['','U','L','R'];
+function bldSum(b,n){let h=0x811c9dc5;for(let i=0;i<n;i++){h^=b[i];h=Math.imul(h,16777619)}return h>>>0}
+function bldEnc(D){const b=[],u=v=>b.push(v&255),t=v=>u(Math.round(v*10)),L=a=>{u(a.length);for(const p of a){u(p[0]);u(p[1])}};
+ u(1);u(D.W);u(D.H);u(D.wd);
+ let prev=-1,n=0;const run=()=>{while(n>0){const k=Math.min(n,263);if(k<8)u(prev*8+k-1);else{u(prev*8+7);u(k-8)}n-=k}};
+ for(let y=1;y<D.H-1;y++)for(let x=1;x<D.W-1;x++){const i=BLD_CH.indexOf(D.g[y][x]);if(i!=prev){run();prev=i}n++}run();
+ L([D.s,D.e]);L(D.k);L(D.gm);L(D.cn);L(D.key?[D.key]:[]);
+ u(D.m.length);for(const m of D.m){const i=BLD_MV.indexOf(m[0]);u(i);
+  if(i==0){u(m[1]);u(m[2]);u(m[3]);u(m[4]);t(m[5]);u(Math.round(m[6]*100))}else if(i==1){u(m[1]);u(m[2]);u(m[3]);u(m[4]);u(Math.round(m[5]*10)+128)}
+  else if(i==2){u(m[1]);u(m[2]);u(m[3]);u(m[4]);t(m[5]);u(m[6])}else{u(m[1]);u(m[2]);u('LRUD'.indexOf(m[3]));t(m[4]);u(m[5]=='h'?1:0);t(m[6])}}
+ u(D.pt.length);for(const q of D.pt){u(q[0]);u(q[1]);u(q[2]);u(q[3]);u(BLD_VENT.indexOf(q[4]))}
+ u(D.hd.length);for(const c of D.hd)for(const v of c)u(v);
+ u(D.dc.length);for(const d of D.dc){u(BLD_DK.indexOf(d[0]));u(d[1]);u(d[2]);u(d[3])}
+ u(D.rise?1:0);if(D.rise){t(D.rise[0]);t(D.rise[1])}
+ const h=bldSum(b,b.length);u(h>>>24);u(h>>>16);u(h>>>8);u(h);
+ let s='';for(let i=0;i<b.length;i+=3){const v=(b[i]<<16)|((b[i+1]||0)<<8)|(b[i+2]||0),k=Math.min(4,Math.ceil((b.length-i)*4/3));for(let j=0;j<k;j++)s+=BLD_B64[(v>>(18-6*j))&63]}
+ return'HOP1.'+s}
+// throws (a short reason) on anything that is not exactly a code this builder could have written
+function bldDec(code){const bad=w=>{throw new Error(w)};
+ if(typeof code!='string')bad('not a code');code=code.trim();if(code.length>12000||!/^HOP1\.[A-Za-z0-9_-]{16,}$/.test(code))bad('not a level code');
+ const s=code.slice(5);if(s.length%4==1)bad('cut off');const b=[];
+ for(let i=0;i<s.length;i+=4){let v=0,k=Math.min(4,s.length-i);for(let j=0;j<4;j++)v=v*64+(j<k?BLD_B64.indexOf(s[i+j]):0);for(let j=0;j<k-1;j++)b.push((v>>(16-8*j))&255);if(k<4&&(v&((1<<(8*(4-k)))-1)))bad('damaged')}
+ const N=b.length-4;if(N<8||bldSum(b,N)!==((b[N]*16777216+(b[N+1]<<16)+(b[N+2]<<8)+b[N+3])>>>0))bad('damaged or mistyped');
+ let at=0;const u=()=>at<N?b[at++]:bad('cut off'),t=()=>u()/10,L=lim=>{const n=u();if(n>lim)bad('too many');const a=[];for(let i=0;i<n;i++)a.push([u(),u()]);return a},cnt=lim=>{const n=u();if(n>lim)bad('too many');return n};
+ if(u()!=1)bad('newer version');const W=u(),H=u(),wd=u();if(W<12||W>BLD_MAXW||H<12||H>BLD_MAXH)bad('size');const D=bldDoc(W,H,wd);
+ const cells=(W-2)*(H-2);for(let c=0;c<cells;){const v=u(),ch=BLD_CH[v>>3],n=(v&7)<7?(v&7)+1:u()+8;if(ch==null||c+n>cells)bad('tiles');for(let i=0;i<n;i++,c++)D.g[1+Math.floor(c/(W-2))][1+c%(W-2)]=ch}
+ const se=L(2);if(se.length!=2)bad('start or exit');D.s=se[0];D.e=se[1];D.k=L(BLD_LIM.k);D.gm=L(BLD_LIM.gm);D.cn=L(BLD_LIM.cn);D.key=L(1)[0]||null;
+ for(let i=0,n=cnt(BLD_LIM.m);i<n;i++){const k=u();
+  if(k==0)D.m.push(['saw',u(),u(),u(),u(),t(),u()/100]);else if(k==1)D.m.push(['orb',u(),u(),u(),u(),(u()-128)/10]);else if(k==2)D.m.push(['plat',u(),u(),u(),u(),t(),u()]);
+  else if(k==3){const x=u(),y=u(),d='LRUD'[u()],per=t(),h=u();if(d==null||h>1)bad('rocket');D.m.push(['rkt',x,y,d,per,h?'h':'s',t()])}else bad('mover')}
+ for(let i=0,n=cnt(BLD_LIM.pt);i<n;i++){const q=[u(),u(),u(),u()],v=BLD_VENT[u()];if(v==null)bad('portal');q.push(v);D.pt.push(q)}
+ for(let i=0,n=cnt(BLD_LIM.hd);i<n;i++)D.hd.push([u(),u(),u(),u()]);
+ for(let i=0,n=cnt(BLD_LIM.dc);i<n;i++){const k=BLD_DK[u()];if(!k)bad('decoration');D.dc.push([k,u(),u(),u()])}
+ const r=u();if(r>1)bad('damaged');if(r)D.rise=[t(),t()];if(at!=N)bad('extra data');
+ const why=bldCheck(D);if(why)bad(why);return D}
+// ---------- PACKS: ready-made pieces. x counts from the pack's left column, y from the floor row (0 = floor, -1 = where
+// you stand, negative = up). d = difficulty 1..3. pub = shown to players in the on-screen builder (the rest are ours). ----------
+const BLD_PACKS=[],BLD_PK={};
+function bldPack(id,cat,name,w,pub,f,one){const P={id,cat,name,w:typeof w=='function'?w:Array.isArray(w)?d=>w[d-1]:()=>w,pub:!!pub,diffs:one?[1]:[1,2,3],f};BLD_PACKS.push(P);BLD_PK[id]=P}
+// run pack id at difficulty d with the floor on row F: the list of everything it puts down, in its own coordinates
+function bldRun(id,d,F){const P=BLD_PK[id];if(!P)throw new Error('no pack "'+id+'"');d=P.diffs.length>1?clamp(d|0||1,1,3):1;
+ const w=P.w(d),o={w,d,r:[],m:[],it:[],pt:[],hd:[],dc:[],hint:[],floor:0},T=1-F;
+ const c={d,w,T,F,pick:(a,b,e)=>d==1?a:d==2?b:e,
+  fill(ch,x,y,wd,h){o.r.push([ch,x,y,wd==null?1:wd,h==null?1:h])},
+  floor(){o.floor=1;c.fill('#',0,0,w,2)},
+  pit(x,wd,ch){c.fill('.',x,0,wd,1);if(ch=='~')c.fill('~',x,0,wd,2);else c.fill(ch||'.',x,1,wd,1)},
+  spikes(x,wd,y){c.fill('^',x,y==null?-1:y,wd,1)},thin(x,y,wd){c.fill('=',x,y,wd,1)},
+  // a roof from the top of the level down to leave 'gap' open rows above the floor; sp = spikes hanging under it
+  roof(x,wd,gap,sp){c.fill('#',x,T,wd,Math.max(0,-gap-(sp?1:0)-T));if(sp)c.fill('v',x,-gap-1,wd,1)},
+  saw(x,y,x2,y2,v,ph){o.m.push(['saw',x,y,x2==null?x:x2,y2==null?y:y2,v||0,ph||0])},orb(x,y,r,n,v){o.m.push(['orb',x,y,r,n,v])},
+  plat(x,y,x2,y2,v,pw){o.m.push(['plat',x,y,x2,y2,v,pw||3])},rkt(x,y,dir,per,kind,ph){o.m.push(['rkt',x,y,dir,per,kind||'s',ph||0])},
+  portal(x,y,x2,y2,v){o.pt.push([x,y,x2,y2,v||''])},cover(x,y,wd,h){o.hd.push([x,y,wd,h])},
+  start(x,y){o.it.push(['s',x,y==null?-1:y])},exit(x,y){o.it.push(['e',x,y==null?-1:y])},flag(x,y){o.it.push(['k',x,y==null?-1:y])},
+  gem(x,y){o.it.push(['gm',x,y==null?-1:y])},key(x,y){o.it.push(['key',x,y])},coin(x,y,n){for(let i=0;i<(n||1);i++)o.it.push(['cn',x+i,y==null?-1:y])},
+  deco(k,x,y,flip){o.dc.push([k,x,y==null?-1:y,flip?1:0])},
+  // a note for the bot: the two walls of a wall-jump shaft, the top you get over, the side you leave by, where you land
+  climb(xl,xr,lip,dir,to){o.hint.push({xl,xr,lip,dir,to})},
+  // another pack dropped inside this one, x columns along
+  use(id2,x,d2){const q=bldRun(id2,d2,F),sh=a=>a.map(v=>{v=v.slice();v[1]+=x;return v});o.r.push(...sh(q.r));
+   for(const m of q.m){const v=m.slice();v[1]+=x;if(v[0]=='saw'||v[0]=='plat')v[3]+=x;o.m.push(v)}o.it.push(...sh(q.it));o.dc.push(...sh(q.dc));
+   o.pt.push(...q.pt.map(p=>[p[0]+x,p[1],p[2]+x,p[3],p[4]]));o.hd.push(...q.hd.map(p=>[p[0]+x,p[1],p[2],p[3]]));
+   o.hint.push(...q.hint.map(h=>({xl:h.xl+x,xr:h.xr+x,lip:h.lip,dir:h.dir,to:[h.to[0]+x,h.to[1]+x,h.to[2]]})));return q.w}};
+ P.f(c);
+ let top=-2;for(const q of o.r)if(q[0]!='.'&&q[2]>T)top=Math.min(top,q[2]);else if(q[0]!='.'&&q[2]<=T)top=T;
+ for(const m of o.m){top=Math.min(top,m[2]-(m[0]=='orb'?m[3]:0));if(m[0]=='saw'||m[0]=='plat')top=Math.min(top,m[4])}
+ for(const q of o.it.concat(o.dc))top=Math.min(top,q[2]-1);o.top=Math.max(T,top);return o}
+// a mover's numbers at the level code's precision, so a level is exactly the same before and after Copy / Paste
+function bldRound(m){const r=(i,k)=>m[i]=Math.round(m[i]*k)/k;if(m[0]=='saw'){r(5,10);r(6,100)}else if(m[0]=='orb'||m[0]=='plat')r(5,10);else{r(4,10);r(6,10)}return m}
+// drop pack id into doc D with its left column on ox and its floor on row F. clear = wipe what was there (the editor;
+// a detail pack never clears or fills anything). Returns {w, hint} with the hint in the doc's own columns and rows.
+function bldStamp(D,id,ox,F,d,flip,clear){const e=bldRun(id,d,F),w=e.w,deco=BLD_PK[id].cat=='Detail';
+ const X=(x,n)=>ox+(flip?w-x-(n||1):x),Y=y=>F+y,inD=(x,y)=>x>=1&&x<=D.W-2&&y>=1&&y<=D.H-2,
+  SW={'<':'>','>':'<',c:'C',C:'c'},MV={L:'R',R:'L'},fc=c=>flip&&SW[c]||c,fd=v=>flip&&MV[v]||v;
+ if(clear&&!deco)bldWipe(D,ox,Y(e.top),ox+w-1,Y(1));
+ for(const [ch,x,y,wd,h] of e.r){const x0=X(x,wd);for(let j=0;j<h;j++)for(let i=0;i<wd;i++){const px=x0+i,py=Y(y)+j;if(inD(px,py))D.g[py][px]=fc(ch)}}
+ for(const m of e.m){const v=m.slice();
+  if(v[0]=='saw'){v[1]=X(m[1]);v[2]=Y(m[2]);v[3]=X(m[3]);v[4]=Y(m[4])}else if(v[0]=='plat'){v[1]=X(m[1],m[6]);v[2]=Y(m[2]);v[3]=X(m[3],m[6]);v[4]=Y(m[4])}
+  else{v[1]=X(m[1]);v[2]=Y(m[2]);if(v[0]=='orb'){if(flip)v[5]=-v[5]}else v[3]=fd(v[3])}
+  // (a mover that would hang over the edge of the level is left out)
+  const far=v[0]=='saw'||v[0]=='plat',pw=v[0]=='plat'?v[6]-1:0;if(D.m.length<BLD_LIM.m&&inD(v[1],v[2])&&inD(v[1]+pw,v[2])&&(!far||(inD(v[3],v[4])&&inD(v[3]+pw,v[4]))))D.m.push(bldRound(v))}
+ for(const [k,x,y] of e.it){const p=[X(x),Y(y)];if(!inD(p[0],p[1]))continue;if(k=='s')D.s=p;else if(k=='e')D.e=p;else if(k=='key')D.key=p;else D[k].push(p)}
+ for(const q of e.pt){const v=[X(q[0]),Y(q[1]),X(q[2]),Y(q[3]),fd(q[4])];if(D.pt.length<BLD_LIM.pt&&inD(v[0],v[1])&&inD(v[2],v[3]))D.pt.push(v)}
+ for(const c of e.hd){let x=X(c[0],c[2]),y=Math.max(1,Y(c[1])),h=c[3]-(y-Y(c[1]));const cw=Math.min(c[2],D.W-1-x);if(x>=1&&cw>0&&h>0&&D.hd.length<BLD_LIM.hd)D.hd.push([x,y,cw,Math.min(h,D.H-1-y)])}
+ for(const [k,x,y,f] of e.dc){const v=[k,X(x),Y(y),f^(flip?1:0)];if(inD(v[1],v[2])&&D.dc.length<BLD_LIM.dc)D.dc.push(v)}
+ const hint=e.hint.map(h=>({xl:X(flip?h.xr:h.xl),xr:X(flip?h.xl:h.xr),lip:Y(h.lip),dir:flip?-h.dir:h.dir,to:[X(h.to[flip?1:0]),X(h.to[flip?0:1]),Y(h.to[2])]}));
+ return{w,hint}}
+// everything inside the box goes: tiles, movers, items, decorations (start and exit stay: a level always has them)
+function bldWipe(D,x0,y0,x1,y1){const inB=(x,y)=>x>=x0&&x<=x1&&y>=y0&&y<=y1;
+ for(let y=Math.max(1,y0);y<=Math.min(D.H-2,y1);y++)for(let x=Math.max(1,x0);x<=Math.min(D.W-2,x1);x++)D.g[y][x]='.';
+ D.m=D.m.filter(m=>!inB(m[1],m[2]));for(const k of['k','gm','cn'])D[k]=D[k].filter(p=>!inB(p[0],p[1]));if(D.key&&inB(D.key[0],D.key[1]))D.key=null;
+ D.pt=D.pt.filter(q=>!inB(q[0],q[1])&&!inB(q[2],q[3]));D.hd=D.hd.filter(c=>!(c[0]<=x1&&c[0]+c[2]-1>=x0&&c[1]<=y1&&c[1]+c[3]-1>=y0));D.dc=D.dc.filter(d=>!inB(d[1],d[2]))}
+//==BLD-PACKS-BEGIN== ---------- the library ----------
+// -- start and finish rooms
+bldPack('start','Rooms','Start room',5,1,c=>{c.floor();c.start(2)},1);
+bldPack('start-ledge','Rooms','High start',8,0,c=>{c.floor();c.fill('#',0,-4,3,4);c.start(1,-5)},1);
+bldPack('finish','Rooms','Exit door',5,1,c=>{c.floor();c.exit(2)},1);
+bldPack('finish-ledge','Rooms','High exit',[9,11,13],1,c=>{const h=c.pick(5,8,9);c.floor();c.thin(1,-3,3);if(c.d>1)c.thin(c.w-8,-6,3);c.fill('#',c.w-4,-h,4,h);c.exit(c.w-2,-h-1)});
+// -- rest spots
+bldPack('rest','Rest','Breather',5,0,c=>{c.floor();c.coin(1,-1,3)},1);
+bldPack('flag-rest','Rest','Checkpoint',5,1,c=>{c.floor();c.flag(2)},1);
+bldPack('gem-nook','Rest','Gem ledge',7,1,c=>{c.floor();c.thin(2,-3,3);c.gem(3,-5)},1);
+bldPack('shelter','Rest','Flag awning',7,0,c=>{c.floor();c.flag(3);c.thin(1,-4,5);c.coin(1,-5,5)},1);
+bldPack('coin-arc','Rest','Coin arc',9,1,c=>{c.floor();[-2,-3,-4,-4,-4,-3,-2].forEach((y,i)=>c.coin(1+i,y))},1);
+// -- spikes
+bldPack('spike-hop','Spikes','Spike hop',[8,9,11],1,c=>{c.floor();c.spikes(3,c.pick(2,3,5))});
+bldPack('spike-double','Spikes','Two spike patches',d=>[14,15,16][d-1],1,c=>{const s=c.pick(2,3,4),g=c.pick(4,3,2);c.floor();c.spikes(3,s);c.spikes(3+s+g,s);c.coin(3+s+(g>>1),-1)});
+bldPack('spike-pit','Spikes','Spike pit',[10,13,16],1,c=>{const pw=c.pick(4,7,10);c.floor();c.pit(3,pw,'^');c.coin(3+(pw>>1),-4)});
+bldPack('spike-tunnel','Spikes','Low tunnel',[14,16,18],0,c=>{const s=c.pick(2,2,3);c.floor();c.roof(2,c.w-4,c.pick(5,4,4));c.spikes(4,s);c.spikes(c.w-5-s,s)});
+bldPack('spike-ceiling','Spikes','Spiked ceiling',[12,13,14],0,c=>{c.floor();c.roof(2,c.w-4,c.pick(7,6,5),true);c.spikes(5,c.pick(2,2,3))});
+bldPack('spike-stairs','Spikes','Spike steps',[14,15,17],0,c=>{const h=c.pick(3,4,5),g=c.pick(3,3,4);c.floor();c.fill('#',3,-2,2,2);c.pit(5,g,'^');c.fill('#',5+g,-h,2,h);c.pit(7+g,g,'^');c.coin(5+g,-h-1,2)});
+bldPack('spike-pillar','Spikes','Prickly pillar',11,0,c=>{const h=c.pick(3,5,6),n=c.pick(0,2,3);c.floor();c.fill('#',5,-h,2,h);if(n)c.fill('<',4,-n,1,n);c.gem(5,-h-2)});
+bldPack('spike-thin','Spikes','Planks over spikes',[13,16,19],0,c=>{const pw=c.pick(7,10,13),tw=c.pick(3,2,2),gap=c.pick(2,2,3);c.floor();c.pit(3,pw,'^');for(let x=3+gap;x+tw<=2+pw;x+=tw+gap)c.thin(x,-2,tw)});
+// -- saws
+bldPack('saw-static','Saws','Parked saws',[10,14,18],1,c=>{c.floor();for(let i=0;i<c.d;i++){c.saw(4+i*4,-1);c.coin(4+i*4,-4)}});
+bldPack('saw-run','Saws','Saw run',[12,14,16],1,c=>{c.floor();c.thin((c.w>>1)-1,-4,3);c.saw(3,-1,c.w-4,-1,c.pick(2.6,3.2,3.8),0.5);c.coin(c.w>>1,-5)});
+bldPack('saw-gate','Saws','Saw gate',11,1,c=>{const wh=c.pick(5,4,4);c.floor();c.fill('#',5,c.T,2,-3-wh-c.T);c.fill('#',5,-3,2,3);c.saw(5,-3-wh,5,c.d>1?-4:-3-wh,c.pick(0,1.9,2.6),0);c.gem(6,-5)}); // (level 1: parked at the top)
+bldPack('saw-forest','Saws','Saw forest',[13,17,21],0,c=>{const g=c.pick(8,7,7);c.floor();c.roof(2,c.w-4,g);for(let i=0;i<=c.d;i++)c.saw(4+i*4,-1,4+i*4,-g,c.pick(3.2,4,4.8),(i*0.37)%1)});
+bldPack('saw-ring','Saws','Saw ring door',13,1,c=>{c.floor();c.roof(4,5,5);c.orb(6,-3,2,c.pick(2,3,3),c.pick(1.1,1.3,1.8))});
+bldPack('saw-alley','Saws','Saw alley',[12,14,16],0,c=>{c.floor();c.roof(2,c.w-4,c.pick(6,5,4));c.saw(3,-1,c.w-4,-1,c.pick(2.4,2.9,3.4),0)});
+bldPack('saw-under','Saws','Saw pit',[14,16,18],0,c=>{const pw=c.w-6;c.floor();c.pit(3,pw,'^');const tw=c.pick(3,2,2);for(let x=4;x+tw<3+pw;x+=tw+3)c.thin(x,-2,tw);c.saw(3,0,2+pw,0,c.pick(2.5,3.5,4.5),0)});
+// -- lasers
+bldPack('laser-curtain','Lasers','Laser curtains',[10,13,16],1,c=>{c.floor();c.roof(1,c.w-2,6);for(let i=0;i<c.d;i++)c.fill(i%2?'L':'l',4+i*4,-6,1,6)});
+bldPack('laser-hall','Lasers','Laser hall',[12,14,16],0,c=>{const m=c.w>>1;c.floor();c.roof(1,c.w-2,4);c.fill('l',3,-4,1,4);c.fill('L',m,-4,1,4);c.fill('l',c.w-4,-4,1,4);if(c.d>2)c.spikes(m+2,1)});
+bldPack('laser-beam','Lasers','Beam over the pit',[11,13,15],0,c=>{const pw=c.pick(5,7,9);c.floor();c.pit(3,pw,'^');c.roof(1,c.w-2,7);c.fill('l',3,-3,pw,1)});
+bldPack('laser-steps','Lasers','Laser steps',14,0,c=>{c.floor();c.thin(2,-3,3);c.thin(6,-6,3);c.fill('l',2,-5,8,1);if(c.d>1)c.fill('L',5,-8,6,1);c.fill('#',11,-c.pick(6,7,8),1,c.pick(6,7,8));c.gem(7,-7)});
+// -- lava
+bldPack('lava-gap','Lava','Lava gap',[10,12,15],1,c=>{const lw=c.pick(3,5,8);c.floor();c.pit(3,lw,'~');c.coin(3+(lw>>1),-4)});
+bldPack('lava-islands','Lava','Lava islands',[14,17,20],1,c=>{const iw=c.pick(3,2,2),g=c.pick(3,3,4),pw=2*iw+3*g;c.floor();c.pit(3,pw,'~');for(let i=0;i<2;i++)c.fill('#',3+g+i*(iw+g),0,iw,2);c.gem(3+g+iw+g,-3)});
+bldPack('lava-steps','Lava','Planks over lava',[14,16,18],0,c=>{const pw=c.w-6,tw=c.pick(3,3,2);c.floor();c.pit(3,pw,'~');let i=0;for(let x=4;x+tw<=2+pw;x+=tw+c.pick(2,3,3))c.thin(x,[-2,-4,-3][i++%3],tw)});
+bldPack('lava-pillars','Lava','Lava pillars',[15,17,19],0,c=>{const pw=c.w-6,tw=c.pick(2,2,1);c.floor();c.roof(1,c.w-2,8);c.pit(3,pw,'~');let i=0;for(let x=5;x+tw<2+pw;x+=tw+c.pick(2,3,3)){const h=i++%2?c.pick(2,3,3):1;c.fill('#',x,-h+1,tw,h+1)}});
+bldPack('lava-moat','Lava','Moat tower',15,0,c=>{const h=c.pick(3,4,6),m=c.pick(3,3,4);c.floor();c.pit(2,m,'~');c.fill('#',2+m,-h,3,h);c.pit(5+m,m,'~');c.gem(3+m,-h-2)});
+// -- conveyor belts
+bldPack('belt-gap','Belts','Belt jump',[12,15,18],1,c=>{const n=c.pick(4,5,6),g=c.pick(4,6,8);c.floor();c.fill('C',2,0,n,1);c.pit(2+n,g,'^');c.coin(2+n+(g>>1),-4)});
+bldPack('belt-back','Belts','Wrong-way belt',[12,14,16],0,c=>{c.floor();c.fill('c',2,0,c.w-4,1);c.spikes((c.w>>1)-1,c.pick(1,2,2))});
+bldPack('belt-saw','Belts','Belt into a saw',[13,15,18],1,c=>{const n=c.pick(4,5,5);c.floor();c.fill(c.d==2?'c':'C',2,0,n,1);c.saw(n+5,-1);if(c.d>2)c.saw(n+10,-1);c.coin(n+5,-4)});
+bldPack('belt-islands','Belts','Belt islands',[14,16,18],0,c=>{c.floor();c.pit(2,c.w-4,'^');const n=3,g=c.pick(2,3,3);let i=0;for(let x=2+g;x+n<=c.w-3;x+=n+g)c.fill(c.d>1&&i++%2?'c':'C',x,0,n,1)});
+// -- bounce pads
+bldPack('pad-wall','Pads','Pad over a wall',11,1,c=>{const h=c.pick(8,11,13);c.floor();c.fill('B',3,-1);c.fill('#',6,-h,2,h);c.gem(6,-h-2)});
+bldPack('pad-pit','Pads','Pad across spikes',[15,18,21],0,c=>{const pw=c.pick(6,9,12);c.floor();c.fill('B',3,-1);c.pit(5,pw,'^');c.coin(5+(pw>>1),-9,2)});
+bldPack('pad-ledge','Pads','Pad to a gem',12,0,c=>{c.floor();c.fill('B',3,-1);c.thin(5,-c.pick(9,11,13),4);c.gem(6,-c.pick(11,13,15))});
+bldPack('pad-nojump','Pads','No-jump pad',[14,15,16],0,c=>{const s=c.pick(2,3,4),h=c.pick(5,6,7),p=s+6;c.floor();c.fill('N',1,c.T,c.w-2,-c.T);c.spikes(3,s);c.fill('B',p,-1);c.fill('#',p+2,-h,3,h)});
+// -- platforms and crumble blocks
+bldPack('thin-stairs','Blocks','Thin stairs',14,1,c=>{const r=c.pick(2,3,3),tw=c.pick(3,3,2);c.floor();for(let i=0;i<3;i++)c.thin(2+i*4,-3-i*r,tw);c.gem(11,-4-2*r)});
+bldPack('block-stairs','Blocks','Block steps',[14,15,16],0,c=>{const t=c.pick(4,5,6);c.floor();c.fill('#',3,-2,2,2);c.fill('#',6,-t,3,t);c.fill('#',10,-2,2,2);if(c.d>1){c.spikes(5,1);c.spikes(9,1)}c.coin(6,-t-1,3)});
+bldPack('crumble-bridge','Blocks','Crumble bridge',[12,15,18],1,c=>{const n=c.w-6;c.floor();c.pit(3,n,'~');for(let i=0;i<n;i++)if(c.d<3||i%4!=2)c.fill('X',3+i,0);if(c.d>1)c.roof(3,n,c.pick(5,5,4));c.coin(3+(n>>1),-3)});
+bldPack('crumble-steps','Blocks','Crumble hops',[14,17,20],0,c=>{const pw=c.w-6,tw=c.pick(3,2,2);c.floor();c.pit(3,pw,'^');let i=0;for(let x=4;x+tw<=2+pw;x+=tw+c.pick(2,2,3))c.fill('X',x,[-1,-3][i++%2],tw,1)});
+bldPack('phase-steps','Blocks','Phase bridge',[13,15,17],0,c=>{const pw=c.w-6,n=c.pick(3,2,2);c.floor();c.pit(3,pw,'^');let i=0;for(let x=3;x<3+pw;x+=n)c.fill(i++%2?'t':'T',x,0,Math.min(n,3+pw-x),1)});
+bldPack('tower-ledges','Blocks','Climb the tower',12,0,c=>{const h=c.pick(9,11,13);c.floor();c.fill('#',6,-h,2,h);for(let y=-3,i=0;y>-h;y-=3,i++)c.thin(i%2?1:3,y,c.pick(3,2,2));c.gem(6,-h-2)});
+// -- climbing and wall jumps
+function bldShaft(c,xr,h){c.floor();c.fill('#',2,c.T,1,-2-c.T);c.fill('#',xr,-h,2,h);c.climb(2,xr,-h,1,[xr,xr+1,-h-1])} // (walk in under the hanging wall)
+bldPack('wall-notch','Climb','Notched shaft',12,1,c=>{const h=c.pick(9,11,13);bldShaft(c,7,h);for(let y=-3,i=0;y>-h+1;y-=3,i++)c.thin(i%2?5:3,y,2);c.gem(4,-h+1)});
+bldPack('wall-jump','Climb','Wall-jump shaft',11,0,c=>{const h=c.pick(8,10,12);bldShaft(c,6,h);c.gem(4,-h+2)});
+bldPack('wall-spikes','Climb','Prickly shaft',12,0,c=>{const h=c.pick(9,11,13);bldShaft(c,7,h);for(let y=-3,i=0;y>-h+1;y-=3,i++)c.thin(i%2?5:3,y,2);c.fill('<',6,-4,1,c.pick(1,1,2));if(c.d>1)c.fill('>',3,-7,1,c.pick(1,1,2))});
+bldPack('wall-wide','Climb','Wide chimney',12,0,c=>{const h=c.pick(8,10,12);bldShaft(c,7,h);c.thin(3,-4,2);if(c.d<3)c.thin(5,-7,2)});
+// -- portals
+bldPack('portal-hop','Portals','Portal through a wall',[12,14,16],1,c=>{c.floor();c.fill('#',5,c.T,2,-c.T);c.portal(3,-1,8,-1);if(c.d>1)c.spikes(10,c.pick(0,2,4))});
+bldPack('portal-vent','Portals','Vent launch',15,1,c=>{const h=c.pick(5,7,9);c.floor();c.fill('#',6,c.T,1,-c.T);c.fill('#',11,-h,3,h);c.portal(3,-1,9,-1,'U');c.gem(12,-h-2)});
+bldPack('portal-secret','Portals','Hidden room',16,0,c=>{c.floor();c.fill('#',5,c.T,6,-c.T);c.fill('.',6,-4,4,4);c.portal(3,-1,6,-1);c.portal(9,-1,12,-1);c.cover(5,c.T,6,-c.T);c.gem(8,-3);c.coin(7,-2,2)},1);
+bldPack('portal-lift','Portals','Portal up top',15,0,c=>{const h=c.pick(10,12,14);c.floor();c.fill('#',7,-h,4,h);c.portal(3,-1,8,-h-1);c.coin(9,-h-1,2)});
+// -- movers
+bldPack('mover-pit','Movers','Moving platform',[14,16,18],1,c=>{const pw=c.w-6;c.floor();c.pit(3,pw,'^');c.roof(1,c.w-2,c.pick(6,5,5));c.plat(3,0,pw,0,c.pick(2,2.5,3.2),3)});
+bldPack('mover-lift','Movers','Lift',12,1,c=>{const h=c.pick(10,11,13);c.floor();c.fill('#',7,-h,2,h);c.plat(4,-1,4,1-h,c.pick(2.2,2.8,3.4),3);c.gem(7,-h-2)});
+// (the second ferry runs backwards at the same speed, so they meet in the middle: step across then)
+bldPack('mover-double','Movers','Two ferries',[18,22,24],0,c=>{const pw=c.w-6,m=3+(pw>>1),v=c.pick(2.4,2.4,2.8);c.floor();c.pit(3,pw,'^');c.roof(1,c.w-2,5);c.plat(3,0,m-3,0,v,3);c.plat(c.w-6,0,m,0,v,3)});
+bldPack('rocket-lane','Movers','Rocket lane',[12,14,16],1,c=>{c.floor();c.rkt(c.w-3,-1,'L',c.pick(3.2,2.5,2),'s',0)});
+bldPack('rocket-rain','Movers','Rocket rain',14,0,c=>{c.floor();c.roof(1,c.w-2,8);for(let i=0;i<=c.d;i++)c.rkt(3+i*(c.d>2?3:4),-9,'D',c.pick(2.8,2.4,2.2),'s',i*0.7)});
+bldPack('rocket-seeker','Movers','Heat seeker',18,0,c=>{c.floor();c.fill('#',5,-3,2,3);c.fill('#',10,-4,2,4);c.rkt(c.w-2,-8,'L',c.pick(6,4.6,3.6),'h',2.5)});
+// -- multi-part set pieces (made of the packs above)
+function bldSet(id,name,pub,parts){bldPack(id,'Sets',name,d=>parts.reduce((a,p)=>a+BLD_PK[p].w(BLD_PK[p].diffs.length>1?d:1),0),pub,c=>{let x=0;for(const p of parts)x+=c.use(p,x,c.d)})}
+bldSet('set-warmup','Warm-up',1,['spike-hop','gem-nook','saw-static']);
+bldSet('set-mill','Mill line',0,['belt-gap','saw-run','crumble-bridge']);
+bldSet('set-lab','Lab run',0,['laser-curtain','flag-rest','laser-beam']);
+bldSet('set-magma','Magma run',0,['lava-gap','flag-rest','lava-islands']);
+bldSet('set-rocket','Rocket yard run',0,['rocket-lane','flag-rest','mover-pit']);
+bldPack('key-door','Sets','Key and door',14,0,c=>{c.floor();c.thin(2,-3,3);c.thin(4,-c.pick(5,6,7),3);c.key(5,-c.pick(6,7,8));c.fill('#',10,c.T,1,-3-c.T);c.fill('D',10,-3,1,3);if(c.d>1)c.spikes(6,c.pick(0,1,2))});
+// -- detail packs: scenery only. Nothing here is solid, deadly or a pickup. [kind, name, columns, public]
+for(const [k,n,w,pub] of[['tree','Tree',3,1],['pine','Pine',2,1],['bush','Bush',2,1],['rock','Rock',2,1],['flowers','Flowers',2,1],['mushroom','Mushroom',1,0],['fence','Fence',2,1],['sign','Signpost',1,1],
+ ['planks','Plank stack',2,1],['logs','Log pile',2,1],['stump','Stump',1,0],['barrel','Barrel',1,1],['crate','Crate',1,1],['cart','Cart',2,0],['wheel','Cart wheel',2,0],['rack','Server rack',2,1],['console','Console',2,1],['tube','Test tank',1,0],['pipes','Pipes',2,0],['warn','Warning sign',1,0],['dish','Radar dish',2,0],
+ ['crystal','Crystals',2,1],['spire','Rock spire',2,1],['skull','Skull rock',1,0],['lantern','Lantern',1,0],['chain','Hanging chain',1,0],['chimney','Chimney',2,0],['cloud','Cloud',3,1],['banner','Banner',1,1],['starlamp','Star lamp',1,0],['rocket','Parked rocket',2,1],['gantry','Gantry',2,0],['tank','Fuel tank',2,0],['cone','Cone',1,0],['crates','Crate pile',2,0],
+ ['xtree','Christmas tree',3,1],['snowman','Snowman',2,1],['ginger','Gingerbread house',4,0],['lamp','Lamp post',2,0],['cane','Candy cane',2,0],['gifts','Presents',2,1],['wreath','Wreath',2,0],['garland','Garland',4,0]])
+ bldPack('d-'+k,'Detail',n,w,pub,c=>c.deco(k,(c.w-1)>>1,{cloud:-7,wreath:-3,garland:-4}[k]),1);
+for(const [id,n,w,pub,list] of[['scene-forest','Forest corner',10,1,[['tree',1],['bush',4],['flowers',6],['rock',8]]],['scene-mill','Saw mill yard',10,1,[['planks',1],['barrel',3],['wheel',5],['logs',8]]],
+ ['scene-lab','Lab bench',10,0,[['rack',1],['console',4],['tube',6],['pipes',8]]],['scene-magma','Magma rim',10,0,[['spire',1],['crystal',4],['lantern',6],['skull',8]]],['scene-top','Sky camp',10,0,[['cloud',2,-8],['banner',4],['starlamp',7]]],
+ ['scene-rocket','Launch pad',12,0,[['gantry',2],['rocket',4],['tank',8],['cone',10]]],['scene-winter','Winter village',14,1,[['ginger',2],['xtree',7],['gifts',9],['snowman',11],['lamp',13]]]])
+ bldPack(id,'Detail',n,w,pub,c=>{for(const [k,x,y] of list)c.deco(k,x,y==null?-1:y)},1);
+//==BLD-PACKS-END==
+// ---------- the text RECIPE (how we build levels fast) ----------
+//   level world=1 [h=22] [w=auto]          pack <id> [d=1..3] [at=x] [flip]        gap <n>
+//   tile <ch|name> x,y [WxH]               saw x,y [x2,y2] [v=] [ph=]              orb x,y [r=] [n=] [v=]
+//   plat x,y x2,y2 [v=] [w=]               rocket x,y L|R|U|D [per=] [homing]      portal x,y x2,y2 [vent=U|L|R]
+//   start|exit|flag|gem|key x,y            coin x,y [n=]                           cover x,y WxH
+//   deco <kind> x[,y] [flip]               rise <delay> <speed>                    ; a comment
+// Packs go left to right where the last one ended. y is a row, or f / f-3 (from the floor); x is a column, or +n =
+// n columns into the last pack (so nothing has to be recounted when a pack changes size). Lines run in order.
+// A comment is anything after ';', or a whole line starting with '#' ('#' is also the block tile).
+const BLD_ALIAS={block:'#',ground:'#',air:'.',thin:'=',up:'^',down:'v',left:'<',right:'>',lava:'~',crumble:'X',pad:'B',nojump:'N',laser:'l',laser2:'L',beltl:'c',beltr:'C',phase:'T',phase2:'t',door:'D'};
+function bldRecipe(text){let ln=0;const err=m=>{throw new Error('line '+ln+': '+m)};
+ const lines=String(text).split('\n').map(l=>l.replace(/;.*$/,'').trim());
+ let wd=0,H=22,fixW=0,F=0;for(const l of lines)if(/^level\b/.test(l))for(const q of l.split(/\s+/).slice(1)){const [k,v]=q.split('=');if(k=='world')wd=+v;else if(k=='h')H=+v;else if(k=='w')fixW=v=='auto'?0:+v;else if(k=='floor')F=+v}
+ if(!(H>=12&&H<=BLD_MAXH))err('h must be 12..'+BLD_MAXH);F=F||H-3;
+ const big=fixW||BLD_MAXW+20,D=bldDoc(big,H,wd);bldFloor(D,F);D.e=null;
+ const sections=[],hints=[];let cur=1,maxX=1,packs=0,last=1;
+ const num=(v,d)=>v==null?d:isFinite(+v)?+v:err('not a number: '+v);
+ const yv=s=>{const m=/^f([+-]\d+)?$/.exec(s);return m?F+(+m[1]||0):num(s)};
+ const xy=s=>{const m=/^(\+?)(\d+),(f(?:[+-]\d+)?|\d+)$/.exec(s||'');if(!m)err('need x,y but got "'+(s||'')+'"');const p=[(m[1]?last:0)+(+m[2]),yv(m[3])];maxX=Math.max(maxX,p[0]);return p};
+ const wh=s=>{const m=/^(\d+)x(\d+)$/.exec(s||'');return m?[+m[1],+m[2]]:null};
+ for(ln=1;ln<=lines.length;ln++){const l=lines[ln-1];if(!l||l[0]=='#')continue;
+  const a=[],o={};for(const q of l.split(/\s+/)){const i=q.indexOf('=');if(i>0)o[q.slice(0,i)]=q.slice(i+1);else a.push(q)}
+  const cmd=a.shift();
+  if(cmd=='level')continue;
+  if(cmd=='pack'){const id=a[0];if(!BLD_PK[id])err('no pack "'+id+'"');const at=o.at!=null?num(o.at.split(',')[0]):cur,fy=o.at&&o.at.indexOf(',')>0?yv(o.at.split(',')[1]):F,d=num(o.d,1),deco=BLD_PK[id].cat=='Detail';
+   // (a detail pack decorates whatever comes next: it takes no room of its own)
+   const q=bldStamp(D,id,at,fy,d,a.indexOf('flip')>=0,false);hints.push(...q.hint);maxX=Math.max(maxX,at+q.w-1);if(!deco){last=at;sections.push({name:id+(BLD_PK[id].diffs.length>1?' d'+d:''),id,d,x0:at,x1:at+q.w-1});cur=Math.max(cur,at+q.w)}packs++;continue}
+  if(cmd=='gap'){const n=num(a[0],1);cur+=n;maxX=Math.max(maxX,cur-1);continue}
+  if(cmd=='tile'){const ch=BLD_ALIAS[String(a[0]).toLowerCase()]||a[0];if(String(ch).length!=1||BLD_CH.indexOf(ch)<0)err('no tile "'+a[0]+'"');const p=xy(a[1]),s=wh(a[2])||[1,1];
+   for(let j=0;j<s[1];j++)for(let i=0;i<s[0];i++){const x=p[0]+i,y=p[1]+j;if(x<1||y<1||x>big-2||y>H-2)err('tile outside the level at '+x+','+y);D.g[y][x]=ch}maxX=Math.max(maxX,p[0]+s[0]-1);continue}
+  if(cmd=='saw'){const p=xy(a[0]),q=a[1]?xy(a[1]):p;D.m.push(['saw',p[0],p[1],q[0],q[1],num(o.v,a[1]?3:0),num(o.ph,0)]);continue}
+  if(cmd=='orb'){const p=xy(a[0]);D.m.push(['orb',p[0],p[1],num(o.r,2),num(o.n,3),num(o.v,1.5)]);continue}
+  if(cmd=='plat'){const p=xy(a[0]),q=xy(a[1]);D.m.push(['plat',p[0],p[1],q[0],q[1],num(o.v,2),num(o.w,3)]);continue}
+  if(cmd=='rocket'){const p=xy(a[0]);D.m.push(['rkt',p[0],p[1],a[1]||'L',num(o.per,2.5),a.indexOf('homing')>=0?'h':'s',num(o.ph,0)]);continue}
+  if(cmd=='portal'){const p=xy(a[0]),q=xy(a[1]);D.pt.push([p[0],p[1],q[0],q[1],o.vent||'']);continue}
+  if(cmd=='cover'){const p=xy(a[0]),s=wh(a[1])||err('cover needs WxH');D.hd.push([p[0],p[1],s[0],s[1]]);continue}
+  if(cmd=='start'||cmd=='exit'||cmd=='flag'||cmd=='gem'||cmd=='key'||cmd=='coin'){const p=xy(a[0]);
+   if(cmd=='start')D.s=p;else if(cmd=='exit')D.e=p;else if(cmd=='key')D.key=p;else if(cmd=='flag')D.k.push(p);else if(cmd=='gem')D.gm.push(p);else for(let i=0;i<num(o.n,1);i++)D.cn.push([p[0]+i,p[1]]);continue}
+  if(cmd=='deco'){if(BLD_DK.indexOf(a[0])<0)err('no decoration "'+a[0]+'"');const p=xy(String(a[1]).indexOf(',')<0?a[1]+',f-1':a[1]);D.dc.push([a[0],p[0],p[1],a.indexOf('flip')>=0?1:0]);continue}
+  if(cmd=='rise'){D.rise=[num(a[0],3),num(a[1],1)];continue}
+  err('unknown command "'+cmd+'"')}
+ D.m.forEach(bldRound);
+ ln=0;const W=fixW||Math.max(12,Math.max(cur,maxX+1)+1);if(W>BLD_MAXW)err('too wide: '+W+' columns (limit '+BLD_MAXW+')');
+ D.W=W;for(const r of D.g)r.length=W;if(!D.e)D.e=[W-3,F-1];
+ const why=bldCheck(D);if(why)err('bad level: '+why);
+ return{doc:D,sections,hints,packs}}
+//==BLD-PRESETS-BEGIN== (generated by "node smk/builder.js presets" from builder/*.hop - do not edit by hand)
+const BLD_PRESETS=[
+ {id:"rebuilt-2-6",n:"Rebuilt 2-6 Lumber Yard",r:"level world=1\npack start\ndeco planks +4,f-1\npack belt-saw d=1\ntile block +0,1 13x11\ndeco barrel +12,f-1\npack block-stairs d=2\ngem +3,f-8\npack crumble-steps d=2\ntile block +2,1 13x7\ntile down +2,8 13x1\nsaw +3,11 +13,11 v=3\npack flag-rest\ndeco logs +0,f-1\npack saw-ring d=1\ngem +1,f-3\ndeco wheel +10,f-1 flip\npack belt-saw d=2\ntile block +1,1 13x11\ngem +5,f-4\npack finish\ndeco crate +0,f-1"},
+ {id:"new-magma-run",n:"New level - Magma Run",r:"level world=3\npack start\npack lava-gap d=2\npack d-spire\npack lava-islands d=2\npack gem-nook\npack crumble-bridge d=2\npack flag-rest\npack scene-magma\npack saw-gate d=2\npack wall-notch d=1\npack lava-steps d=2\npack finish-ledge d=1"}];
+//==BLD-PRESETS-END==
+// ---------- decorations: little props in the 2.0 style, drawn in code (the Christmas ones are the holiday art) ----------
+// kind: [width, height, draw] in 1x pixels, standing on the bottom edge. Nothing here looks like a hazard.
+const bdBox=(g,x,y,w,h,c,r)=>{rrG(g,x,y,w,h,r==null?2:r);g.fillStyle=c;g.fill();g.stroke()},bdDot=(g,x,y,r,c)=>{g.beginPath();g.arc(x,y,r,0,7);g.fillStyle=c;g.fill();g.stroke()},
+ bdPoly=(g,c,p)=>{g.beginPath();for(let i=0;i<p.length;i+=2)g[i?'lineTo':'moveTo'](p[i],p[i+1]);g.closePath();g.fillStyle=c;g.fill();g.stroke()},bdBar=(g,c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
+const BLD_XMAS={xtree:['tree',96],snowman:['snowman',62],ginger:['ginger',92],lamp:['lamp',86],cane:['cane',50],gifts:['gifts',34],wreath:['wreath',40],garland:['garland',44]};
+const BLD_ART={
+ tree:[56,80,g=>{bdBox(g,23,48,10,31,'#7d5636');bdDot(g,15,42,13,'#4aa566');bdDot(g,41,40,14,'#418f5a');bdDot(g,28,28,23,'#56b874');g.fillStyle='rgba(255,255,255,.22)';g.beginPath();g.arc(21,20,9,0,7);g.fill()}],
+ pine:[40,76,g=>{bdBox(g,16,62,8,13,'#6d4a30');for(const [y,w] of[[66,19],[48,16],[30,12]])bdPoly(g,'#2f8a60',[20-w,y,20,y-28,20+w,y]);bdBar(g,'rgba(255,255,255,.2)',17,20,3,8)}],
+ bush:[44,24,g=>{bdDot(g,11,16,9,'#4aa566');bdDot(g,33,16,10,'#418f5a');bdDot(g,22,12,11,'#56b874')}],
+ rock:[36,22,g=>{bdPoly(g,'#9aa3b5',[2,21,6,10,15,3,27,6,34,21]);bdPoly(g,'#b9c1d0',[9,12,16,6,23,8,17,13])}],
+ flowers:[40,18,g=>{['#ff7aa8','#ffd45e','#9fd4ff'].forEach((c,i)=>{const x=7+i*13,y=6+i%2*3;bdBar(g,'#3f8f55',x-1,y,2,18-y);bdDot(g,x,y,4.5,c);bdBar(g,'#fff6d8',x-1,y-1,2,2)})}],
+ mushroom:[24,22,g=>{bdBox(g,9,11,7,10,'#f3e6d0');g.beginPath();g.arc(12,13,11,Math.PI,0);g.closePath();g.fillStyle='#e2586a';g.fill();g.stroke();bdBar(g,'#fff',6,6,3,3);bdBar(g,'#fff',15,8,3,3)}],
+ fence:[48,24,g=>{bdBox(g,1,7,46,4,'#b98a5c');bdBox(g,1,15,46,4,'#b98a5c');for(const x of[4,21,38])bdBox(g,x,2,6,21,'#a8784c')}],
+ sign:[24,30,g=>{bdBox(g,10,14,4,15,'#8a6240');bdPoly(g,'#d9ac74',[2,3,17,3,23,10,17,17,2,17]);bdBar(g,'#6d4a30',6,9,10,2)}],
+ planks:[48,26,g=>{for(let i=0;i<4;i++){bdBox(g,2+i%2*3,19-i*6,41,6,i%2?'#d9a566':'#c78f52');bdBar(g,'rgba(80,45,15,.45)',6+i%2*3,21-i*6,22,1.4)}}],
+ logs:[46,32,g=>{for(const [x,y] of[[11,22],[33,22],[22,10]]){bdDot(g,x,y,9.5,'#9c6a40');bdDot(g,x,y,5.5,'#e3bd86');bdDot(g,x,y,1.5,'#9c6a40')}}],
+ stump:[24,18,g=>{bdBox(g,3,5,18,12,'#8a6240');bdBox(g,2,2,20,6,'#e3bd86',3);bdDot(g,12,5,2,'#c0925c')}],
+ barrel:[24,30,g=>{bdBox(g,3,2,18,27,'#b57a45',7);bdBar(g,'#4d5568',3,8,18,3);bdBar(g,'#4d5568',3,20,18,3);bdBar(g,'rgba(255,255,255,.22)',7,5,3,21)}],
+ crate:[24,24,g=>{bdBox(g,1,1,22,22,'#cf9c61');g.beginPath();g.moveTo(4,4);g.lineTo(20,20);g.moveTo(20,4);g.lineTo(4,20);g.stroke();g.strokeRect(4,4,16,16)}],
+ cart:[46,32,g=>{bdPoly(g,'#a8784c',[3,6,43,6,38,22,8,22]);bdBar(g,'#6d4a30',8,12,30,2);bdDot(g,13,25,5.5,'#4d5568');bdDot(g,33,25,5.5,'#4d5568')}],
+ wheel:[38,38,g=>{bdDot(g,19,19,18,'#a8784c');bdDot(g,19,19,13,'#e3bd86');g.beginPath();for(let i=0;i<4;i++){const a=i*Math.PI/4;g.moveTo(19-Math.cos(a)*13,19-Math.sin(a)*13);g.lineTo(19+Math.cos(a)*13,19+Math.sin(a)*13)}g.stroke();bdDot(g,19,19,4,'#6d4a30')}],
+ rack:[30,58,g=>{bdBox(g,2,1,26,56,'#3c4668',3);for(let y=6;y<50;y+=9){bdBox(g,5,y,20,6,'#596590',1);bdBar(g,y%2?'#7dffb0':'#7fd8ff',8,y+2,3,2);bdBar(g,'#ffd45e',13,y+2,2,2)}}],
+ console:[42,30,g=>{bdBox(g,6,17,30,12,'#596590');bdBox(g,9,2,24,16,'#2b3350');bdBar(g,'#8fe6ff',12,5,18,10);bdBar(g,'#2b8aa8',14,8,10,2);bdBar(g,'#2b8aa8',14,11,6,2);bdBar(g,'#ffd45e',10,21,4,3);bdBar(g,'#7dffb0',17,21,4,3)}],
+ tube:[22,46,g=>{bdBox(g,2,38,18,7,'#4d5578');bdBox(g,4,6,14,32,'#cdeeff',6);bdBox(g,6,18,10,18,'#6fd0e8',4);bdBox(g,2,1,18,7,'#4d5578');bdBar(g,'rgba(255,255,255,.7)',7,10,2,22);bdDot(g,12,26,2,'#e6fbff')}],
+ pipes:[48,32,g=>{bdBox(g,4,2,9,29,'#8e9abc');bdBox(g,4,8,42,9,'#a8b4d4');bdBox(g,36,8,9,23,'#8e9abc');for(const [x,y] of[[2,20],[34,20],[2,2]])bdBox(g,x,y,13,4,'#6a7498')}],
+ warn:[24,32,g=>{bdBox(g,10,18,4,13,'#6a7498');bdPoly(g,'#ffd45e',[12,2,23,21,1,21]);bdBar(g,INK,11,9,2.4,6);bdBar(g,INK,11,17,2.4,2)}],
+ dish:[40,42,g=>{bdPoly(g,'#6a7498',[14,41,19,24,23,24,28,41]);g.beginPath();g.ellipse(20,16,18,12,-0.5,0,7);g.fillStyle='#cfd6ea';g.fill();g.stroke();g.beginPath();g.moveTo(20,16);g.lineTo(31,5);g.stroke();bdDot(g,31,5,3,'#ff8a5e')}],
+ crystal:[34,36,g=>{bdPoly(g,'#b98cff',[10,35,5,16,11,5,17,18,17,35]);bdPoly(g,'#d3b4ff',[17,35,18,12,25,1,29,16,24,35]);bdPoly(g,'#9a6ae8',[24,35,28,22,32,17,33,35])}],
+ spire:[36,66,g=>{bdPoly(g,'#4a2438',[2,65,9,36,13,40,19,3,24,28,28,22,34,65]);bdPoly(g,'#6b3550',[14,60,19,16,22,44,18,62])}],
+ skull:[30,24,g=>{bdPoly(g,'#8d7a86',[3,23,2,12,7,4,19,2,27,8,28,16,22,18,21,23]);bdDot(g,10,12,3.5,'#2a1220');bdDot(g,20,11,3,'#2a1220');bdBar(g,'#2a1220',11,19,2,4);bdBar(g,'#2a1220',16,19,2,4)}],
+ lantern:[22,40,g=>{bdBox(g,9,22,4,17,'#3a3548');bdBox(g,4,6,14,17,'#ffcf6a',4);bdPoly(g,'#3a3548',[2,8,11,1,20,8]);bdBar(g,'#fff4cc',8,10,3,9)}],
+ chain:[12,64,g=>{for(let y=1;y<60;y+=9){g.beginPath();g.ellipse(6,y+5,y%2?4:1.8,6,0,0,7);g.lineWidth=3;g.strokeStyle='#7d8597';g.stroke()}}],
+ chimney:[30,50,g=>{bdBox(g,5,8,20,41,'#a8503f');for(let y=14;y<48;y+=7)bdBar(g,'rgba(60,20,20,.45)',6,y,18,1.4);bdBox(g,2,3,26,7,'#6d3a34')}],
+ cloud:[66,28,g=>{g.fillStyle='rgba(255,255,255,.9)';for(const [x,y,r] of[[16,18,10],[32,12,12],[48,18,10],[32,20,8]]){g.beginPath();g.arc(x,y,r,0,7);g.fill()}g.fillRect(14,18,36,9)}],
+ banner:[24,58,g=>{bdBox(g,3,2,3,55,'#d8c27a',1);bdPoly(g,'#7a52d6',[6,6,22,8,18,17,22,26,6,28]);bdDot(g,13,16,3.5,'#ffd45e')}],
+ starlamp:[22,50,g=>{bdBox(g,9,18,4,31,'#8478b8');bdBox(g,4,45,14,4,'#8478b8');const p=[];for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=i%2?4.5:10;p.push(11+Math.cos(a)*q,11+Math.sin(a)*q)}bdPoly(g,'#ffd45e',p)}],
+ rocket:[34,82,g=>{bdPoly(g,'#e8553f',[8,60,2,80,10,74]);bdPoly(g,'#e8553f',[26,60,32,80,24,74]);bdPoly(g,'#f1eef6',[17,2,26,20,26,74,8,74,8,20]);bdPoly(g,'#e8553f',[17,2,24,17,10,17]);bdDot(g,17,32,5.5,'#7fd0ff');bdBar(g,'#ffb347',9,56,16,5);bdBox(g,11,74,12,7,'#4d4560')}],
+ gantry:[42,90,g=>{bdBox(g,4,2,5,87,'#c8743c',1);bdBox(g,29,2,5,87,'#c8743c',1);for(let y=6;y<84;y+=16){g.beginPath();g.moveTo(9,y);g.lineTo(29,y+14);g.moveTo(29,y);g.lineTo(9,y+14);g.stroke();bdBar(g,'#e0904c',9,y+13,20,3)}bdBox(g,2,2,38,6,'#e0904c')}],
+ tank:[42,42,g=>{bdBox(g,9,28,4,13,'#4d4560');bdBox(g,29,28,4,13,'#4d4560');bdDot(g,21,19,17,'#d8d3e4');bdBar(g,'#ff8a3c',5,17,32,5);g.fillStyle='rgba(255,255,255,.5)';g.beginPath();g.arc(15,11,5,0,7);g.fill()}],
+ cone:[18,20,g=>{bdPoly(g,'#ff8a2c',[9,1,14,16,4,16]);bdBar(g,'#fff',6.5,8,5,3);bdBox(g,1,15,16,4,'#e0661c')}],
+ crates:[46,44,g=>{for(const [x,y] of[[1,22],[23,22],[12,1]]){bdBox(g,x,y,21,21,'#b88a5a');g.strokeRect(x+4,y+4,13,13);g.beginPath();g.moveTo(x+4,y+4);g.lineTo(x+17,y+17);g.stroke()}}]};
+function bldArtSpr(k){const q=BLD_ART[k],s=Math.min(3,Math.max(1,KS||1)),key='bd'+k+s;let c=SPR.get(key);if(c)return c;
+ c=document.createElement('canvas');c.width=Math.ceil(q[0]*s)+4;c.height=Math.ceil(q[1]*s)+4;const g=c.getContext('2d');g.scale(s,s);g.translate(2/s,2/s);g.lineWidth=1.4;g.lineJoin='round';g.strokeStyle='rgba(29,26,46,.7)';q[2](g);c._s=s;SPR.set(key,c);return c}
+// one prop standing on the bottom of tile (x,y)
+function bldDecoOne(k,x,y,flip){const px=x*TS+12,py=(y+1)*TS+1,X=BLD_XMAS[k];
+ if(X){const n=X[0],H=X[1];let ax=px,ay=py;if(n=='wreath')ay-=H;else if(n=='garland'){const D=XMD[n];ax-=H*D.w/D.h/2;ay-=H*0.7} // (these two hang from their anchor)
+  xmasDraw(n,ax,ay,H,{flip:!!flip&&n!='garland',k:x});return}
+ const q=BLD_ART[k];if(!q)return;const c=bldArtSpr(k),s=c._s;ctx.save();ctx.translate(px,py);if(flip)ctx.scale(-1,1);ctx.drawImage(c,-q[0]/2-2/s,-q[1]-2/s,c.width/s,c.height/s);ctx.restore()}
+function bldDecoDraw(){const d=G.L.def&&G.L.def.dc;if(!d||!d.length)return;
+ for(const [k,x,y,f] of d){const px=x*TS,py=y*TS;if(px<G.cam.x-130||px>G.cam.x+VW+130||py<G.cam.y-40||py>G.cam.y+VH+130)continue;bldDecoOne(k,x,y,f)}}
+// drawWorld calls xmasLevel right before the blocks: scenery goes in the same layer, so everything you play with is over it
+xmasLevel=(f=>function(){f.apply(this,arguments);bldDecoDraw()})(xmasLevel);
+// ---------- a whole level as one picture at 1x (the editor's view and smk/builder.js): the game's own drawWorld, one
+// screen-sized window at a time, with a flat sky and without the screen-space extras ----------
+function bldRender(L,cv2,sky){cv2=cv2||document.createElement('canvas');const w=L.W*TS,h=L.H*TS;if(cv2.width!=w||cv2.height!=h){cv2.width=w;cv2.height=h}const g=cv2.getContext('2d');
+ const G0=G,V=drawVignette,FXn=drawFX,s0=S.set.sfx,u0=S.set.ui;
+ try{S.set.sfx=0;S.set.ui=0;G=newG({mode:'bldpic',idx:-1,L,intro:0,tipT:0});spawn();G.parts.length=0;G.player.dead=true;drawVignette=()=>{};drawFX=()=>{};
+  updMovers(L,0);updPlats(L,0);for(const m of L.plats){m.dx=0;m.dy=0}
+  withCtx(g,()=>{ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);
+   if(sky!==false){const th=WORLDS[L.def.wd],gr=ctx.createLinearGradient(0,0,0,h);gr.addColorStop(0,th.bg[0]);gr.addColorStop(1,th.bg[1]);ctx.fillStyle=gr;ctx.fillRect(0,0,w,h)}
+   MEET_DRAW=1;for(let cy=0;cy<h;cy+=VH)for(let cx=0;cx<w;cx+=VW){ctx.save();ctx.beginPath();ctx.rect(cx,cy,VW,VH);ctx.clip();ctx.translate(cx,cy);G.cam.x=cx;G.cam.y=cy;drawWorld();ctx.restore()}})}
+ finally{G=G0;S.set.sfx=s0;S.set.ui=u0;MEET_DRAW=0;drawVignette=V;drawFX=FXn}
+ return cv2}
+// ---------- TEST: the level, now, with the normal rules. Nothing counts. ----------
+const BLD_EDIT={x:12,y:58,w:112,h:38};
+function bldPlay(D){const def=bldDef(D),L=buildLevel(def,{coins:D.cn});TRACE.lvl='BUILD';
+ G=newG({mode:'btest',idx:-1,L,intro:0,tipT:0,mods:new Set(),gs:1,bld:D});spawn();updCam(0,true);tReset();musicPlay(WORLDS[def.wd].song);go('play')}
+function bldBack(){tReset();go('bld')}
+function bldEditHit(x,y){return!!G&&G.mode=='btest'&&inR({x,y},BLD_EDIT)}
+onWinDone=(f=>function(){if(G&&G.mode=='btest')return go('blddone',{time:G.time,deaths:G.deaths});return f.apply(this,arguments)})(onWinDone);
+restartLevel=(f=>function(){if(G&&G.mode=='btest'){bldPlay(G.bld);fadeA=1;return}return f.apply(this,arguments)})(restartLevel);
+SCREENS.pause.onBtn=(f=>function(id){if(id=='quit'&&G&&G.mode=='btest')return bldBack();return f.apply(this,arguments)})(SCREENS.pause.onBtn);
+SCREENS.play.update=(f=>function(dt){if(G&&G.mode=='btest'&&mouse.click&&bldEditHit(mouse.x,mouse.y)){mouse.click=false;return bldBack()}return f.call(this,dt)})(SCREENS.play.update);
+SCREENS.play.draw=(f=>function(){f.apply(this,arguments);if(G&&G.mode=='btest'){const B=BLD_EDIT;ctx.save();ctx.translate(B.x+B.w/2,B.y+B.h/2);ctx.globalAlpha=0.94;const fy=keyPlate(B.w,B.h,{face:UIC.gold,r:12});keyLabel(touchOn()?'Edit':'Edit  (E)',fy,17,INK);ctx.restore()}})(SCREENS.play.draw);
+addEventListener('keydown',e=>{if(e.code=='KeyE'&&!e.repeat&&(SCR===SCREENS.play||SCR===SCREENS.blddone)&&G&&G.mode=='btest')bldBack()});
+// no first-encounter cards, and the trophy counters (jumps, falls, play time) don't move
+meetUpd=(f=>function(){if(G&&G.mode=='btest')return false;return f.apply(this,arguments)})(meetUpd);
+step=(f=>function(){const t=G&&G.mode=='btest',v=S.st.time;f.apply(this,arguments);if(t)S.st.time=v})(step);
+onJump=(f=>function(){const t=G&&G.mode=='btest',j=S.st.jumps;f.apply(this,arguments);if(t)S.st.jumps=j})(onJump);
+die=(f=>function(){const t=G&&G.mode=='btest',d=S.st.deaths;f.apply(this,arguments);if(t)S.st.deaths=d})(die);
+SCREENS.blddone={enter(r){this.r=r;this.t=0;FX.length=0;musicPlay(7);confetti(30)},
+ update(dt){this.t+=dt;updParts(FX,dt);if(this.t>0.4)uiNav(this);if(pressed.RST)this.onBtn('again');else if(pressed.ESC&&this.t>0.4)this.onBtn('edit')},
+ draw(){winBack(.5);const r=this.r,t=resNow(this),rows=[{h:76,draw:y=>resTime(r.time,y+36,t,0.35,60)},{h:14,draw:y=>resRule(y+4)},{h:80,draw:y=>resTiles([['FALLS',''+r.deaths],['SIZE',G.L.W+' x '+G.L.H]],y+38,t,0.9)},
+   {h:26,draw:y=>txt('Test run - nothing counts.',VW/2,y+12,14,'#a9a4c4','center',false)}];
+  const ky=resBoard({head:'YOU BEAT IT',hc:'#9ff0d8',sub:'Level Builder test',acc:'#2fb4a6',t,rows});resKeys(ky,[['edit','Edit',200],['again','Again',170,{ic:'restart'}]],'edit');drawParts(FX)},
+ onBtn(id){if(id=='again')return bldPlay(G.bld);bldBack()}};
+// ---------- the on-screen builder: pick a pack or a tile, drop it in, test it, share the code ----------
+const BLD_KEY='hs_builder',BLD_ZOOM=[0.72,1,0.5],BLD_V={x:0,y:46,w:VW,h:388},BLD_SLOTS=4,
+ BLD_TILES=[['erase','Erase'],['#','Block'],['=','Thin'],['^','Spikes up'],['v','Spikes down'],['<','Spikes left'],['>','Spikes right'],['C','Belt right'],['c','Belt left'],['B','Bounce pad'],['l','Laser'],['L','Laser beat 2'],['~','Lava'],['X','Crumble'],['N','No jump'],['T','Phase'],['t','Phase 2'],['D','Door']],
+ BLD_OBJ=[['erase','Erase'],['spawn','Start'],['exit','Exit'],['flag','Flag'],['gem','Gem'],['coin','Coin'],['key','Key'],['saw','Saw'],['movesaw','Moving saw'],['orb','Saw ring'],['plat','Platform'],['portal','Portals'],['rocket','Rocket']],
+ BLD_HOW={movesaw:'drag from one end to the other',plat:'drag from one end to the other',portal:'tap one mouth, then the other',rocket:'tap again to turn it'};
+const ED={D:null,cat:'Tiles',tool:'#',diff:1,flip:false,page:0,zi:0,cx:0,cy:0,undo:[],L:null,pic:null,dirty:true,drag:null,q:[],hand:false,hover:true,pa:null,at:0,thumbs:new Map(),ghost:new Map(),made:0};
+function bldStore(){try{return JSON.parse(localStorage.getItem(BLD_KEY))||{}}catch(e){return{}}}
+function bldKeep(o){try{localStorage.setItem(BLD_KEY,JSON.stringify(Object.assign(bldStore(),o)));return true}catch(e){return false}}
+function bldArtWant(){if(window.ART&&ART.load&&ED.D)Promise.resolve(ART.load(ED.D.wd)).then(()=>{ED.dirty=true;ED.thumbs.clear();ED.ghost.clear()},()=>{})}
+function bldLoad(D){ED.D=D;ED.undo=[];ED.cx=0;ED.cy=1e9;ED.pa=null;ED.drag=null;ED.q=[];ED.thumbs.clear();ED.ghost.clear();bldChanged();bldClamp();bldArtWant()}
+function bldChanged(){ED.dirty=true;ED.made++;bldKeep({last:bldEnc(ED.D)})}
+function bldPresetDoc(i){const p=BLD_PRESETS[i];return p?bldRecipe(p.r).doc:null}
+function bldInit(){if(ED.D)return;const s=bldStore();if(s.last)try{return bldLoad(bldDec(s.last))}catch(e){}bldLoad(bldPresetDoc(0)||bldBlank(40,22,0))}
+function bldPush(){ED.undo.push(bldEnc(ED.D));if(ED.undo.length>60)ED.undo.shift()}
+function bldUndo(){const c=ED.undo.pop();if(!c){sfx('no');return}const wd=ED.D.wd;ED.D=bldDec(c);ED.pa=null;bldChanged();bldClamp();if(wd!=ED.D.wd)bldArtWant()}
+function bldClamp(){const D=ED.D,z=BLD_ZOOM[ED.zi],V=BLD_V,f=(c,size,view)=>size<=view?-(view-size)/2:clamp(c,0,size-view);ED.cx=f(ED.cx,D.W*TS*z,V.w);ED.cy=f(ED.cy,D.H*TS*z,V.h)}
+function bldResize(D,dw,dh){const W=clamp(D.W+dw,12,BLD_MAXW),H=clamp(D.H+dh,12,BLD_MAXH),sh=H-D.H,N=bldDoc(W,H,D.wd),inx=x=>x>=1&&x<=W-2,iny=y=>y>=1&&y<=H-2;
+ for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const oy=y-sh;if(oy<1||oy>D.H-2)continue;if(x<=D.W-2)N.g[y][x]=D.g[oy][x];else if(D.g[oy][D.W-2]=='#')N.g[y][x]='#'} // new rows go on top, new columns carry the floor on
+ const mv=p=>[p[0],p[1]+sh],ok=p=>inx(p[0])&&iny(p[1]),fit=p=>[clamp(p[0],1,W-2),clamp(p[1]+sh,1,H-2)];
+ N.s=fit(D.s);N.e=fit(D.e);if(N.s[0]==N.e[0]&&N.s[1]==N.e[1])N.e=[N.s[0]>1?N.s[0]-1:2,N.s[1]];
+ for(const k of['k','gm','cn'])N[k]=D[k].map(mv).filter(ok);if(D.key&&ok(mv(D.key)))N.key=mv(D.key);
+ for(const m of D.m){const v=m.slice();v[2]+=sh;if(v[0]=='saw'||v[0]=='plat')v[4]+=sh;if(bldCheck(Object.assign(bldDoc(W,H,D.wd),{m:[v]}))=='')N.m.push(v)}
+ N.pt=D.pt.map(q=>[q[0],q[1]+sh,q[2],q[3]+sh,q[4]]).filter(q=>ok(q)&&ok([q[2],q[3]]));
+ N.hd=D.hd.map(c=>[c[0],c[1]+sh,c[2],c[3]]).filter(c=>inx(c[0])&&iny(c[1])&&c[0]+c[2]<=W&&c[1]+c[3]<=H);N.dc=D.dc.map(d=>[d[0],d[1],d[2]+sh,d[3]]).filter(d=>inx(d[1])&&iny(d[2]));N.rise=D.rise;return N}
+const bldSame=(p,x,y)=>p[0]==x&&p[1]==y;
+function bldErase(D,x,y){D.g[y][x]='.';for(const k of['k','gm','cn'])D[k]=D[k].filter(p=>!bldSame(p,x,y));if(D.key&&bldSame(D.key,x,y))D.key=null;
+ D.m=D.m.filter(m=>!((m[1]==x&&m[2]==y)||((m[0]=='saw'||m[0]=='plat')&&m[4]==y&&(m[3]==x||(m[0]=='plat'&&x>=m[3]&&x<m[3]+m[6])))||(m[0]=='plat'&&m[2]==y&&x>=m[1]&&x<m[1]+m[6])));
+ D.pt=D.pt.filter(q=>!(q[0]==x&&q[1]==y)&&!(q[2]==x&&q[3]==y));D.hd=D.hd.filter(c=>!(x>=c[0]&&x<c[0]+c[2]&&y>=c[1]&&y<c[1]+c[3]));D.dc=D.dc.filter(d=>!(d[1]==x&&d[2]==y))}
+// put the chosen object on tile (x,y); a: where a drag started (moving saws, platforms)
+function bldPut(x,y,a){const D=ED.D,t=ED.tool,full=k=>{if(D[k].length>=BLD_LIM[k]){toast('Full','No more of those fit in one level','bad');return true}return false};
+ if(t=='erase')return bldErase(D,x,y);
+ if(t=='spawn'||t=='exit'){const o=t=='spawn'?D.e:D.s;if(bldSame(o,x,y))return;D.g[y][x]='.';D[t=='spawn'?'s':'e']=[x,y];return}
+ if(t=='flag'||t=='gem'||t=='coin'){const k={flag:'k',gem:'gm',coin:'cn'}[t],i=D[k].findIndex(p=>bldSame(p,x,y));if(i>=0)D[k].splice(i,1);else if(!full(k))D[k].push([x,y]);return}
+ if(t=='key'){D.key=D.key&&bldSame(D.key,x,y)?null:[x,y];return}
+ if(t=='portal'){if(!ED.pa){ED.pa=[x,y];return}if(!bldSame(ED.pa,x,y)&&!full('pt'))D.pt.push([ED.pa[0],ED.pa[1],x,y,'']);ED.pa=null;return}
+ if(t=='rocket'){const m=D.m.find(m=>m[0]=='rkt'&&m[1]==x&&m[2]==y);if(m)m[3]='LURD'[('LURD'.indexOf(m[3])+1)%4];else if(!full('m'))D.m.push(['rkt',x,y,'L',2.5,'s',0]);return}
+ if(full('m'))return;a=a||[x,y];
+ if(t=='saw'){if(!D.m.some(m=>m[0]=='saw'&&m[1]==x&&m[2]==y))D.m.push(['saw',x,y,x,y,0,0])}
+ else if(t=='movesaw')D.m.push(['saw',a[0],a[1],x,y,a[0]==x&&a[1]==y?0:3,0]);
+ else if(t=='orb')D.m.push(['orb',x,y,2,3,1.4]);
+ else if(t=='plat'){const w=3,cx=v=>clamp(v,1,D.W-1-w);D.m.push(['plat',cx(a[0]),a[1],cx(x),y,2,w])}}
+// a pack alone on an empty strip, for its ghost and its key: [picture, left px of the pack, its width, top px of what's in it]
+function bldPackPic(id,d,flip,F){const D0=ED.D,key=[id,d,flip?1:0,F,D0.H,D0.wd].join();let q=ED.ghost.get(key);if(q)return q;
+ const w=BLD_PK[id].w(d),D=bldDoc(Math.max(12,w+2),D0.H,D0.wd);D.s=[1,1];D.e=[D.W-2,1];const own=bldRun(id,d,F);bldStamp(D,id,1,F,d,flip,false);
+ const L=bldLevel(D);if(!own.it.some(i=>i[0]=='e'))L.exit.y=-9;q={pic:bldRender(L,null,BLD_PK[id].cat!='Detail'),x:TS,w:w*TS,top:Math.max(1,F+own.top-1)*TS};
+ if(ED.ghost.size>40)ED.ghost.clear();ED.ghost.set(key,q);return q}
+// the little picture on a palette key
+function bldThumb(id){let c=ED.thumbs.get(id);if(c)return c;if(ED.budget<=0)return null;ED.budget--;
+ if(BLD_PK[id]){const P=BLD_PK[id],d=P.diffs.length>1?ED.diff:1,F=19,H0=ED.D.H;ED.D.H=22;const q=bldPackPic(id,d,false,F);ED.D.H=H0;
+  c=document.createElement('canvas');c.width=q.w;c.height=Math.max(TS*3,21*TS-q.top);c.getContext('2d').drawImage(q.pic,q.x,21*TS-c.height,q.w,c.height,0,0,q.w,c.height)}
+ else{const D=bldDoc(12,12,ED.D.wd);D.s=[1,1];D.e=[10,1];let x=5,y=5;
+  const set=(ch,a,b)=>D.g[b][a]=ch;if(BLD_CH.indexOf(id)>=0&&id!='.'){set(id,x,y);if(id=='^'||id=='B')set('#',x,y+1);if(id=='v')set('#',x,y-1);if(id=='<')set('#',x+1,y);if(id=='>')set('#',x-1,y);if('#=cCX~NTtlLD'.indexOf(id)>=0){set(id,x-1,y);set(id,x+1,y)}}
+  else{const T0=ED.tool;ED.tool=id;if(id=='movesaw'||id=='plat')bldPutOn(D,6,5,[4,5]);else if(id=='portal'){D.pt.push([4,5,6,5,''])}else if(id!='erase'){bldPutOn(D,5,5)}ED.tool=T0;if(id=='orb'){D.m=[['orb',5,5,1,3,1.4]]}}
+  const L=bldLevel(D);if(id!='exit')L.exit.y=-9;const pic=bldRender(L,null,false);c=document.createElement('canvas');c.width=c.height=TS*3;const g=c.getContext('2d');g.drawImage(pic,4*TS,4*TS,TS*3,TS*3,0,0,TS*3,TS*3);
+  if(id=='spawn')withCtx(g,()=>drawSq(36,46,18,0,{}));if(id=='erase'){g.strokeStyle='#ff5468';g.lineWidth=7;g.lineCap='round';g.beginPath();g.moveTo(22,22);g.lineTo(50,50);g.moveTo(50,22);g.lineTo(22,50);g.stroke()}}
+ ED.thumbs.set(id,c);return c}
+function bldPutOn(D,x,y,a){const D0=ED.D;ED.D=D;try{bldPut(x,y,a)}finally{ED.D=D0}}
+function bldCats(){return['Tiles','Objects'].concat([...new Set(BLD_PACKS.filter(p=>p.pub).map(p=>p.cat))])}
+function bldItems(){return ED.cat=='Tiles'?BLD_TILES:ED.cat=='Objects'?BLD_OBJ:BLD_PACKS.filter(p=>p.pub&&p.cat==ED.cat).map(p=>[p.id,p.name])}
+function bldTileAt(p){const z=BLD_ZOOM[ED.zi]*TS,V=BLD_V;return[Math.floor((p.x-V.x+ED.cx)/z),Math.floor((p.y-V.y+ED.cy)/z)]}
+const bldInside=(x,y)=>x>=1&&y>=1&&x<=ED.D.W-2&&y<=ED.D.H-2;
+// the pointer on the level: paint, drop or drag. Every press, move and lift is queued as it happens (a quick click
+// between two slow frames still counts), then played in order here
+const bldPaints=()=>ED.tool=='erase'||BLD_CH.indexOf(ED.tool)>=0;
+function bldStroke(){const q=ED.q;ED.q=[];for(const e of q){const d=ED.drag;
+  if(e.t=='down'){if(d||!inR(e,BLD_V))continue;const pan=ED.hand||e.btn>0,at=bldTileAt(e);ED.drag={id:e.id,x:e.x,y:e.y,cx:ED.cx,cy:ED.cy,pan,from:at,last:at,to:at,p:e};
+   if(!pan&&!BLD_PK[ED.tool]){bldPush();if(bldPaints()&&bldInside(...at)){bldDab(at[0],at[1]);ED.dirty=true}}continue}
+  if(!d||e.id!==d.id)continue;d.p=e;
+  if(d.pan){ED.cx=d.cx-(e.x-d.x);ED.cy=d.cy-(e.y-d.y);bldClamp()}
+  else{const at=bldTileAt(e);d.to=at;if(bldPaints()&&(at[0]!=d.last[0]||at[1]!=d.last[1])){const n=Math.max(Math.abs(at[0]-d.last[0]),Math.abs(at[1]-d.last[1]));
+    for(let i=1;i<=n;i++){const x=Math.round(lerp(d.last[0],at[0],i/n)),y=Math.round(lerp(d.last[1],at[1],i/n));if(bldInside(x,y))bldDab(x,y)}d.last=at;ED.dirty=true}}
+  if(e.t=='up'){ED.drag=null;if(!d.pan)bldDrop(d)}}}
+function bldDrop(d){const [x,y]=d.to,D=ED.D;
+ if(BLD_PK[ED.tool]){if(!bldInside(x,y))return;bldPush();bldStamp(D,ED.tool,x,y,ED.diff,ED.flip,true);if(D.s[0]==D.e[0]&&D.s[1]==D.e[1])D.e=[D.W-2,D.s[1]];sfx('click')}
+ else if(!bldPaints()){if(!bldInside(x,y))return;bldPut(x,y,bldInside(...d.from)?d.from:null);sfx('click')}
+ bldChanged()}
+function bldPointer(t,e){ED.hover=e.pointerType!='touch';if(SCR!==SCREENS.bld||(t=='down'&&(performance.now()<tapBlock||e.target!==cv)))return;const p=tpos(e);ED.q.push({t,x:p.x,y:p.y,id:e.pointerId,btn:e.button|0})}
+function bldDab(x,y){const D=ED.D;if(ED.tool=='erase')return bldErase(D,x,y);if((D.s[0]==x&&D.s[1]==y)||(D.e[0]==x&&D.e[1]==y))return;D.g[y][x]=ED.tool}
+function bldCopy(){const s=bldEnc(ED.D),ok=()=>toast('Code copied',s.length+' characters. Paste it anywhere to share.','good',null,{now:1}),hand=()=>{try{window.prompt('Copy this level code:',s)}catch(e){}};
+ try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(s).then(ok,hand);return}}catch(e){}hand()}
+function bldPaste(){let s=null;try{s=window.prompt('Paste a level code:')}catch(e){}tReset();if(!s)return;
+ let D;try{D=bldDec(s)}catch(e){toast('That code does not work',String(e.message||e),'bad',null,{now:1});return}bldPush();const u=ED.undo;bldLoad(D);ED.undo=u;toast('Level loaded',D.W+' x '+D.H,'good',null,{now:1})}
+function bldTest(){const why=bldCheck(ED.D);if(why){toast('Cannot test yet',why,'bad',null,{now:1});return}bldPlay(bldDec(bldEnc(ED.D)))}
+SCREENS.bld={enter(){if(!bldWeb())return;bldInit();ED.drag=null;ED.q=[];ED.dirty=true;musicPlay(0);bldArtWant()},
+ update(dt){if(!bldWeb()||!ED.D)return go('modes');ED.budget=1;
+  if(mouse.click){for(const b of UI.prev)if(inR(mouse,b)){mouse.click=false;sfx('click');UI.hit={id:b.id,t:gtime};return this.onBtn(b.id)}}
+  if(pressed.ESC){if(ED.pa){ED.pa=null;return}return go('modes')}
+  const v=600*dt;if(keys.L||keys.R||keys.U||keys.D){ED.cx+=(keys.R?v:0)-(keys.L?v:0);ED.cy+=(keys.D?v:0)-(keys.U?v:0);bldClamp()}
+  bldStroke()},
+ draw(){const D=ED.D;if(!D)return;const V=BLD_V,z=BLD_ZOOM[ED.zi];ctx.fillStyle=UIC.plate;ctx.fillRect(0,0,VW,VH);
+  // the level picture is redrawn after a change (while painting, a few times a second)
+  if(ED.dirty&&(!ED.drag||gtime-ED.at>0.09)){ED.L=bldLevel(D);ED.pic=bldRender(ED.L,ED.pic);ED.dirty=false;ED.at=gtime}
+  ctx.save();ctx.beginPath();ctx.rect(V.x,V.y,V.w,V.h);ctx.clip();ctx.fillStyle='#120e24';ctx.fillRect(V.x,V.y,V.w,V.h);ctx.translate(V.x-Math.round(ED.cx),V.y-Math.round(ED.cy));ctx.scale(z,z);
+  if(ED.pic)ctx.drawImage(ED.pic,0,0);
+  ctx.strokeStyle='rgba(20,14,40,.16)';ctx.lineWidth=1;ctx.beginPath();for(let x=1;x<D.W;x++){ctx.moveTo(x*TS,TS);ctx.lineTo(x*TS,(D.H-1)*TS)}for(let y=1;y<D.H;y++){ctx.moveTo(TS,y*TS);ctx.lineTo((D.W-1)*TS,y*TS)}ctx.stroke();
+  drawSq(D.s[0]*TS+12,(D.s[1]+1)*TS,16,gtime,{});
+  // spikes with nothing to hang on don't exist in play: show them crossed out
+  if(ED.L){ctx.strokeStyle='#ff3b5c';ctx.lineWidth=3;for(let y=1;y<D.H-1;y++)for(let x=1;x<D.W-1;x++)if('^v<>'.indexOf(D.g[y][x])>=0&&ED.L.g[y]&&ED.L.g[y][x]=='.'){ctx.beginPath();ctx.moveTo(x*TS+5,y*TS+5);ctx.lineTo(x*TS+19,y*TS+19);ctx.moveTo(x*TS+19,y*TS+5);ctx.lineTo(x*TS+5,y*TS+19);ctx.stroke()}}
+  if(ED.pa){ctx.strokeStyle=PCOL[D.pt.length%4];ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(ED.pa[0]*TS+12,ED.pa[1]*TS,12,24,0,0,7);ctx.stroke()}
+  // what is about to go down, under the pointer
+  const hp=ED.drag?ED.drag.p:(ED.hover&&mouse.x>=0?mouse:null);let tip=''; // (a finger leaves no ghost behind it)
+  if(hp&&inR(hp,V)&&!(ED.drag&&ED.drag.pan)){const [x,y]=bldTileAt(hp);if(bldInside(x,y)){tip='tile '+x+', '+y;
+    if(BLD_PK[ED.tool]){const d=BLD_PK[ED.tool].diffs.length>1?ED.diff:1,q=bldPackPic(ED.tool,d,ED.flip,y),h=Math.min(D.H-1,y+2)*TS-q.top;ctx.globalAlpha=0.86;ctx.drawImage(q.pic,q.x,q.top,q.w,h,x*TS,q.top,q.w,h);ctx.globalAlpha=1;
+     ctx.strokeStyle='#1d1a2e';ctx.lineWidth=5;ctx.strokeRect(x*TS,q.top,q.w,h);ctx.strokeStyle='#ffffff';ctx.lineWidth=2.5;ctx.setLineDash([8,5]);ctx.strokeRect(x*TS,q.top,q.w,h);ctx.setLineDash([])}
+    else{ctx.strokeStyle='#ffffff';ctx.lineWidth=2.5;ctx.strokeRect(x*TS+1,y*TS+1,TS-2,TS-2);const dr=ED.drag;if(dr&&(ED.tool=='movesaw'||ED.tool=='plat')){ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(dr.from[0]*TS+12,dr.from[1]*TS+12);ctx.lineTo(x*TS+12,y*TS+12);ctx.stroke();ctx.setLineDash([])}}}}
+  ctx.restore();
+  const name=BLD_PK[ED.tool]?BLD_PK[ED.tool].name+(BLD_PK[ED.tool].diffs.length>1?', level '+ED.diff:'')+(ED.flip?', flipped':''):(BLD_TILES.concat(BLD_OBJ).find(q=>q[0]==ED.tool)||[0,''])[1];
+  textPlate((ED.hand?'Move: drag to look around':name+(BLD_HOW[ED.tool]?': '+BLD_HOW[ED.tool]:BLD_PK[ED.tool]?': tap where its floor goes':''))+'   ·   '+D.W+' x '+D.H+(tip?'   ·   '+tip:''),VW/2,V.y+13,13,'#ffffff'); // (along the top: the floor is where things get dropped)
+  UI.selId='-';let x=4;const top=(id,w,label,o)=>{button(id,x,4,w,36,'',Object.assign({r:9,draw:(bw,bh)=>txt(label,0,1,fitPx(label,15,bw-8),o&&o.disabled?UIC.dis:INK,'center',false)},o));x+=w+3};
+  top('back',58,'< Back');top('file',58,'Open');top('save',54,'Save');top('copy',58,'Copy');top('paste',58,'Paste');top('undo',54,'Undo',{disabled:!ED.undo.length});
+  top('hand',54,'Move',{bg:ED.hand?UIC.gold:UIC.cream});top('zoom',58,Math.round(z*100)+'%');top('w-',38,'W -');top('w+',38,'W +');top('h-',38,'H -');top('h+',38,'H +');
+  top('flip',50,'Flip',{bg:ED.flip?UIC.gold:UIC.cream});top('diff',60,'Lvl '+ED.diff);top('world',66,'Theme '+(D.wd+1));top('test',VW-x-4,'TEST',{bg:UIC.green});
+  const cats=bldCats(),cw=(VW-8)/cats.length;cats.forEach((c,i)=>button('cat:'+c,4+i*cw,440,cw-3,28,'',{r:8,bg:c==ED.cat?UIC.gold:'#cfe3ff',draw:(bw)=>txt(c,0,0,fitPx(c,13,bw-6),INK,'center',false)}));
+  const items=bldItems(),per=BLD_PACKS.some(p=>p.cat==ED.cat)?7:11,pages=Math.max(1,Math.ceil(items.length/per));ED.page=clamp(ED.page,0,pages-1);
+  if(pages>1){button('page-',4,478,34,56,'<',{r:8,fs:20});button('page+',VW-38,478,34,56,'>',{r:8,fs:20})}
+  const iw=(VW-88)/per;items.slice(ED.page*per,(ED.page+1)*per).forEach(([id,n],i)=>button('it:'+id,44+i*iw,476,iw-5,60,'',{r:9,bg:ED.tool==id&&!ED.hand?UIC.gold:'#f6f3ff',draw:(bw,bh)=>{const c=bldThumb(id);
+    if(c){const k=Math.min((bw-8)/c.width,(bh-22)/c.height);ctx.drawImage(c,-c.width*k/2,-bh/2+4+(bh-22-c.height*k)/2,c.width*k,c.height*k)}
+    txt(n,0,bh/2-10,fitPx(n,12,bw-8),INK,'center',false)}}))},
+ onBtn(id){const D=ED.D;
+  if(id=='back')return go('modes');if(id=='file'||id=='save')return go('bldfile');if(id=='copy')return bldCopy();if(id=='paste')return bldPaste();if(id=='undo')return bldUndo();
+  if(id=='hand'){ED.hand=!ED.hand;return}if(id=='zoom'){const z0=BLD_ZOOM[ED.zi];ED.zi=(ED.zi+1)%BLD_ZOOM.length;const k=BLD_ZOOM[ED.zi]/z0;ED.cx=(ED.cx+VW/2)*k-VW/2;ED.cy=(ED.cy+BLD_V.h)*k-BLD_V.h;return bldClamp()} // (the floor stays put)
+  if(/^[wh][-+]$/.test(id)){bldPush();const s=id[1]=='+'?1:-1;ED.D=bldResize(D,id[0]=='w'?4*s:0,id[0]=='h'?2*s:0);ED.pa=null;ED.ghost.clear();bldChanged();return bldClamp()}
+  if(id=='flip'){ED.flip=!ED.flip;return}if(id=='diff'){ED.diff=ED.diff%3+1;ED.thumbs.clear();return}if(id=='world'){bldPush();D.wd=(D.wd+1)%6;ED.thumbs.clear();ED.ghost.clear();bldChanged();return bldArtWant()}
+  if(id=='test')return bldTest();if(id.slice(0,4)=='cat:'){ED.cat=id.slice(4);ED.page=0;return}if(id=='page-'){ED.page--;return}if(id=='page+'){ED.page++;return}
+  if(id.slice(0,3)=='it:'){ED.tool=id.slice(3);ED.hand=false;ED.pa=null}}};
+// open and save: the built-in levels, a blank one, and a few slots on this device
+SCREENS.bldfile={enter(){musicPlay(0)},update(){uiNav(this);if(pressed.ESC)go('bld')},
+ draw(){drawBG(WORLDS[2],gtime*20,0,gtime);backBtn();header('MY LEVELS',44);const s=bldStore().slots||[];
+  BLD_PRESETS.slice(0,3).forEach((p,i)=>button('pre'+i,VW/2-330,86+i*50,660,42,p.n,{fs:18,bg:'#c8f5e8'}));
+  const y0=86+Math.min(3,BLD_PRESETS.length)*50;button('blank',VW/2-330,y0,660,42,'New blank level',{fs:18});
+  for(let i=0;i<BLD_SLOTS;i++){const y=y0+58+i*52;let info='empty';if(s[i])try{const D=bldDec(s[i]);info=D.W+' x '+D.H}catch(e){info='damaged'}
+   uiPanel(VW/2-330,y,370,44,{r:12});txt('Slot '+(i+1)+'   '+info,VW/2-312,y+21,17,'#ffffff','left');
+   button('open'+i,VW/2+52,y,130,44,'Open',{fs:17,disabled:!s[i]||info=='damaged'});button('keep'+i,VW/2+192,y,138,44,'Save here',{fs:17,bg:'#d9f7df'})}
+  textPlate('Saved only in this browser. Copy a code to keep or share a level.',VW/2,VH-20,13,'#ffffff')},
+ onBtn(id){if(id=='back')return go('bld');const s=bldStore().slots||[],i=+id.slice(-1);
+  if(id=='blank'){bldLoad(bldBlank(40,22,ED.D?ED.D.wd:0));return go('bld')}
+  if(id.slice(0,3)=='pre'){bldLoad(bldPresetDoc(i));return go('bld')}
+  if(id.slice(0,4)=='open'){try{bldLoad(bldDec(s[i]))}catch(e){toast('That slot is damaged','','bad');return}return go('bld')}
+  if(id.slice(0,4)=='keep'){while(s.length<BLD_SLOTS)s.push(null);s[i]=bldEnc(ED.D);toast(bldKeep({slots:s})?'Saved':'Could not save','Slot '+(i+1),'good',null,{now:1})}}};
+for(const [ev,t] of[['pointerdown','down'],['pointermove','move'],['pointerup','up'],['pointercancel','up']])addEventListener(ev,e=>bldPointer(t,e),true);
+cv.addEventListener('wheel',e=>{if(SCR!==SCREENS.bld||!ED.D)return;const r=cv.getBoundingClientRect(),k=(e.deltaMode==1?16:1)*VW/(r.width||VW);ED.cx+=(e.shiftKey?e.deltaY:e.deltaX)*k;ED.cy+=(e.shiftKey?0:e.deltaY)*k;bldClamp()});
+addEventListener('keydown',e=>{if(SCR!==SCREENS.bld||!ED.D||e.repeat)return;
+ if(e.code=='KeyZ'&&(e.ctrlKey||e.metaKey)){e.preventDefault();return bldUndo()}if(e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.code=='KeyF')ED.flip=!ED.flip;else if(/^Digit[1-3]$/.test(e.code)){ED.diff=+e.code[5];ED.thumbs.clear()}else if(e.code=='KeyT'||e.code=='Enter')bldTest()});
+// ---------- More Modes: the card, next to Playtest. Web only (the iOS app serves the game from capacitor://) ----------
+function bldWeb(){return location.protocol!=='capacitor:'}
+modeCards=(f=>function(){const a=f.apply(this,arguments);if(bldWeb())a.push({k:'bld',ic:'bld',c:'#2fb4a6',n:'LEVEL BUILDER (TEST)',d:'Snap packs together and play your level.',ok:true,stat:'Test only',go:()=>go('bld')});return a})(modeCards);
+// three snapped blocks and a plus
+modeIcon=(f=>function(k,s,ink,paper){if(k!='bld')return f.apply(this,arguments);ctx.save();ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle=ink;ctx.lineWidth=s*0.13;ctx.fillStyle=paper;
+ for(const [x,y] of[[-0.9,0.1],[-0.04,0.1],[-0.47,-0.76]]){rr(x*s,y*s,s*0.82,s*0.82,s*0.14);ctx.fill();ctx.stroke()}
+ ctx.strokeStyle=paper;ctx.lineWidth=s*0.18;ctx.beginPath();ctx.moveTo(s*0.72,-s*0.76);ctx.lineTo(s*0.72,-s*0.26);ctx.moveTo(s*0.47,-s*0.51);ctx.lineTo(s*0.97,-s*0.51);ctx.stroke();ctx.restore()})(modeIcon);
+//==BUILDER-END==
 
 // ================= LOOP =================
 // coming back from a backgrounded tab: the throttled frames it produced are not evidence of a slow device, so the
