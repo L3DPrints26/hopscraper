@@ -3962,7 +3962,7 @@ function endBuildWin(es,old,S){const top=es.top,bot=top+END_WIN-1,r=[],m=[],g=[]
  const sy=es.start-top,inWin=sy>0&&sy<END_WIN-1;
  const L=buildLevel({wd:0,n:'Endless',W:24,H:END_WIN,r,m,g,s:inWin?[11,sy]:[0,0],e:[11,-1],rise:es.rise,t:0},{skipBlocked:true});
  // the height formula (step) and the sky are both measured off these, so they carry on through a shift unchanged
- L.es=es;if(es.px)L.def.px=es.px;L.start={x:11,y:sy};L.vy0=(top-END_GB+END_OH)*TS;
+ L.es=es;L.start={x:11,y:sy};L.vy0=(top-END_GB+END_OH)*TS;
  if(old){
   // crumbling blocks mid-crumble keep their state, one tower row = S window rows lower
   for(const c of old.crl)if(c.s){const n=L.cr[(c.y+S)*L.W+c.x];if(n){n.s=c.s;n.t=c.t}}
@@ -4746,12 +4746,7 @@ function startTutorial(){const L=buildLevel(TUT);G=newG({mode:'tut',idx:-1,L,int
 // Weekly Climb key, which comes back to the menu. Callers that start a fresh run say which; a retry (Climb Again, R)
 // passes nothing and keeps it.
 let endHome='modes';
-// TEST (owner, 2.2 work): on the WEB page only, Endless uses the Playtest levels' easier wall jumps (today's normal
-// jumps, plus PT_WA), so they can feel it in a real climb. Never in the iOS app or the tests (http/https only), never
-// the Weekly Climb. Each new tower window gets it from es.px (endBuildWin).
-function endTestPx(){try{return /^https?:$/.test(location.protocol)?PT_PX_B:null}catch(e){return null}}
 function startEndless(daily,home){if(home)endHome=home;TRACE.lvl=daily?'daily':'endless';traceEv('start',{mode:daily?'daily':'endless'});const seed=daily?climbWeek()*7919+20261:(Math.random()*1e9|0);const L=endLevel(seed,endOpts(daily)); // endOpts: v2 + what you've met (Endless) / v2 from END_V2_WEEK, tutorial kinds only (Weekly)
- if(!daily){const X=endTestPx();if(X){L.es.px=X;L.def.px=X}}
  G=newG({mode:daily?'daily':'endless',idx:-1,L,lavaY:(L.start.y+7)*TS,tipT:6,dailyDay:daily?weekStr():''});
  if(devOn()&&DEVW.god){G.god=true;G.devRun=true} // DEV god mode carries over to the next run (see devJump)
  if(!daily)holiEndStart(L); // the run's holiday presents (see HOLIDAY SEASON) - Endless only, never the Weekly Climb
