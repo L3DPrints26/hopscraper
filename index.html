@@ -171,6 +171,38 @@ const cv=document.getElementById('c');let ctx=cv.getContext('2d');
 function withCtx(g,fn){const o=ctx;ctx=g;try{fn()}finally{ctx=o}}
 const SPR=new Map();
 let KS=1,QUAL=1,fpsEma=0.016,slowT=0,AUTOLV=0;
+// ===== WHICH LEVEL "AUTO" STARTS ON: read from the device before the first frame, so a slow computer never has to lag
+// its way down. gfxSignals is pure (the test hands it Chromebooks and weak PCs). Any one signal starts a COMPUTER in
+// Performance. iPhones, iPads, the iOS app and Android are never started low. What the specs miss, the frame-time
+// watch catches (gfxWatch, by the main loop).
+const GFX_KEY='hops_gfx_auto', // the level the frame-time watch stepped down to, remembered on this device only
+ GPU_SOFT=/swiftshader|llvmpipe|softpipe|swrast|software|basic render/i, // no real graphics chip at all
+ GPU_LOW=/\bHD Graphics\b|UHD Graphics 6[01]\d\b|\bGMA\b|Express Chipset|\bMali\b|PowerVR|VideoCore|Tegra|Radeon(\(TM\))? (R[2-5]\b|HD [2-6]\d{3})/i,
+ GPU_MID=/UHD Graphics( 6[23]\d\b|(?! ?\d))/i; // basic: only counts together with the screen
+function gfxSignals(e){const ua=e.ua||'',sig=[],ios=!!e.app||/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&e.touch>1);
+ if(ios||(/Android/.test(ua)&&!/CrOS/.test(ua)))return{lv:0,why:'',sig,ios};
+ const cros=/\bCrOS\b/.test(ua)||e.platform=='Chrome OS',g=e.gpu||'';
+ if(cros)sig.push('chromeos');
+ if(e.cores>0&&e.cores<=4)sig.push('cores');
+ if(e.mem>0&&e.mem<=4)sig.push('memory');
+ if(e.gl===false||GPU_SOFT.test(g))sig.push('software-gpu');else if(GPU_LOW.test(g))sig.push('low-gpu');
+ // a basic Intel chip is fine on a middling screen; on a cheap small one it is a cheap laptop, on a huge one too slow
+ else if(GPU_MID.test(g)&&e.sw>0){const d=e.dpr||1,px=e.sw*e.sh*d*d;if(e.sw*e.sh<=1366*768*1.05&&d<=1.25)sig.push('basic-gpu-small-screen');else if(px>=2560*1440)sig.push('basic-gpu-huge-screen')}
+ return{lv:sig.length?2:0,why:!sig.length?'':cros?'Chromebook':'slow computer',sig,ios}}
+function gfxEnv(){const e={ua:'',platform:'',cores:0,mem:0,touch:0,app:false,sw:0,sh:0,dpr:1,gpu:'',gl:true};
+ try{const n=navigator;e.ua=n.userAgent||'';e.cores=n.hardwareConcurrency||0;e.mem=n.deviceMemory||0;e.touch=n.maxTouchPoints||0;e.platform=(n.userAgentData&&n.userAgentData.platform)||''}catch(x){}
+ try{e.app=!!window.HopNative||location.protocol=='capacitor:'}catch(x){}
+ try{e.sw=screen.width;e.sh=screen.height;e.dpr=window.devicePixelRatio||1}catch(x){}
+ if(gfxSignals(e).ios)return e;
+ // the graphics chip's name, from a throwaway WebGL context that is let go at once
+ try{const gl=document.createElement('canvas').getContext('webgl');
+  if(!gl)e.gl=false;else{const x=gl.getExtension('WEBGL_debug_renderer_info');e.gpu=String(gl.getParameter(x?x.UNMASKED_RENDERER_WEBGL:gl.RENDERER)||'');const l=gl.getExtension('WEBGL_lose_context');if(l)l.loseContext()}}catch(x){}
+ return e}
+const GFXDET=gfxSignals(gfxEnv());
+let AUTOWHY='';
+function gfxAutoStart(){AUTOLV=GFXDET.lv;AUTOWHY=GFXDET.why;if(GFXDET.ios)return;
+ try{const o=JSON.parse(localStorage.getItem(GFX_KEY)||'null');if(o&&(o.l===1||o.l===2)&&o.l>AUTOLV){AUTOLV=o.l;AUTOWHY='it was lagging'}}catch(e){}}
+gfxAutoStart();
 // graphics: auto / high / bal / perf. perf renders at lower resolution, which is what actually helps slow laptops
 function gfxLevel(){try{const g=S.set.gfx||'auto';return g=='high'?0:g=='bal'?1:g=='perf'?2:AUTOLV}catch(e){return 0}}
 function applyGfx(){const l=gfxLevel();QUAL=l<2?1:0;SPR.delete('vig0');SPR.delete('vig1');fit();fpsEma=0.016;slowT=0}
@@ -268,6 +300,10 @@ function defSave(){return{lv:{},hard:{},course:{},dev:0,bank:0,earned:0,st:{jump
  // meet = every kind of thing whose first-encounter card has been shown ({k:1}, see MEET). A save from before the cards
  // arrives without it, and parseSave flags that (meetMig) so meetMigrate can mark what the player has already beaten.
  meet:{},
+ // sn = how many times the save has been written, sg = bumped by Reset Save and by loading a backup code. Together they
+ // say which of two copies is the newer one (see saveBeats). bkAt = when the web page last reminded about, or made, a
+ // save backup (ms).
+ sn:0,sg:0,bkAt:0,
  // Power Cards: consumable, Story Mode only (see "POWER CARDS" section). chaos = one-time unlock flag for Chaos Replay.
  // goldrush is a Gold World bundle exclusive: see "GOLD RUSH" section for its spawn-in-coins-then-carry-across-levels behavior.
  cards:{shield:0,slowmo:0,xjump:0,magnet:0,goldrush:0},chaos:0,
@@ -325,7 +361,8 @@ function parseSave(r){const o=JSON.parse(r);if(!isObj(o))throw new Error('bad sa
  // TUTORIAL GATE MIGRATION. PLAY now refuses to open the level select until the tutorial is beaten, so a returning
  // player whose save predates the tut flag (or who skipped it back when skipping was possible) must NOT be sent back
  // through it and locked out of their own progress. Any trace of story progress counts as "already knows how".
- if(!s.tut){const played=Object.keys(s.lv).some(k=>s.lv[k]&&(s.lv[k].done||(s.lv[k].st||[]).some(Boolean)))
+ for(const k of['sn','sg','bkAt'])s[k]=(typeof s[k]=='number'&&isFinite(s[k])&&s[k]>0)?Math.floor(s[k]):0;
+ if(!s.tut){const played=Object.keys(s.lv).some(k=>s.lv[k]&&(s.lv[k].done||(Array.isArray(s.lv[k].st)&&s.lv[k].st.some(Boolean))))
    ||Object.keys(s.hard).length>0||Object.keys(s.ach).length>0||Object.keys(s.notes).length>0
    ||s.earned>0||s.finale||s.endBest>0||s.speedBest>0;
   if(played)s.tut=1}
@@ -333,23 +370,72 @@ function parseSave(r){const o=JSON.parse(r);if(!isObj(o))throw new Error('bad sa
 // STORE_OK: localStorage works at all. SAVE_LAST: the last good save string (becomes SKEY+'_bak' on the next write).
 // SAVE_FOUND: there was already a save on this device when the game started - i.e. this is NOT a first launch. Set even
 // when that save turns out unreadable: whoever wrote it has played before. (See newsDue for why it matters.)
-let STORE_OK=true,SAVE_LAST=null,SAVE_WARNED=false,SAVE_FOUND=false;const SAVE_MSG=[];
+// SAVE_AT_BOOT: what localStorage gave at boot ({sg,sn,lv,blank}), null when it gave nothing readable - what the
+// second copy is weighed against.
+let STORE_OK=true,SAVE_LAST=null,SAVE_WARNED=false,SAVE_FOUND=false,SAVE_AT_BOOT=null;const SAVE_MSG=[];
 try{localStorage.setItem(SKEY+'_probe','1');localStorage.removeItem(SKEY+'_probe')}catch(e){STORE_OK=false}
-function loadSave(){let r=null;try{r=localStorage.getItem(SKEY)}catch(e){STORE_OK=false;return}if(!r)return;SAVE_FOUND=true;
- try{S=parseSave(r);SAVE_LAST=r;return}catch(e){}
- // corrupt: keep the raw string under its own key (never overwritten), then fall back to the rolling backup
- try{localStorage.setItem(SKEY+'_corrupt_'+Date.now(),r)}catch(e){}
- let b=null;try{b=localStorage.getItem(SKEY+'_bak')}catch(e){}
- if(b){try{S=parseSave(b);SAVE_LAST=b;SAVE_MSG.push(['Save restored','Loaded your backup save']);return}catch(e){}}
- SAVE_MSG.push(['Save could not be read','A copy was kept. Starting fresh'])}
-// save(): skipped when nothing changed; the previous good save is kept as SKEY+'_bak' before every write
-function save(){let j;try{j=JSON.stringify(S)}catch(e){return}if(j===SAVE_LAST)return;
- try{if(SAVE_LAST)localStorage.setItem(SKEY+'_bak',SAVE_LAST);localStorage.setItem(SKEY,j);SAVE_LAST=j;STORE_OK=true}
- catch(e){STORE_OK=false;if(!SAVE_WARNED){SAVE_WARNED=true;try{toast('Progress not saved','This browser blocks saving','bad')}catch(e2){}}}}
+function saveStats(s){let lv=0;for(const m of[s.lv,s.hard])for(const k in m)if(m[k]&&m[k].done)lv++;
+ return{sg:s.sg|0,sn:+s.sn||0,lv,blank:!lv&&!s.earned&&!s.endBest&&((s.st&&+s.st.time)||0)<60}}
+// should copy b replace copy a (saveStats of both; a null = there is no a)? A reset or a loaded backup code is on
+// purpose, so the newer generation always wins. Same generation: the one written later, or the one with the progress
+// when the other is blank or three or more levels behind.
+function saveBeats(b,a){if(!a)return true;if(b.sg!==a.sg)return b.sg>a.sg;return b.sn>a.sn||(a.blank&&!b.blank)||b.lv>=a.lv+3}
+function loadSave(){let r=null,b=null;try{r=localStorage.getItem(SKEY);b=localStorage.getItem(SKEY+'_bak')}catch(e){STORE_OK=false;return}
+ if(!r&&!b)return;SAVE_FOUND=true;
+ if(r){try{S=parseSave(r);SAVE_LAST=r;SAVE_AT_BOOT=saveStats(S);return}catch(e){}
+  // corrupt: keep the raw string under its own key (only the newest: old copies take the room the real save needs)
+  try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.indexOf(SKEY+'_corrupt_')==0)localStorage.removeItem(k)}}catch(e){}
+  try{localStorage.setItem(SKEY+'_corrupt_'+Date.now(),r)}catch(e){}}
+ // unreadable or gone: the rolling backup
+ if(b){try{S=parseSave(b);SAVE_LAST=b;SAVE_AT_BOOT=saveStats(S);SAVE_MSG.push(['Save restored','Loaded your backup save']);return}catch(e){}}
+ if(r)SAVE_MSG.push(['Save could not be read','A copy was kept. Starting fresh'])}
+// ---- A SECOND COPY in IndexedDB (far more room than localStorage, and a different drawer). Written on every save, read
+// once at boot. Nothing is written to it before that read, so a fresh start can never overwrite the copy it needs.
+const BK={db:null,ready:false,pend:null,asked:false},BK_DB='hopscraper_backup',BK_ST='save';
+function bkPut(j){if(!BK.ready){BK.pend=j;return}
+ if(!BK.db)return;try{BK.db.transaction(BK_ST,'readwrite').objectStore(BK_ST).put(j,SKEY)}catch(e){}}
+// ask the browser not to throw this site's storage away when the disk gets full (no prompt in Chrome / Edge)
+function persistAsk(){if(BK.asked||saveStats(S).blank)return;BK.asked=true;
+ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}}
+// the boot read came back (raw: the copy, or null): take it if localStorage lost the save or fell behind
+function bkArrived(raw){let took=false;
+ if(raw){let c=null;try{c=parseSave(raw)}catch(e){}
+  if(c&&saveBeats(saveStats(c),SAVE_AT_BOOT)){S=c;SAVE_LAST=null;SAVE_FOUND=true;took=true;adoptSave()}}
+ BK.ready=true;const p=BK.pend;BK.pend=null;
+ if(took){save();toast('Progress restored','Brought back from your backup copy','good')}
+ else if(p)bkPut(p);else if(SAVE_LAST)bkPut(SAVE_LAST);
+ persistAsk();return took}
+function bkBoot(){let over=false;const off=()=>{if(over)return;over=true;BK.db=null;BK.ready=true;BK.pend=null;persistAsk()}; // no IndexedDB: carry on without
+ try{if(!window.indexedDB)return off();const q=indexedDB.open(BK_DB,1);q.onupgradeneeded=()=>{q.result.createObjectStore(BK_ST)};
+  q.onerror=off;q.onsuccess=()=>{try{const db=q.result;BK.db=db;db.onversionchange=()=>{db.close();BK.db=null};
+   const g=db.transaction(BK_ST).objectStore(BK_ST).get(SKEY);g.onerror=off;
+   g.onsuccess=()=>{if(over)return;over=true;bkArrived(typeof g.result=='string'?g.result:null)}}catch(e){off()}}}catch(e){off()}}
+// ---- ROOM. localStorage is one small quota shared by every page on the same website. When it is full, this game's own
+// less important things go, least precious first: the run being recorded, the oldest recorded runs (half at a time),
+// corrupt copies, the rolling backup. Progress always wins. Never anyone else's data, never the level builder's.
+function saveRoom(){try{const ls=localStorage;
+ if(ls.getItem('hops_run_live')!=null){ls.removeItem('hops_run_live');return true}
+ const r=ls.getItem('hops_runs_v1');
+ if(r!=null){let a=null;try{a=JSON.parse(r)}catch(e){}ls.removeItem('hops_runs_v1');
+  if(Array.isArray(a)&&a.length>1){try{ls.setItem('hops_runs_v1',JSON.stringify(a.slice(Math.ceil(a.length/2))))}catch(e){}}
+  try{REC.count=null}catch(e){}return true}
+ for(let i=0;i<ls.length;i++){const k=ls.key(i);if(k&&k.indexOf(SKEY+'_corrupt_')==0){ls.removeItem(k);return true}}
+ if(ls.getItem(SKEY+'_bak')!=null){ls.removeItem(SKEY+'_bak');return true}}catch(e){}return false}
+// save(): skipped when nothing changed; the previous good save is kept as SKEY+'_bak' before every write (if it fits)
+function save(){let j;try{j=JSON.stringify(S);if(j===SAVE_LAST)return;S.sn=(+S.sn||0)+1;j=JSON.stringify(S)}catch(e){return}
+ bkPut(j);persistAsk();
+ try{if(SAVE_LAST)localStorage.setItem(SKEY+'_bak',SAVE_LAST)}catch(e){}
+ for(;;){try{localStorage.setItem(SKEY,j);SAVE_LAST=j;STORE_OK=true;return}
+  catch(e){if(saveRoom())continue;STORE_OK=false;if(!SAVE_WARNED){SAVE_WARNED=true;try{toast('Progress not saved','Browser storage is full or blocked','bad')}catch(e2){}}return}}}
 function flushSaveMsgs(){while(SAVE_MSG.length){const m=SAVE_MSG.shift();toast(m[0],m[1],'info')}}
+// everything the game does to a save once at boot, for one that arrives later (second copy, backup code)
+function adoptSave(){for(const it of ITEMS)if(it.ach&&S.ach[it.ach])S.own[it.id]=1;fixEq();migrateStore();applyVol();applyGfx();holiReset();if(S.meetMig)meetMigrate()}
+// another tab (or a page brought back by the Back button) has a different save on disk: that one is the truth
+function saveSync(v){if(!v||v===SAVE_LAST)return;try{S=parseSave(v);SAVE_LAST=v;fixEq();applyVol()}catch(err){}}
 // save when the page is hidden/closed (phones kill background tabs without warning); reload if another tab saved
 addEventListener('pagehide',()=>save());document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
-addEventListener('storage',e=>{if(e.key!==SKEY||!e.newValue||e.newValue===SAVE_LAST)return;try{S=parseSave(e.newValue);SAVE_LAST=e.newValue;fixEq();applyVol()}catch(err){}});
+addEventListener('storage',e=>{if(e.key===SKEY)saveSync(e.newValue)});
+addEventListener('pageshow',e=>{if(e&&e.persisted){try{saveSync(localStorage.getItem(SKEY))}catch(err){}}});
 // dev mode shows unlimited currency everywhere: use curTxt(S.coins) etc instead of ''+S.coins wherever a balance is drawn
 function curTxt(n){return S.dev?'∞':fmtN(n)}
 loadSave();applyGfx();
@@ -1717,6 +1803,7 @@ function resetSave(){const o=S,n=defSave();
  // the holiday event rides along too: it only runs a few weeks a year, so a reset in February would otherwise take
  // the items away until next winter. Keeping today's tally as well means a reset can't reopen today's presents.
  n.hol=holiFix(o.hol);for(const q of HOL_ITEMS)if(o.own[q[0]])n.own[q[0]]=1;
+ n.sn=o.sn|0;n.sg=(o.sg|0)+1; // a reset on purpose: the second copy must not bring the old progress back
  S=n;fixEq()}
 // ================= THE WHEELS: DATA, GEOMETRY AND ODDS =================
 // THE RULE, and it is the whole design: THE WHEEL IS THE RANDOMISER. Nothing picks a winner and then animates to it.
@@ -10081,7 +10168,7 @@ function remUpd(dt){
  if(!remOn()||remBusy()){if(REM.cur&&REM.t>REM_READ)remRetire();else{REM.cur=null;REM.t=0}return}
  if(REM.cur){REM.t+=dt;if(!REM.cur.when()||REM.t>remHold()+REM_OUT)remRetire();return}
  if((REM.wait-=dt)>0)return;
- const r=REM_RULES.find(q=>!REM.done[q.k]&&q.when());if(r){REM.cur=r;REM.t=0;if(r.once)REM.done[r.k]=1;noteRing(false);return}
+ const r=REM_RULES.find(q=>!REM.done[q.k]&&q.when());if(r){REM.cur=r;REM.t=0;if(r.once)REM.done[r.k]=1;if(r.shown)r.shown();noteRing(false);return}
  // nothing time-sensitive to say: maybe a tip, but only after TIP_GAP has passed since the last one
  if((REM.tw-=dt)>0)return;
  const t=pickTip();if(t){REM.cur=t;REM.t=0;REM.tw=TIP_GAP;S.tips=S.tips||{};S.tips[t.k]=(S.tips[t.k]|0)+1;save();noteRing(false)}}
@@ -13846,6 +13933,8 @@ SCREENS.settings={enter(){this.conf=0},
   if(holiOn()){const gl='Graphics: '+SET_GN[S.set.gfx||'auto'];button('gfx',514,124,187,42,gl,{fs:fitFont(gl,164,17,14)});
    button('holi',713,124,187,42,'Holiday Look: '+on(S.set.holi),{fs:15})}
   else button('gfx',514,124,386,42,'Graphics: '+SET_GN[S.set.gfx||'auto'],{fs:19});
+  // what Auto picked on this device, and why (see gfxSignals)
+  if((S.set.gfx||'auto')=='auto'){const w=gfxLabel();txt(w,898,110,fitPx(w,13,196),'rgba(255,255,255,.8)','right',false)}
   button('shake',514,178,187,42,'Shake: '+on(S.set.shake),{fs:17});button('rm',713,178,187,42,'Less Motion: '+on(S.set.rm),{fs:15});
   // GAME rows, 48 apart from 284: Vibration | Feedback, New-thing tips | Field Guide, (web only) the play trace, then
   // Dev Mode (dev builds) and Reset Save. The panel and the footer below it follow however many rows there are.
@@ -13869,9 +13958,12 @@ SCREENS.settings={enter(){this.conf=0},
   if(web){
    button('trace',514,RW[rTr],187,36,TRACE.on?('Rec  '+TRACE.buf.length):'Record Play',
     {fs:TRACE.on?15:16,bg:TRACE.on?'#c8f5cf':'#ffffff'});
-   button('tracesave',713,RW[rTr],187,36,'Save Data',{fs:16,bg:TRACE.buf.length?'#ffffff':'#e8e6f0'});
+   button('tracesave',713,RW[rTr],187,36,'Save Recording',{fs:16,bg:TRACE.buf.length?'#ffffff':'#e8e6f0'});
   }
   if(DEV_OK)button('dev',514,RW[rDev],386,36,S.dev?'Dev Mode: ON  (tap to turn off)':'Dev Mode …',{fs:16,bg:S.dev?'#c8f5cf':'#ffffff'});
+  const bk=sbWeb();
+  if(bk){panel(44,442,418,92);button('backup',58,452,390,38,'Save Backup',{fs:19,bg:'#d9f7df'});
+   wrapText(SB_WARN,392,13).slice(0,2).forEach((l,i)=>txt(l,253,505+i*17,13,'#ffffff','center',false))}
   button('reset',514,RW[rRes],386,36,this.conf?'Tap again: erase progress (purchases kept)':'Reset Save',{bg:this.conf?'#ff8a8a':'#ffffff',col:this.conf?'#ff5c6c':'#ffd45e',fs:this.conf?14:19});
   // How to Play lives HERE - it is where people look for it, and it is also the way to replay the tutorial once the
   // first run has forced it. Credits is NOT here any more: it is the byline in the main menu's bottom-left corner.
@@ -13885,12 +13977,15 @@ SCREENS.settings={enter(){this.conf=0},
    if(UI.selId=='vib')fl.push(['Vibration: little taps on big landings, pickups, deaths and wins (iPhone).',13]);
    if(UI.selId=='meet'||UI.selId=='field')fl.push(['New-thing tips: a card tells you what each new thing is the first time you meet it.',13]);
    fl.push([S.set.gfx=='perf'||(!S.set.gfx||S.set.gfx=='auto')&&AUTOLV==2?'Performance: lower detail, best for slow devices.':S.set.gfx=='high'?'High Quality: sharpest picture, can lag.':S.set.gfx=='bal'?'Balanced: softer picture, runs smoother.':'Auto: lowers quality if the game starts lagging.',14]);
-   fl.push(['Progress saves automatically on this device.',14]);
-   const FY=Math.max(452,246+gh+10),LH=Math.min(24,Math.floor((VH-14-FY)/Math.max(1,fl.length-1)));
-   fl.forEach((l,i)=>txt(l[0],VW/2,FY+i*LH,l[1],'#ffffff',undefined,false))}},
+   if(!bk)fl.push(['Progress saves automatically on this device.',14]);
+   // with the Save Backup panel bottom left, the footer sits under the right-hand column instead of across the screen
+   const L=bk?[].concat(...fl.map(l=>wrapText(l[0],412,l[1]).map(s=>[s,l[1]]))):fl;
+   const FY=Math.max(452,246+gh+10)+(bk?4:0),LH=Math.min(bk?18:24,Math.floor((VH-10-FY)/Math.max(1,L.length-1)));
+   L.forEach((l,i)=>txt(l[0],bk?707:VW/2,FY+i*LH,l[1],'#ffffff',undefined,false))}},
  onBtn(id,b){if(id=='back')return go('menu');
   if(id=='howto')return startTutorial();
   if(id=='field')return go('field',{from:'settings'});
+  if(id=='backup')return go('backup',{from:'settings'});
   if(sldClick(b))return; // a tap straight on a track sets the value there; the drag path is sldUpd's job
   if(id=='dev'){if(!DEV_OK)return;if(S.dev){S.dev=0;save();toast('Dev mode off','Back to normal unlocks','info')}else go('pin');return}
   if(id=='feedback'){if(!openFeedback())toast('Feedback isn’t set up yet','Try again after the next update','info');return}
@@ -13903,13 +13998,143 @@ SCREENS.settings={enter(){this.conf=0},
    if(n<0)toast('Could not save','This browser blocked the download','bad');
    else toast('Saved '+n+' samples','Check your downloads folder','good');
    return}
-  if(id=='gfx'){const o=['auto','high','bal','perf'];S.set.gfx=o[(o.indexOf(S.set.gfx||'auto')+1)%4];AUTOLV=0;applyGfx()}
+  if(id=='gfx'){const o=['auto','high','bal','perf'];S.set.gfx=o[(o.indexOf(S.set.gfx||'auto')+1)%4];
+   if(S.set.gfx=='auto'){try{localStorage.removeItem(GFX_KEY)}catch(e){}gfxAutoStart();GFXW.seen=0}applyGfx()} // back on Auto: read the device afresh
   if(id=='shake')S.set.shake=S.set.shake?0:1;
   if(id=='vib'){S.set.vib=S.set.vib?0:1;haptic('success')} // turning it on answers with a tap, so you know it works
   if(id=='meet')S.set.meet=meetOn()?0:1;
   if(id=='holi'){S.set.holi=S.set.holi?0:1;holiReset()}
   if(id=='rm'){S.set.rm=S.set.rm?0:1;if(S.set.rm)S.set.shake=0}
   if(id=='reset'){if(!this.conf){this.conf=1;this.confT=gtime;return}resetSave();this.conf=0;toast('Progress erased','Purchases were kept','info')}else this.conf=0;applyVol();save()}};
+
+// ================= GRAPHICS: what Auto says in Settings =================
+const GFX_NAMES=['High','Balanced','Performance'];
+function gfxLabel(){return'Auto: '+GFX_NAMES[AUTOLV]+(AUTOWHY?' ('+AUTOWHY+')':'')}
+//==SAVEBACKUP-BEGIN== ============== SAVE BACKUP (web only) ==============
+// A shared or managed computer can wipe a website's storage at sign-out, and no page can stop that - so the player can
+// take the save with them: a CODE to copy, or the same code in a file, and load either one back.
+// THE CODE: "HOPS1." + base64url of [1, length (3 bytes), the save packed (LZ), checksum]. The save as JSON, only what
+// differs from a fresh one. Game progress only: no names, nothing about the person or the computer. Left out: what
+// belongs to the device (graphics and tilt settings), race ghost recordings (big) and store receipts.
+const SB_WARN='School computers may erase progress when you sign out. Copy your save code to keep it.';
+const SB_B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',SB_MAXC=60000,SB_MAXJ=200000;
+const SB_SKIP=['txDone','rgh','dev','sg','sn','bkAt'],SB_EXTRA={tips:'object',wpend:'object',rrt:'object',climbTot:'number',rdif:'number',rsolo:'number',rgho:'number',meetMig:'number'};
+function sbWeb(){return!window.HopNative&&location.protocol!=='capacitor:'}
+function sbSum(b,n){let h=0x811c9dc5;for(let i=0;i<n;i++){h^=b[i];h=Math.imul(h,16777619)}return h>>>0}
+// LZ: groups of 8 behind a flag byte; bit set = copy 3-18 bytes from up to 4096 back (2 bytes), else one plain byte
+function sbPack(s){const out=[],last=new Map();let flagAt=0,bit=8;
+ for(let i=0;i<s.length;){if(bit==8){flagAt=out.length;out.push(0);bit=0}
+  let len=0,off=0;const key=s.substr(i,3),seen=last.get(key);
+  if(seen)for(let k=seen.length-1;k>=0&&k>=seen.length-24;k--){const j=seen[k];if(i-j>4096)break;let n=0;while(n<18&&i+n<s.length&&s[j+n]===s[i+n])n++;if(n>len){len=n;off=i-j;if(n==18)break}}
+  const take=len>=3?len:1;
+  if(len>=3){out[flagAt]|=1<<bit;out.push((off-1)>>4,(((off-1)&15)<<4)|(len-3))}else out.push(s.charCodeAt(i));
+  for(let n=0;n<take;n++,i++){const k=s.substr(i,3);let a=last.get(k);if(!a)last.set(k,a=[]);a.push(i)}bit++}
+ return out}
+function sbEncode(live){const d=defSave(),o={},save=parseSave(JSON.stringify(live)); // (repaired first: a code this game
+ for(const k in save){if(SB_SKIP.includes(k)||!(k in d||k in SB_EXTRA)||save[k]===undefined||save[k]===null)continue; // writes, it can load)
+  if(k!='ver'&&k!='meet'&&JSON.stringify(save[k])===JSON.stringify(d[k]))continue;o[k]=save[k]} // (no meet = a very old save, to parseSave)
+ if(o.set){o.set=Object.assign({},o.set);delete o.set.gfx;delete o.set.tcal}
+ const j=JSON.stringify(o,(k,v)=>typeof v=='number'&&!isFinite(v)?0:v).replace(/[\u007f-\uffff]/g,c=>'\\u'+('000'+c.charCodeAt(0).toString(16)).slice(-4));
+ const b=[1,(j.length>>16)&255,(j.length>>8)&255,j.length&255].concat(sbPack(j)),h=sbSum(b,b.length);
+ b.push(h>>>24,(h>>>16)&255,(h>>>8)&255,h&255);
+ let s='';for(let i=0;i<b.length;i+=3){const v=(b[i]<<16)|((b[i+1]||0)<<8)|(b[i+2]||0),n=Math.min(4,Math.ceil((b.length-i)*4/3));for(let k=0;k<n;k++)s+=SB_B64[(v>>(18-6*k))&63]}
+ return'HOPS1.'+s}
+// only plain data, in sizes a save could really have; each known field of the right kind
+function sbCheck(o){const d=defSave(),obj=v=>!!v&&typeof v=='object'&&!Array.isArray(v);let nodes=0;
+ const walk=(v,depth)=>{if(++nodes>20000||depth>7)return false;
+  if(v===null||typeof v=='boolean')return true;if(typeof v=='number')return isFinite(v)&&Math.abs(v)<=1e15;
+  if(typeof v=='string')return v.length<=4000;if(typeof v!='object')return false;
+  if(Array.isArray(v))return v.length<=600&&v.every(x=>walk(x,depth+1));
+  const ks=Object.keys(v);return ks.length<=800&&ks.every(k=>k.length<=60&&k!='__proto__'&&k!='constructor'&&k!='prototype'&&walk(v[k],depth+1))};
+ if(!obj(o)||typeof o.ver!='number'||!walk(o,0))return false;
+ for(const k in o){const want=k in d?typeof d[k]:SB_EXTRA[k];if(!want)continue;const v=o[k];
+  if(want=='object'){if(!obj(v))return false}else if(want=='number'){if(typeof v!='number'&&typeof v!='boolean')return false}else if(typeof v!=want)return false}
+ for(const k of['lv','hard','course'])if(o[k]&&!Object.keys(o[k]).every(i=>/^\d{1,3}$/.test(i)&&obj(o[k][i])))return false;
+ for(const k of['st','cards','adN'])if(o[k]&&!Object.values(o[k]).every(v=>typeof v=='number'&&v>=0))return false;
+ for(const k of['own','ach','notes','meet','iap','coinMed'])if(o[k]&&!Object.values(o[k]).every(v=>typeof v=='number'||typeof v=='boolean'))return false;
+ if(o.eq&&!Object.values(o.eq).every(v=>typeof v=='string'))return false;
+ for(const k of['coins','bank','tix','earned','endBest'])if(o[k]<0)return false;
+ return true}
+// code -> a repaired save; throws a short reason on anything that is not exactly a code this game could have written
+function sbDecode(code){const bad=w=>{throw new Error(w)};
+ if(typeof code!='string')bad('That is not a save code');code=code.replace(/\s+/g,'');
+ if(/^HOP1\./.test(code))bad('That is a level code, not a save code');
+ if(code.length>SB_MAXC||!/^HOPS1\.[A-Za-z0-9_-]{12,}$/.test(code))bad('That is not a save code');
+ const s=code.slice(6),b=[];if(s.length%4==1)bad('Part of the code is missing');
+ for(let i=0;i<s.length;i+=4){let v=0;const k=Math.min(4,s.length-i);for(let j=0;j<4;j++)v=v*64+(j<k?SB_B64.indexOf(s[i+j]):0);for(let j=0;j<k-1;j++)b.push((v>>(16-8*j))&255);if(k<4&&(v&((1<<(8*(4-k)))-1)))bad('The code is damaged')}
+ const N=b.length-4;if(N<5||sbSum(b,N)!==((b[N]*16777216+(b[N+1]<<16)+(b[N+2]<<8)+b[N+3])>>>0))bad('The code is damaged or part of it is missing');
+ if(b[0]!==1)bad('That code is from a newer version. Reload the page');
+ const L=(b[1]<<16)|(b[2]<<8)|b[3];if(L<2||L>SB_MAXJ)bad('The code is damaged');
+ const out=[];let at=4,flags=0,bit=8;const u=()=>at<N?b[at++]:bad('The code is damaged');
+ while(out.length<L){if(bit==8){flags=u();bit=0}
+  if(flags&(1<<bit)){const x=u(),y=u(),off=((x<<4)|(y>>4))+1,len=(y&15)+3;if(off>out.length||out.length+len>L)bad('The code is damaged');for(let n=0;n<len;n++)out.push(out[out.length-off])}
+  else{const c=u();if(c>126)bad('The code is damaged');out.push(String.fromCharCode(c))}bit++}
+ if(at!==N)bad('The code is damaged');
+ let o=null;try{o=JSON.parse(out.join(''))}catch(e){bad('The code is damaged')}
+ if(!sbCheck(o))bad('That code does not hold a save');
+ const clean={},d=defSave();for(const k in o)if((k in d||k in SB_EXTRA)&&!SB_SKIP.includes(k))clean[k]=o[k];
+ try{return parseSave(JSON.stringify(clean))}catch(e){bad('That code does not hold a save')}}
+// what the confirm shows
+function sbInfo(s){const o=S;let stars=0,far=null,done=0;S=s;
+ try{stars=totalStars();for(const i of STORY_ORDER)if(s.lv[i]&&s.lv[i].done){far=i;done++}}catch(e){}finally{S=o}
+ return{stars,coins:s.coins|0,gems:s.bank|0,done,level:far==null?'none yet':lvLabel(far)=='TOP'?'THE TOP':lvLabel(far)}}
+// the loaded save takes over. This device keeps its own graphics and tilt settings.
+function sbUse(c){const o=S;if(o.set.gfx)c.set.gfx=o.set.gfx;if(o.set.tcal)c.set.tcal=o.set.tcal;
+ c.txDone=o.txDone;if(o.rgh)c.rgh=o.rgh;c.sn=o.sn|0;c.sg=(o.sg|0)+1;c.bkAt=Date.now();S=c;adoptSave();save()}
+// ---- getting it out and in. A real page box (not drawn on the canvas) for pasting and for choosing a file: it works
+// with Ctrl+V, a long press and the file picker on every school browser. The game ignores keys and fingers inside it.
+let SB_EL=null;
+function sbClose(){if(SB_EL){try{SB_EL.remove()}catch(e){}SB_EL=null}for(const k in keys)keys[k]=false}
+// o: title, hint, value (shown, read only), ok (button word), onOk(text), file (offer a file picker)
+function sbBox(o){sbClose();try{
+ const mk=(tag,css,text)=>{const e=document.createElement(tag);e.style.cssText=css;if(text!=null)e.textContent=text;return e};
+ const bg=mk('div','position:fixed;left:0;top:0;right:0;bottom:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(10,8,22,.86);font:16px Verdana,sans-serif;color:#fff');
+ const card=mk('div','width:min(640px,92vw);max-height:92vh;overflow:auto;box-sizing:border-box;background:#372c74;border:4px solid #1d1a2e;border-radius:18px;padding:18px');
+ const area=mk('textarea','width:100%;height:30vh;box-sizing:border-box;font:13px monospace;border-radius:10px;padding:8px;user-select:text;-webkit-user-select:text;word-break:break-all');
+ area.spellcheck=false;if(o.value!=null){area.value=o.value;area.readOnly=true}else area.placeholder='Paste your save code here';
+ const msg=mk('div','min-height:20px;margin:8px 0;color:#ffd45e',o.hint||''),row=mk('div','display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end');
+ const key=(word,col,fn)=>{const b=mk('button','font:bold 16px Verdana,sans-serif;padding:10px 18px;border:3px solid #1d1a2e;border-radius:12px;cursor:pointer;color:#1d1a2e;background:'+col,word);b.type='button';b.onclick=fn;row.appendChild(b);return b};
+ const give=text=>{try{o.onOk(text);sbClose()}catch(e){msg.textContent=e.message}};
+ if(o.file){const pick=mk('input','display:none');pick.type='file';pick.accept='.txt,text/plain';
+  pick.onchange=()=>{const f=pick.files&&pick.files[0];pick.value='';if(!f)return;if(f.size>SB_MAXC*2){msg.textContent='That file is not a save file';return}
+   const r=new FileReader();r.onload=()=>give(String(r.result));r.onerror=()=>{msg.textContent='Could not read that file'};r.readAsText(f)};
+  card.appendChild(pick);key('Choose a save file','#cfe3ff',()=>pick.click())}
+ key(o.onOk?'Cancel':'Close','#f4eee0',sbClose);if(o.onOk)key(o.ok||'OK','#a6f06a',()=>give(area.value));
+ card.appendChild(mk('div','font-weight:bold;font-size:20px;margin-bottom:10px',o.title));card.appendChild(area);card.appendChild(msg);card.appendChild(row);bg.appendChild(card);
+ for(const ev of['keydown','keyup','touchstart','touchmove','touchend','touchcancel','pointerdown','pointerup','mousedown','wheel'])bg.addEventListener(ev,e=>{e.stopPropagation();if(ev=='keydown'&&e.key=='Escape')sbClose()});
+ document.body.appendChild(bg);SB_EL=bg;area.focus();if(o.value!=null)area.select()}catch(e){SB_EL=null}}
+function sbBacked(){S.bkAt=Date.now();save()}
+function sbCopy(){const code=sbEncode(S),ok=()=>{toast('Save code copied','Paste it somewhere safe, like a note','good',null,{now:1});sbBacked()},
+  hand=()=>{sbBox({title:'Your save code',value:code,hint:'Press Ctrl+C to copy it, then paste it somewhere safe.'});sbBacked()};
+ try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(code).then(ok,hand);return}}catch(e){}hand()}
+function sbDownload(){try{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([sbEncode(S)+'\n'],{type:'text/plain'}));a.href=u;a.download='hopscraper-save.txt';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),8000);toast('Saved','hopscraper-save.txt is in Downloads','good',null,{now:1});sbBacked()}
+ catch(e){toast('Could not download','Copy your save code instead','bad',null,{now:1})}}
+// a reminder on the menu, at most once a week, once there is something worth keeping
+function sbDue(){return sbWeb()&&saveStats(S).lv>=4&&Date.now()-(S.bkAt||0)>=7*864e5}
+SCREENS.backup={enter(a){this.from=(a&&a.from)||'settings';this.cand=null;sbClose()},
+ update(dt){if(SB_EL){mouse.click=false;return}uiNav(this);if(SCR!==this)return;if(pressed.ESC)this.onBtn(this.cand?'bcancel':'back')},
+ onBtn(id){if(id=='back'){sbClose();return go(this.from)}
+  if(id=='bcopy')return sbCopy();if(id=='bdown')return sbDownload();
+  if(id=='bload')return sbBox({title:'Load a save',ok:'Load',file:true,onOk:text=>{this.cand=sbDecode(text);UI.prev=[];UI.selId=null;tReset()}}); // (a fresh list: Cancel is the default)
+  if(id=='bcancel'){this.cand=null;UI.selId=null;return}
+  if(id=='breplace'&&this.cand){const c=this.cand;this.cand=null;sbUse(c);UI.selId=null;toast('Save loaded','Your progress is back','good',null,{now:1})}},
+ draw(){menuBG();ctx.fillStyle='rgba(10,8,22,.55)';ctx.fillRect(0,0,VW,VH);backBtn();header('SAVE BACKUP');
+  const box=(x,y,w,h,title,s,rim)=>{uiPanel(x,y,w,h,{r:18,rim});txt(title,x+w/2,y+26,16,UIC.gold,'center',false);
+   [['Stars',fmtN(s.stars)],['Coins',fmtN(s.coins)],['Gems',fmtN(s.gems)],['Level',s.level],['Levels beaten',''+s.done]].forEach((r,i)=>{const ry=y+56+i*24;txt(r[0],x+24,ry,16,'#d8d5ea','left',false);txt(r[1],x+w-24,ry,18,'#ffffff','right',false)})};
+  if(this.cand){txt('Load this save? It replaces the one on this computer.',VW/2,100,19,'#ffffff','center',false);
+   box(120,126,340,190,'NOW (will be replaced)',sbInfo(S),'#ff6b81');box(500,126,340,190,'FROM YOUR BACKUP',sbInfo(this.cand),'#7bdc3b');
+   button('bcancel',190,346,240,54,'Cancel',{fs:22});button('breplace',530,346,280,54,'Replace my save',{fs:22,bg:'#ff8a8a',col:'#ff5c6c'});return}
+  box(310,86,340,184,'THIS COMPUTER',sbInfo(S));
+  button('bcopy',150,296,320,56,'Copy my save code',{fs:22,bg:UIC.green,col:'#a6f06a'});
+  button('bdown',490,296,320,56,'Download save file',{fs:21});
+  button('bload',270,370,420,50,'Load a save code / file',{fs:20,bg:'#cfe3ff'});
+  txt(SB_WARN,VW/2,458,17,'#ffffff','center',false);
+  txt('The code holds game progress only. No names, nothing about you.',VW/2,486,14,'#d8d5ea','center',false)}};
+// the weekly nudge (GENTLE REMINDERS)
+REM_RULES.splice(2,0,{k:'bak',once:1,c:'#7bdc3b',ic:(x,y,s)=>uiIcon('bag',x,y,s),a:()=>'Keep your progress',b:()=>'Copy your save code',
+ when:()=>SCR===SCREENS.menu&&((!!REM.cur&&REM.cur.k=='bak')||sbDue()),shown:()=>{S.bkAt=Date.now();save()},go:()=>go('backup',{from:'menu'})});
+//==SAVEBACKUP-END==
 
 // ================= FIELD GUIDE =================
 // Every first-encounter card (MEET), one tab per tag. Met ones show their picture and name and open the full card;
@@ -15680,7 +15905,7 @@ xmasLevel=(f=>function(){if(G.L.def&&G.L.def.nm)nmDanger();return f.apply(this,a
 // ================= LOOP =================
 // coming back from a backgrounded tab: the throttled frames it produced are not evidence of a slow device, so the
 // auto-quality detector starts over instead of firing "Graphics lowered" at someone who just switched tabs.
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&SCR===SCREENS.play&&G&&!G.won)go('pause');fpsEma=0.016;slowT=0;minDt=1/60;last=performance.now()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&SCR===SCREENS.play&&G&&!G.won)go('pause');fpsEma=0.016;slowT=0;minDt=1/60;last=performance.now();GFXW.scr=null;GFXW.ema=1/60});
 // BAKED ART CAN BE WIPED WHILE THE APP IS AWAY (owner report, 1.0 on iPad: "the entire background is just gray" after
 // the game sat unopened for a while - player, buttons, ticket count and the wheel's pointer still there). Everything
 // static - skies, clouds, hills, tiles, level chunks, the title ground and wordmark, the shop's mini wheels - is drawn
@@ -15701,6 +15926,27 @@ document.addEventListener('resume',()=>dropBakes()); // Capacitor's own app-resu
 setInterval(()=>{if(!document.hidden&&bakesLost())dropBakes()},2000);
 addEventListener('blur',()=>{if(playing())go('pause')}); // alt-tab / window loses focus: pause gameplay
 let last=performance.now(),minDt=1/60,drawErrs=0;
+// THE FRAME-TIME WATCH (Settings > Graphics on Auto). Computers are measured on EVERY screen, menus too, and a slow one
+// is stepped down inside about 2 s - straight to Performance when it is very slow, or slow during the first few seconds
+// (the startup check). The level is remembered on this device for the next visit. iPhones and iPads keep the gentler
+// rule they always had (levels only, 2.5 s, nothing remembered).
+// A single long frame is a stall (a tab switch, art being baked), not the computer's speed; three in a row is.
+const GFXW={scr:null,at:0,ema:1/60,big:0,seen:0};
+const GFX_SLOW=0.024,GFX_VERY=0.040,GFX_HOLD=1.5,GFX_PROBE=4,GFX_PROBE_HOLD=0.8;
+function gfxDown(to,keep){AUTOLV=to;AUTOWHY='it was lagging';if(keep)try{localStorage.setItem(GFX_KEY,JSON.stringify({l:to}))}catch(e){}
+ applyGfx();GFXW.ema=1/60;GFXW.big=0;toast('Graphics lowered','Change it in Settings','info','gear')}
+function gfxWatch(raw,dt,now,rot,jank){
+ if((S.set.gfx||'auto')!='auto'||AUTOLV>=2||rot){slowT=0;return}
+ if(GFXDET.ios){if(jank){slowT=0;return}if(SCR!==SCREENS.play)return;
+  if(fpsEma>Math.max(0.027,minDt*1.4)){slowT+=dt;if(slowT>2.5)gfxDown(AUTOLV+1,false)}else slowT=Math.max(0,slowT-dt*0.5);return}
+ if(SCR!==GFXW.scr){GFXW.scr=SCR;GFXW.at=now;GFXW.big=0;return}
+ // a screen's first half second is it being built; the loading screen is all building and the intro is not the game
+ if(SCR===SCREENS.load||SCR===SCREENS.intro||now-GFXW.at<500||document.hidden||raw>1)return;
+ if(raw>0.25){if(++GFXW.big<3)return}else GFXW.big=0;
+ const t=Math.min(raw,0.25),probe=GFXW.seen<GFX_PROBE;GFXW.seen+=t;
+ GFXW.ema=GFXW.ema*0.85+Math.min(raw,0.1)*0.15;
+ if(GFXW.ema<=GFX_SLOW){slowT=Math.max(0,slowT-t*0.5);return}
+ slowT+=t;if(slowT>(probe?GFX_PROBE_HOLD:GFX_HOLD))gfxDown(probe||GFXW.ema>GFX_VERY?2:AUTOLV+1,true)}
 function frame(now){const raw=Math.max(0,(now-last)/1000),dt=Math.min(0.05,raw);last=now;gtime+=dt;
  // a frame longer than 50ms is a stall (backgrounded tab, GC, a tab-switch) rather than a slow device: it must not feed
  // the auto-quality detector, which otherwise fires "Graphics lowered" the moment you come back to the tab.
@@ -15710,8 +15956,7 @@ function frame(now){const raw=Math.max(0,(now-last)/1000),dt=Math.min(0.05,raw);
   if(dt>0.002)minDt=dt<minDt?dt:minDt+(dt-minDt)*0.01}
  const rot=rotOn();
  if(rot&&playing())go('pause');
- if(jank)slowT=0;
- else if((S.set.gfx||'auto')=='auto'&&AUTOLV<2&&SCR===SCREENS.play&&!rot){if(fpsEma>Math.max(0.027,minDt*1.4)){slowT+=dt;if(slowT>2.5){AUTOLV++;applyGfx();toast('Graphics lowered','Change it in Settings','info','gear')}}else slowT=Math.max(0,slowT-dt*0.5)}
+ gfxWatch(raw,dt,now,rot,jank);
  try{
  // M un-mutes to an audible level: if the Music slider itself was dragged to 0, "Music on" has to actually mean on
  if(pressed.MUTE){S.set.music=S.set.music?0:1;if(S.set.music&&!vnum('vmus',0.8))S.set.vmus=defSave().set.vmus;applyVol();save();const i=toasts.findIndex(q=>q.ic=='note'||q.ic=='mute');if(i>=0)toasts.splice(i,1);toast(S.set.music?'Music on':'Music off','Press M to toggle','info',S.set.music?'note':'mute',{now:1})}
@@ -15743,6 +15988,7 @@ function frame(now){const raw=Math.max(0,(now-last)/1000),dt=Math.min(0.05,raw);
  for(const k in pressed)delete pressed[k];mouse.click=false;typedDigit=null;typedDel=false;MWHEEL=0;
  requestAnimationFrame(frame)}
 meetMigrate(); // an old save's first load: mark what it has already beaten (needs the level data, so it runs here)
+bkBoot(); // the second copy of the save (needs everything above, so it runs here)
 go('intro');requestAnimationFrame(frame);setTimeout(chkUpd,4000);
 </script>
 </body>

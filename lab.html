@@ -70,7 +70,7 @@ let CDT=-1,CDS='';
 function cdStr(){const now=Math.floor(Date.now()/1000);if(now!=CDT){CDT=now;CDS=fmtCountdown(msToMidnight())}return CDS}
 
 // ================= SAVE =================
-const SKEY='hopscraper_save_v1';
+const SKEY='hopscraper_save_lab';/* TEST PAGE: its own save slot, seeded once from the main web save */try{if(!localStorage.getItem(SKEY)&&localStorage.getItem('hopscraper_save_v1'))localStorage.setItem(SKEY,localStorage.getItem('hopscraper_save_v1'))}catch(e){}0;
 // default control scheme: touch only on real touch-first devices (existing saves keep their own setting)
 // "Reduce Flashing & Motion" setting defaults to the system's reduced-motion preference (see RM())
 function prefersRM(){try{return window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches?1:0}catch(e){return 0}}
