@@ -2292,10 +2292,11 @@ function noteFrom(i){return lvTitle(i,'  ')}
 //                 levels frame for frame off the seeded RNG; her own wobble comes off her own mulberry), so she can never
 //                 block, push or hurt anyone, and nothing she does can change a run.
 //   hopDraw(h)    Pip herself, in drawWorld (under the player).   hopBubble()  her speech bubble, over the world.
-// THE BUBBLE IS ALWAYS UP while she's there. From a distance it's a little bubble with "..." bouncing in it, so you notice
-// her. Come close and it grows into the full bubble and her line types out fast (HOP_CPS). Nothing ever pauses for it.
-// Walk off and it shrinks back to the dots; come back and what was already typed is there at once, and the rest carries
-// on (HOPMEM keeps it across restarts too). Typed to the last letter = heard: S.notes[i], the Story log, the trophy.
+// THE BUBBLE: while you can see her (hopSight) a little bubble with "..." bouncing in it, so you notice her. Come close
+// and it opens into the full bubble and her line types out fast (HOP_CPS), somewhere clean (hopLay). Nothing ever pauses
+// for it. Walk off and it goes back to the dots; come back and what was already typed is there at once, and the rest
+// carries on (HOPMEM keeps it across restarts too). It only types while it's up to be read. Typed to the last letter =
+// heard: S.notes[i], the Story log, the trophy.
 const HOP_CPS=62,HOP_RANGE=3,HOP_NX=4.5*TS,HOP_NY=3.5*TS,HOP_FX=6*TS,HOP_FY=4.5*TS,HOP_SEE=10*TS,HOP_G=1500,
  HOP_BW=330,HOP_FS=18,HOP_LH=23;
 const HOPMEM={}; // level index -> {n,hold,gone}: how far her line got this session, and whether she's gone on ahead
@@ -2345,7 +2346,9 @@ function hopMake(L,i){const d=PIP_AT[i];if(!d||!L)return null;const M=HOPMEM[i]|
   // the wall's face, if a wall ends her floor on that side
   wl:wall(best.x-l-1)?(best.x-l)*TS:null,wr:wall(best.x+r+1)?(best.x+r+1)*TS:null,
   c0:best.x-l-1,hc,vx:0,vy:0,face:L.exit.x>=best.x?1:-1,t:0,tm:0.5,tx:null,spin:0,spv:0,sq:1,rnd:mulberry(i*7919+11),
-  st:0,a:0,near:0,see:0,met:0,wave:0,px:0,py:0,happy:0,heard:!!S.notes[i],done:0,n:M.n||0,hold:M.hold||0,bl:0,door,go:0,goT:0,lv:0}}
+  st:0,a:0,near:0,see:0,met:0,wave:0,px:0,py:0,happy:0,heard:!!S.notes[i],done:0,n:M.n||0,hold:M.hold||0,bl:0,door,go:0,goT:0,lv:0,
+  // can you see her, and her bubbles' places and fades (hopSight, hopLay)
+  sight:0,sk:'',sv:0,sz:null,sp:null,dp:null,full:null,dots:null,fa:0,da:0,calm:9,rt:9,bad:0,pl:null,pi:0,drt:9}}
 // the room to hop over every column the body covers from here to a tile on in the way it's going
 function hopRoom(h,vx){const a=h.x-h.s/2+(vx<0?-TS:0),b=h.x+h.s/2+(vx>0?TS:0);let m=1e9;
  for(let t=Math.floor(a/TS);t<=Math.floor((b-0.01)/TS);t++){const v=h.hc[t-h.c0];m=Math.min(m,v==null?0:v)}return m}
@@ -2389,11 +2392,14 @@ function hopMove(h,dt){const m=h.m,rm=RM(),R=h.rnd;h.t+=dt;h.tm-=dt;if(h.happy>0
   // tired, sad: she stays put - the slump, the breathing and the eyes are the whole act (hopDraw)
  }}
 function hopUpd(dt){const L=G&&G.L,h=L&&L.hop;if(!h)return;const p=G.player;
- if(p&&!p.dead&&!G.won){const dx=p.x+8-h.x,dy=p.y+8-(h.y-h.s/2),ax=Math.abs(dx),ay=Math.abs(dy);h.px=dx;h.py=dy;h.see=ax<HOP_SEE&&ay<HOP_SEE*0.6?1:0;
-  if(ax<HOP_NX&&ay<HOP_NY)h.near=1;else if(ax>HOP_FX||ay>HOP_FY)h.near=0}else{h.near=0;h.see=0}
+ if(p&&!p.dead&&!G.won){const dx=p.x+8-h.x,dy=p.y+8-(h.y-h.s/2),ax=Math.abs(dx),ay=Math.abs(dy);
+  h.sight=hopSight(L,h,p); // (dead, or in the door: what you could see a moment ago stands)
+  h.px=dx;h.py=dy;h.see=h.sight&&ax<HOP_SEE&&ay<HOP_SEE*0.6?1:0;
+  if(h.sight>1&&ax<HOP_NX&&ay<HOP_NY)h.near=1;else if(h.sight<2||ax>HOP_FX||ay>HOP_FY)h.near=0}else{h.near=0;h.see=0}
  if(h.go){h.near=0;h.goT+=dt}
  h.a=clamp(h.a+(h.near?dt/0.18:-dt/0.22),0,1);
- if(h.near&&h.a>0.5)hopTalk(h,dt);
+ hopLay(h,dt);
+ if(h.near&&h.a>0.5&&h.full&&h.fa>0.5)hopTalk(h,dt); // she only talks while the words are up where you can read them
  const len=h.d.say.length;if(h.n>=len)h.hold+=dt;
  // she heads on ahead (go:'door') once her line has been up long enough to read
  if(!h.go&&h.door!=null&&h.done&&h.hold>=hopRead(h.d.say)&&h.y>=h.gy)h.go=1;
@@ -2431,55 +2437,203 @@ function hopDraw(h){const s=h.s,rm=RM(),m=h.m,lv=h.lv||0,al=1-lv;if(al<=0)return
  // out of breath: little puffs off the side of her face
  if(m=='tired'&&!rm&&!air&&!(h.happy>0)){for(let j=0;j<2;j++){const q=(t*1.1+j*0.5)%1;ctx.globalAlpha=(1-q)*0.6*al;ctx.fillStyle='#ffffff';
   ctx.beginPath();ctx.arc(h.x+h.face*(s*0.62+q*9),h.y-s*0.52-q*9,1.6+q*2.6,0,7);ctx.fill()}ctx.globalAlpha=1}}
+// ---- CAN YOU SEE HER? ----
+// Owner: "you can see his text in one of the protal levels through the wall". Nothing of hers (the dots, the words, the
+// field tip's ring) shows while her room is still drawn as rock, or with no way from you to her through open air; and
+// she only TALKS with a clear line between you or just a short way round, never from the other side of a wall.
+function hopOpaque(L,x,y){if(coverAt(L,x,y))return true;const c=tAt(L,x,y);return c=='#'||c=='c'||c=='C'||(c=='D'&&!G.keyGot)}
+// how far the rock over her has opened: 0 still shut, 1 gone (or there never was any)
+function hopOpen(L,h){let a=1;const x=Math.floor(h.x/TS),y=Math.floor((h.gy-1)/TS);
+ for(const c of L.covers||[])if(x>=c.x&&x<c.x+c.w&&y>=c.y&&y<c.y+c.h)a=Math.min(a,c.on?clamp((G.t-c.t)/COVER_T,0,1):0);return a}
+function hopLine(L,ax,ay,bx,by){const n=Math.ceil(Math.hypot(bx-ax,by-ay)/4);
+ for(let i=1;i<n;i++)if(hopOpaque(L,Math.floor((ax+(bx-ax)*i/n)/TS),Math.floor((ay+(by-ay)*i/n)/TS)))return false;return true}
+// open tiles from (ax,ay) to (bx,by) in at most max steps (a walk outwards through the open air)
+function hopPath(L,ax,ay,bx,by,max){if(ax==bx&&ay==by)return true;const W=L.W,seen=new Set([ay*W+ax]);let q=[ax,ay];
+ for(let d=0;d<max&&q.length;d++){const nq=[];for(let i=0;i<q.length;i+=2)for(let j=0;j<4;j++){const x=q[i]+(j==0?1:j==1?-1:0),y=q[i+1]+(j==2?1:j==3?-1:0),k=y*W+x;
+   if(x<0||y<0||x>=W||y>=L.H||seen.has(k)||hopOpaque(L,x,y))continue;if(x==bx&&y==by)return true;seen.add(k);nq.push(x,y)}q=nq}
+ return false}
+// 0 = you can't see her at all, 1 = the same open air but a long way round (the dots), 2 = close enough to talk to you.
+// (The walk is remembered until you change tile or a room opens.)
+function hopSight(L,h,p){const cx=p.x+p.w/2,cy=p.y+p.h/2,tx=Math.floor(h.x/TS),ty=Math.floor((h.gy-1)/TS),px=Math.floor(cx/TS),py=Math.floor(cy/TS);
+ if(px<0||py<0||px>=L.W||py>=L.H||coverAt(L,tx,ty))return 0;
+ if(hopLine(L,cx,cy,h.x,h.gy-h.s/2))return 2;
+ let k=px+','+py+','+tx+','+ty+(G.keyGot?'k':'');for(const c of L.covers||[])k+=c.on?1:0;
+ if(h.sk!==k){h.sk=k;h.sv=hopPath(L,tx,ty,px,py,Math.abs(px-tx)+Math.abs(py-ty)+6)?2:hopPath(L,tx,ty,px,py,L.W*L.H)?1:0}
+ return h.sv}
+// ---- WHERE HER BUBBLE GOES ----
+// Owner: "pip's message gets in the way for a few levels". It is never laid over: your square or where it's heading, a
+// hazard (spikes, lava, lasers, a saw or its path, a rocket or its lane), a floor or wall you use, a pickup, a portal,
+// the door, her, the HUD and its keys, or the corners your thumbs rest in. The nearest clean spot round her wins; with
+// none, it DOCKS as a small caption along the top (her face and the line). It stays put while its spot stays clean, and
+// fades fast while you're moving quickly near something that hurts.
+const HOP_TOP=54,HOP_TW=200,HOP_TH=150,HOP_TAIL=104,HOP_FAST=150,HOP_WAIT=0.35,HOP_TRY=450,HOP_DOT={w:52,h:30}; // HOP_DOT: the little "..." bubble
+// may the bubble NOT lie over tile x,y? Rock still hiding a room (words there read as coming through the wall) and
+// anything that isn't plain rock. Of the rock, only floors and wall faces count: the middle of it and ceilings are fine.
+function hopTile(L,x,y){if(x<0||y<0||x>=L.W||y>=L.H)return false;if(coverAt(L,x,y))return true;const c=L.g[y][x];
+ if(c=='.'||c=='N')return false;
+ if(c!='#')return true;
+ if(x==0||x==L.W-1||y==0)return false; // the tower's own outside wall
+ return tAt(L,x,y-1)!='#'||tAt(L,x-1,y)!='#'||tAt(L,x+1,y)!='#'}
+// everything else it has to stay off this frame, in screen px: r = boxes, d = [ax,ay,bx,by,rad] (a path, a lane, a
+// ring), sq = the square now and where it's about to be, me = her, th = where the thumbs rest (the bubble stays out of
+// those; its thin tail may reach into one, since she often stands there)
+function hopObs(L,h,p){const cx=G.cam.x,cy=G.cam.y,r=[],d=[],sq=[],th=[],R=(x,y,w,bh)=>r.push({x,y,w,h:bh}),W=(x,y,w,bh)=>R(x-cx,y-cy,w,bh),
+  D=(ax,ay,bx,by,rad)=>d.push([ax-cx,ay-cy,bx-cx,by-cy,rad]);
+ // the square: now, and where its speed (and the fall) takes it over the next 0.4 s
+ if(p&&!p.dead){const vx=p.vx+(p.ivx||0),g=p.onG?0:(p.vy<0?GRAVU:GRAVD)*(G.gs||1);
+  for(const t of[0,0.1,0.2,0.3,0.42])sq.push({x:p.x+vx*t-cx,y:p.y+clamp(p.vy*t+g*t*t/2,-200,200)-cy,w:p.w,h:p.h})}
+ // the HUD (the top row is HOP_TOP), the pause and restart keys, the thumbs, and whatever banner is up
+ R(RB.x-RB.r-10,PB.y-PB.r-10,PB.x-RB.x+PB.r+RB.r+20,PB.r*2+20);
+ if(touchOn()){th.push({x:0,y:VH-HOP_TH,w:HOP_TW,h:HOP_TH},{x:VW-HOP_TW,y:VH-HOP_TH,w:HOP_TW,h:HOP_TH});if(STK)th.push({x:STK.bx-STR,y:STK.by-STR,w:STR*2,h:STR*2})}
+ if(!S.set.music)R(VW-150,PB.y+PB.r+20,150,28);
+ const hg=G.tipT>0?hintGeom():null;if(hg)R(VW/2-hg.w/2,hg.y,hg.w,hg.h);
+ if(holiMode())R(HUDX,56,140,30);
+ if(cardPillOn())R(CARD_PILL.x,CARD_PILL.y,CARD_PILL.w,CARD_PILL.h);
+ if(FT.cur&&FT.g===G){const f=ftRect(FT.lane);R(f.x,f.y,f.w,f.h)}
+ if(HOLI.pop.length)R(VW/2-180,74,360,92);
+ if(toasts.length&&!toastHeld(toasts[0])){const t=toastRect(toasts[0]);R(t.x,t.y,t.w,t.h)}
+ // pickups, checkpoints, the door and the portals
+ for(const o of L.gems)if(!o.got)W(o.x-11,o.y-13,22,26);
+ for(const list of[L.coins,L.grCoins])for(const o of list||[])if(!o.got)W(o.x-9,o.y-12,18,24);
+ for(const o of L.chests||[])W(o.x-16,o.y-20,32,34);
+ if(L.key&&!L.key.got)W(L.key.x-14,L.key.y-16,28,32);
+ for(const o of L.checks)W(o.x*TS-2,o.y*TS-16,28,40);
+ if(holiMode())for(const o of holiList())if(!o.P.got)W(o.x-14,o.y-16,28,32);
+ if(L.exit.y>0&&!coverAt(L,L.exit.x,L.exit.y))W(L.exit.x*TS-4,L.exit.y*TS-16,32,40);
+ for(const q of L.portals)for(const e of[q.a,q.b])if(!coverAt(L,e.x,e.y))W(e.x*TS-3,e.y*TS-28,30,56);
+ // saws and the rest: their whole paths; moving platforms: their whole tracks; rockets: lanes, and where each is going
+ for(const m of L.movers){if(m.t=='saw'||m.t=='zom'||m.t=='rov')D(m.ax,m.ay,m.bx,m.by,m.t=='saw'?15:19);
+  else if(m.t=='orb')D(m.cx,m.cy,m.cx,m.cy,m.r+15);
+  else if(m.t=='chan')for(let i=-4;i<=4;i++){const a=m.arc*i/4,x=m.ax+Math.sin(a)*m.len,y=m.ay+Math.cos(a)*m.len*(m.vd||1);D(x,y,x,y,18)}
+  else D(m.x,m.y,m.x,m.y,m.t=='ogre'?3*TS:40)}
+ for(const m of L.plats)W(Math.min(m.ax,m.bx),Math.min(m.ay,m.by)-20,Math.abs(m.bx-m.ax)+m.w,Math.abs(m.by-m.ay)+32);
+ for(const la of L.launchers){if(la.kind=='h'){W(la.tx*TS,la.ty*TS,TS,TS);continue}
+  const v={L:[-1,0],R:[1,0],U:[0,-1],D:[0,1]}[la.dir];let x=la.tx,y=la.ty;
+  while(x+v[0]>=0&&y+v[1]>=0&&x+v[0]<L.W&&y+v[1]<L.H&&!isSolid(L,x+v[0],y+v[1])){x+=v[0];y+=v[1]}
+  D(la.tx*TS+12,la.ty*TS+12,x*TS+12,y*TS+12,10)}
+ for(const q of L.rk||[]){const v=(q.kind=='h'?RK_HSP:235)*0.4;D(q.x,q.y,q.x+Math.cos(q.a)*v,q.y+Math.sin(q.a)*v,16)}
+ for(const b of L.rov||[])D(b.x,b.y,b.x+(b.vx||0)*0.3,b.y+(b.vy||0)*0.3,10);
+ for(const a of L.ast||[])D(a.x,a.y,a.x,a.y,(a.hr||12)+20);
+ if(L.rise)W(0,G.lavaY-24,L.W*TS,VH*2);
+ const me={x:h.x-cx-h.s/2-4,y:h.gy-cy-h.s-12,w:h.s+8,h:h.s+13};
+ return{r,d,sq,th,me,rt:r.filter(q=>!(q.x<me.x+me.w&&q.x+q.w>me.x&&q.y<me.y+me.h&&q.y+q.h>me.y-6))}} // rt: the boxes her tail must miss
+// does the line [ax,ay,bx,by] touch the box x0,y0 - x1,y1?
+function hopCross(s,x0,y0,x1,y1){let t0=0,t1=1;const dx=s[2]-s[0],dy=s[3]-s[1];
+ for(const[p,q]of[[-dx,s[0]-x0],[dx,x1-s[0]],[-dy,s[1]-y0],[dy,y1-s[1]]]){
+  if(!p){if(q<0)return false}else{const t=q/p;if(p<0){if(t>t1)return false;if(t>t0)t0=t}else{if(t<t0)return false;if(t<t1)t1=t}}}
+ return true}
+// is the screen box b clean? mx/my: the room kept to the square's sides and above it (it may jump)
+function hopClear(F,b,mx,my){const O=F.O,x1=b.x+b.w,y1=b.y+b.h;if(b.x<5||b.y<HOP_TOP||x1>VW-5||y1>VH-5)return false;
+ const hit=q=>b.x<q.x+q.w&&x1>q.x&&b.y<q.y+q.h&&y1>q.y;if(hit(O.me)||O.r.some(hit)||O.th.some(hit))return false;
+ for(const q of O.sq)if(b.x<q.x+q.w+mx&&x1>q.x-mx&&b.y<q.y+q.h+8&&y1>q.y-my)return false;
+ if(O.d.some(q=>hopCross(q,b.x-q[4],b.y-q[4],x1+q[4],y1+q[4])))return false;
+ const cx=G.cam.x,cy=G.cam.y;
+ for(let y=Math.floor((b.y+cy)/TS);y<=Math.floor((y1+cy-0.01)/TS);y++)for(let x=Math.floor((b.x+cx)/TS);x<=Math.floor((x1+cx-0.01)/TS);x++)if(hopTile(F.L,x,y))return false;
+ return true}
+// the tail of a bubble at b: off its bottom down to her hat, off its top up to her feet, or off a side across to her
+function hopTail(b,hx,head,fy,s){const x=clamp(hx,b.x+16,b.x+b.w-16);
+ if(b.y+b.h<=head+2)return{x0:x,y0:b.y+b.h-3,x1:hx,y1:Math.max(head+3,b.y+b.h+8),ax:8,ay:0};
+ if(b.y>=fy)return{x0:x,y0:b.y+3,x1:hx,y1:fy+3,ax:8,ay:0};
+ const lf=b.x+b.w/2<hx,y=clamp(fy-s*0.6,b.y+14,b.y+b.h-14);
+ return{x0:lf?b.x+b.w-3:b.x+3,y0:y,x1:hx+(lf?-1:1)*(s/2+4),y1:fy-s*0.6,ax:0,ay:8}}
+// the tail keeps the same rules, is never long, and never goes through a wall: so the bubble is on her side of it. (A
+// coin she happens to be standing on is behind her already, so it doesn't count against the tail that points at her.)
+function hopTailOk(F,b){const t=hopTail(b,F.hx,F.fy-F.s-13,F.fy,F.s),len=Math.hypot(t.x1-t.x0,t.y1-t.y0),n=Math.ceil(len/4),O=F.O;if(len>HOP_TAIL)return false;
+
+ for(let i=0;i<=n;i++){const x=t.x0+(t.x1-t.x0)*i/n,y=t.y0+(t.y1-t.y0)*i/n,tx=Math.floor((x+G.cam.x)/TS),ty=Math.floor((y+G.cam.y)/TS),
+   hit=q=>x>q.x-2&&x<q.x+q.w+2&&y>q.y-2&&y<q.y+q.h+2;
+  if(hopOpaque(F.L,tx,ty)||HOP_HZ.indexOf(tAt(F.L,tx,ty))>=0||O.sq.some(hit)||O.rt.some(hit)||O.d.some(q=>hopCross(q,x-q[4],y-q[4],x+q[4],y+q[4])))return false}
+ return true}
+// the whole of a bubble: the words (with the name tab over the top edge), the docked caption, or the dots
+function hopBox(b){return b.dock||b.dots?{x:b.x-3,y:b.y-3,w:b.w+6,h:b.h+7}:{x:b.x-3,y:b.y-13,w:b.w+6,h:b.h+16}}
+function hopFits(F,b,mx,my){return hopClear(F,hopBox(b),mx,my)&&(!!b.dock||hopTailOk(F,b))}
+// where a z.w x z.h bubble may go, as offsets from her, best first (worked out once per shape): all round her as far as
+// the tail reaches - over her head before beside her, beside her before under her
+function hopSpots(z,s){if(z.at)return z.at;const w=z.w,h=z.h,head=-s-13,top=head-14-h,C=[],n=Math.ceil((w/2+HOP_TAIL)/14);
+ for(let i=-n;i<=n;i++)for(let y=top-96;y<=60;y+=12){const x=i*14-w/2;
+  C.push([x,y,(y+h<=head?0:y>=10?120:60)+Math.abs(i*14)*0.5+Math.abs(y+h/2-head)])}
+ return z.at=C.sort((a,b)=>a[2]-b[2])}
+// every place the words could take, best first: fl = round her, all = those and then the dock along the top of the screen,
+// under the HUD (fewest lines first, then as high and as near the middle as can be). The dock's last shape is narrow and
+// tall (her face over the words) for a screen cut into strips, like 3-1's laser beams.
+function hopPlaces(h){if(h.pl)return h.pl;const fl=[],all=[];for(const z of h.sz)for(const[x,y]of hopSpots(z,h.s))fl.push({z,rx:x,ry:y});
+ all.push(...fl);for(const z of h.dz){const c=Math.round(VW/2-z.w/2),step=z.tall?6:12;
+  for(let y=HOP_TOP+3;y<=HOP_TOP+99;y+=12)for(let d=0;d<=c-5;d+=step)for(let e=d?-1:1;e<=1;e+=2)all.push({z,rx:c+e*d,ry:y,dock:1})}
+ return h.pl={fl,all}}
+function hopAt(F,q){return{x:q.dock?q.rx:F.hx+q.rx,y:q.dock?q.ry:F.fy+q.ry,w:q.z.w,h:q.z.h,z:q.z,dock:q.dock}}
+// the first clean place in P, looking at HOP_TRY of them a frame from where it left off (so a crowded screen never costs
+// a frame): the place, null once they've all been tried, or undefined while there's more to look at. The second pass
+// keeps less room round the square.
+function hopHunt(F,h,P,passes){const n=P.length;
+ for(let k=0;k<HOP_TRY;k++,h.pi++){if(h.pi>=n*passes){h.pi=0;return null}const q=P[h.pi%n],tight=h.pi>=n;
+  if(hopFits(F,hopAt(F,q),tight?6:18,tight?12:30)){h.pi=0;return q}}}
+// her line, wrapped once (and again when the real fonts arrive) in the shapes it can take. Balanced: as narrow as it can
+// be on the same number of lines, so the lines come out even (no lonely last word).
+function hopWrap(say,max,fs){const n=wrapText(say,max,fs).length;let lo=100,hi=max;while(hi-lo>4){const m=(lo+hi)/2;if(wrapText(say,m,fs).length<=n)hi=m;else lo=m}
+ const ln=wrapText(say,hi,fs);let tw=0;for(const l of ln)tw=Math.max(tw,txtW(l,fs));return{ln,tw}}
+function hopSizes(h){if(h.sz&&h.szf===UIF.ok)return;
+ const box=m=>{const q=hopWrap(h.d.say,m,HOP_FS);return{ln:q.ln,fs:HOP_FS,lh:HOP_LH,w:Math.ceil(Math.max(q.tw,110))+32,h:q.ln.length*HOP_LH+28}},
+  cap=m=>{const q=hopWrap(h.d.say,m,16);return{ln:q.ln,fs:16,lh:20,w:Math.ceil(q.tw)+56,h:Math.max(38,q.ln.length*20+12)}};
+ const tall=()=>{const q=hopWrap(h.d.say,134,15);return{ln:q.ln,fs:15,lh:18,w:150,h:q.ln.length*18+46,tall:1}};
+ h.sz=[box(HOP_BW),box(220)];h.dz=[cap(640),cap(340),cap(230),tall()];h.szf=UIF.ok;h.sp=h.pl=null;h.rt=9;h.pi=0}
+// anything that hurts within 4 tiles of the square
+function hopDanger(L,p){const x=p.x+p.w/2,y=p.y+p.h/2,R=4*TS;
+ for(let ty=Math.floor((y-R)/TS);ty<=Math.floor((y+R)/TS);ty++)for(let tx=Math.floor((x-R)/TS);tx<=Math.floor((x+R)/TS);tx++)
+  if(tx>=0&&ty>=0&&tx<L.W&&ty<L.H&&HOP_HZ.indexOf(L.g[ty][tx])>=0)return true;
+ for(const m of L.movers)if(Math.hypot((m.cx!=null?m.cx:m.x)-x,(m.cy!=null?m.cy:m.y)-y)<R+(m.r||0))return true;
+ for(const q of L.rk||[])if(Math.hypot(q.x-x,q.y-y)<R*1.5)return true;
+ return!!L.rise&&G.lavaY-y<R}
+// This frame's bubbles (hopUpd): h.full = the words' box and h.dots = the "..." box, in screen px (null = not shown),
+// h.fa / h.da how far each has faded in. A box that stops being clean goes at once - it never lingers over anything. The
+// words wait HOP_WAIT for their spot to clear (you're usually just passing through) before they move somewhere else.
+function hopLay(h,dt){const L=G.L,p=G.player,hx=h.x-G.cam.x,fy=h.gy-G.cam.y,s=h.s;h.full=h.dots=null;
+ if(!h.sight||!hopOpen(L,h)||hx<0||hx>VW||fy<20||fy-s>VH-20){h.sp=h.dp=null;h.fa=h.da=h.bad=h.pi=0;h.calm=h.rt=9;return}
+ hopSizes(h);
+ h.calm=p&&!p.dead&&Math.hypot(p.vx+(p.ivx||0),p.vy)>HOP_FAST&&hopDanger(L,p)?0:h.calm+dt;
+ const F={L,O:hopObs(L,h,p),hx,fy,s},fade=v=>h.calm>0.25?Math.min(1,v+dt/0.18):Math.max(0,v-dt/0.1);
+ if(h.a>0){let q=h.sp;const clean=!!q&&hopFits(F,hopAt(F,q),6,12);let ok=clean;h.bad=clean?0:h.bad+dt;
+  if(q&&h.bad>HOP_WAIT){q=null;h.rt=9;h.pi=0}
+  // docked: back beside her once there's room there again (looked for about twice a second)
+  else if(clean&&q.dock&&(h.rt+=dt)>0.6){const f=hopHunt(F,h,hopPlaces(h).fl,1);if(f){q=f;h.fa=0}if(f!==undefined)h.rt=0}
+  // no spot: hunt for one (nowhere at all: it waits, out of sight, and looks again)
+  if(!q&&(h.rt+=dt)>0.15){const f=hopHunt(F,h,hopPlaces(h).all,2);if(f){q=f;ok=true;h.fa=h.bad=0}if(f!==undefined)h.rt=0}
+  else if(q&&q!==h.sp)ok=true;
+  h.sp=q;if(ok){h.fa=fade(h.fa);h.full=hopAt(F,q)}else h.fa=0}
+ else{h.sp=null;h.fa=h.bad=h.pi=0;h.rt=9}
+ if(h.a<1){const at=(q,up)=>({x:hx+q.rx,y:fy+q.ry-up,w:HOP_DOT.w,h:HOP_DOT.h,dots:1}),ok=b=>hopClear(F,hopBox(b),4,8)&&hopTailOk(F,b);let q=h.dp;
+  if(q&&!ok(at(q,0)))q=null;
+  if(!q){if(h.dp||(h.drt+=dt)>0.15){h.drt=0;for(const[x,y]of hopSpots(HOP_DOT,s))if(ok(at({rx:x,ry:y},0))){q={rx:x,ry:y};break}}if(!q)h.da=0}
+  // they ride her hops; where there's no room to (up the wall she goes), they wait below without a tail
+  h.dp=q;if(q){h.da=fade(h.da);const up=h.gy-h.y,r=at(q,up);if(ok(r))h.dots=r;else{h.dots=at(q,0);h.dots.off=up>14}}else h.da=0}
+ else{h.dp=null;h.da=0;h.drt=9}}
 // THE BUBBLE, in screen space so it reads the same on every world and every phone: the 2.0 kit's ink outline round a
 // cream bubble, the tail pointing at her, her line in Fredoka and her name on an ink tab in Lilita One. The full bubble is
-// sized off the WHOLE line before a letter is typed (so it never grows as it types and a word never jumps lines) and
-// placed so it never covers your square, her, or the HUD's buttons: over her head, else over her head slid sideways off
-// you, else beside her (right, then left), else over your head, else under her. The dots bubble sits right over her
-// head, or beside her if that's where you are, and the one grows into the other.
-const HOP_HUD=[{x:VW-136,y:0,w:136,h:122}]; // restart + pause, top right (the top bar is kept clear by the y clamp)
-function hopBubble(){const L=G&&G.L,h=L&&L.hop,p=G&&G.player;if(!h||!p)return;
- const rm=RM(),fade=h.go?clamp(1-h.goT/0.25,0,1):1;if(fade<=0)return;
- // head = the top of her hat where she stands; now = where it is this frame. The full bubble keeps to where she stands
- // (with room over it for the little hops she does while she talks), so it never moves while you read; the dots ride
- // along with her hops; the tail always points at her.
- const hx=h.x-G.cam.x,fy=h.gy-G.cam.y,head=fy-h.s-13,now=head-(h.gy-h.y);
- if(hx<-80||hx>VW+80||fy<-60||head>VH+60)return;      // off screen: the camera follows you, not her
- // her line, wrapped once (h.tl, h.tlw: NOT h.wr, which is the wall on her right) and again when the real fonts arrive.
- // Balanced: as narrow as it can be on the same number of lines, so the lines come out even (no lonely last word).
- if(!h.tl||h.tlf!==UIF.ok){const n=wrapText(h.d.say,HOP_BW,HOP_FS).length;let lo=120,hi=HOP_BW;while(hi-lo>4){const m=(lo+hi)/2;if(wrapText(h.d.say,m,HOP_FS).length<=n)hi=m;else lo=m}
-  h.tl=wrapText(h.d.say,hi,HOP_FS);h.tlf=UIF.ok;h.tlw=0;for(const l of h.tl)h.tlw=Math.max(h.tlw,txtW(l,HOP_FS))}
- const ln=h.tl,PX=16,PY=14,FW=Math.ceil(Math.max(h.tlw,110))+PX*2,FH=ln.length*HOP_LH+PY*2,DW=52,DH=30,
-  P={x:p.x-G.cam.x-6,y:p.y-G.cam.y-14,w:p.w+12,h:p.h+18},Q={x:hx-h.s/2-5,y:Math.min(now,head)-4,w:h.s+10,h:fy-Math.min(now,head)+6},
-  over=(c,w,bh,r,m)=>c.x<r.x+r.w+m&&c.x+w>r.x-m&&c.y<r.y+r.h+m&&c.y+bh>r.y-m,
-  ok=(c,w,bh)=>!over(c,w,bh,P,8)&&!over(c,w,bh,Q,4)&&!HOP_HUD.some(r=>over(c,w,bh,r,4)),
-  at=(x,y,w,bh)=>({x:clamp(x,8,VW-8-w),y:clamp(y,66,VH-8-bh)}),off=P.x+P.w/2<hx?P.x+P.w+12:P.x-12-FW;
- const C=[at(hx-FW/2,head-28-FH,FW,FH),at(off,head-28-FH,FW,FH),at(hx+h.s/2+18,fy-FH-4,FW,FH),at(hx-h.s/2-18-FW,fy-FH-4,FW,FH),
-  at(hx-FW/2,P.y-14-FH,FW,FH),at(hx-FW/2,fy+16,FW,FH)];
- let F=C.find(c=>ok(c,FW,FH)),dim=1;if(!F){F=C[0];dim=0.45}
- const DC=[at(hx-DW/2,now-12-DH,DW,DH),at(hx+h.s/2+12,now-DH/2,DW,DH),at(hx-h.s/2-12-DW,now-DH/2,DW,DH)],D=DC.find(c=>ok(c,DW,DH))||DC[0];
- const k=rm?(h.a>0.5?1:0):h.a>0.5?eob(h.a):ease(h.a), // it opens with a little overshoot
-  X=D.x+(F.x-D.x)*k,Y=D.y+(F.y-D.y)*k,W=DW+(FW-DW)*k,BH=DH+(FH-DH)*k,R=Math.min(15,BH/2);
- // the tail: off the bottom edge down to her hat, off the top edge up to her feet, or off the side edge across to her
- let b1x,b1y,b2x,b2y,tpx,tpy;
- if(Y+BH<=now+2){const tx=clamp(hx,X+16,X+W-16),ey=Y+BH;b1x=tx-8;b2x=tx+8;b1y=b2y=ey-3;tpx=hx;tpy=Math.max(now+3,ey+8)}
- else if(Y>=fy){const tx=clamp(hx,X+16,X+W-16);b1x=tx-8;b2x=tx+8;b1y=b2y=Y+3;tpx=hx;tpy=fy+3}
- else{const lf=X+W/2<hx,cy=clamp(fy-h.s*0.6,Y+14,Y+BH-14);b1x=b2x=lf?X+W-3:X+3;b1y=cy-8;b2y=cy+8;tpx=hx+(lf?-1:1)*(h.s/2+4);tpy=fy-h.s*0.6}
- ctx.save();ctx.globalAlpha=fade*(1+(dim-1)*clamp(k,0,1));
- ctx.fillStyle='rgba(10,6,26,.22)';rr(X,Y+4,W,BH,R);ctx.fill();
- const tail=()=>{ctx.beginPath();ctx.moveTo(b1x,b1y);ctx.lineTo(tpx,tpy);ctx.lineTo(b2x,b2y);ctx.closePath()};
- ctx.lineJoin='round';ctx.strokeStyle=INK;ctx.lineWidth=5;tail();ctx.stroke();ctx.fillStyle=INK;rr(X-2.5,Y-2.5,W+5,BH+5,R+2.5);ctx.fill();
- ctx.fillStyle='#fff8ea';rr(X,Y,W,BH,R);ctx.fill();tail();ctx.fill();ctx.lineJoin='miter';
- ctx.fillStyle='rgba(255,255,255,.7)';rr(X+6,Y+4,W-12,Math.min(5,BH*0.16),2.5);ctx.fill(); // the kit's shine along the top
- const ga=ctx.globalAlpha,da=clamp(1-k/0.45,0,1),ta=clamp((k-0.6)/0.4,0,1);
+// sized off the WHOLE line before a letter is typed (so it never grows as it types and a word never jumps lines). Where
+// each one goes is hopLay's job; this only draws it. The dots fade out as the words pop in.
+function hopPlate(b,tl){const x=b.x,y=b.y,w=b.w,H=b.h,R=Math.min(15,H/2),
+  tail=()=>{ctx.beginPath();ctx.moveTo(tl.x0-tl.ax,tl.y0-tl.ay);ctx.lineTo(tl.x1,tl.y1);ctx.lineTo(tl.x0+tl.ax,tl.y0+tl.ay);ctx.closePath()};
+ ctx.fillStyle='rgba(10,6,26,.22)';rr(x,y+4,w,H,R);ctx.fill();
+ ctx.lineJoin='round';ctx.strokeStyle=INK;ctx.lineWidth=5;if(tl){tail();ctx.stroke()}ctx.fillStyle=INK;rr(x-2.5,y-2.5,w+5,H+5,R+2.5);ctx.fill();
+ ctx.fillStyle='#fff8ea';rr(x,y,w,H,R);ctx.fill();if(tl){tail();ctx.fill()}ctx.lineJoin='miter';
+ ctx.fillStyle='rgba(255,255,255,.7)';rr(x+6,y+4,w-12,Math.min(5,H*0.16),2.5);ctx.fill()} // the kit's shine along the top
+function hopBubble(){const L=G&&G.L,h=L&&L.hop;if(!h||!(h.full||h.dots))return;
+ const rm=RM(),out=(h.go?clamp(1-h.goT/0.25,0,1):1)*hopOpen(L,h);if(out<=0)return;
+ const hx=h.x-G.cam.x,fy=h.gy-G.cam.y,head=fy-h.s-13,now=head-(h.gy-h.y),
+  k=rm?(h.a>0.5?1:0):h.a,da=out*h.da*clamp(1-k/0.45,0,1),ta=clamp((k-0.35)/0.4,0,1),fa=out*h.fa*ta;
  // the dots, hopping one after the other (still, with Reduce Motion)
- if(da>0){ctx.globalAlpha=ga*da;ctx.fillStyle=INK;
-  for(let j=0;j<3;j++){const b=rm?0:Math.max(0,Math.sin(gtime*7-j*0.9))*3.4;ctx.beginPath();ctx.arc(X+W/2+(j-1)*11,Y+BH/2+1-b,3.6,0,7);ctx.fill()}}
+ if(h.dots&&da>0){const b=h.dots;ctx.save();ctx.globalAlpha=da;hopPlate(b,b.off?null:hopTail(b,hx,now,fy,h.s));ctx.fillStyle=INK;
+  for(let j=0;j<3;j++){const up=rm?0:Math.max(0,Math.sin(gtime*7-j*0.9))*3.4;ctx.beginPath();ctx.arc(b.x+b.w/2+(j-1)*11,b.y+b.h/2+1-up,3.6,0,7);ctx.fill()}ctx.restore()}
+ const b=h.full;if(!b||fa<=0)return;const z=b.z,X=b.x,Y=b.y;
+ ctx.save();ctx.globalAlpha=fa;
+ if(!rm&&ta<1){const sc=0.88+0.12*eob(ta),mx=X+b.w/2,my=Y+b.h/2;ctx.translate(mx,my);ctx.scale(sc,sc);ctx.translate(-mx,-my)} // it opens with a little pop
+ hopPlate(b,b.dock?null:hopTail(b,hx,head,fy,h.s));
+ const tx=X+(z.tall?8:b.dock?44:16),ty=Y+(z.tall?39:b.dock?(b.h-z.ln.length*z.lh)/2:14)+z.lh/2;
+ // docked, her face stands where the tail would point
+ if(b.dock){drawSq(X+(z.tall?b.w/2:23),Y+(z.tall?35:b.h/2+15),z.tall?19:21,gtime,{c:PIP.c,h:PIP.h,face:1,lx:0.7,ly:0,mood:'look',seed:3.1,a:fa<1?fa:null});ctx.globalAlpha=fa}
  // the words typed so far (the bubble's own lines, so a word never jumps to the next line halfway through)
- if(ta>0){ctx.globalAlpha=ga*ta;let st=0;const nn=Math.floor(h.n);
-  ln.forEach((l,j)=>{const v=clamp(nn-st,0,l.length);if(v>0)txt(l.slice(0,v),X+PX,Y+PY+HOP_LH/2+j*HOP_LH,HOP_FS,INK,'left',false);st+=l.length+1});
-  // her name on a tab across the top edge, with a dot of her colour (and a tick once you've heard her)
-  const tw=dW(PIP.n,15),nw=tw+(h.heard?46:32);chip(X+12,Y-12,nw,23,{fill:INK});
+ let st=0;const nn=Math.floor(h.n);z.ln.forEach((l,j)=>{const v=clamp(nn-st,0,l.length);if(v>0)txt(l.slice(0,v),tx,ty+j*z.lh,z.fs,INK,'left',false);st+=l.length+1});
+ // her name on a tab across the top edge, with a dot of her colour (and a tick once you've heard her)
+ if(!b.dock){const tw=dW(PIP.n,15),nw=tw+(h.heard?46:32);chip(X+12,Y-12,nw,23,{fill:INK});
   ctx.fillStyle=colorOf(PIP.c,gtime);ctx.beginPath();ctx.arc(X+24,Y-0.5,4.5,0,7);ctx.fill();
   dtxt(PIP.n,X+33,Y,15,'#ffffff','left');
   if(h.heard){const cx=X+33+tw+16;ctx.strokeStyle='#7bdc3b';ctx.lineWidth=2.4;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(cx-10,Y);ctx.lineTo(cx-7,Y+3);ctx.lineTo(cx-2,Y-3.5);ctx.stroke();ctx.lineCap='butt'}}
@@ -10259,7 +10413,7 @@ function meetScan(){if(S.meetMig)meetMigrate();
  if(L.key&&!L.key.got)see('key',L.key.x,L.key.y,14,L.key);
  for(const g of L.gems)if(!g.got)see('gem',g.x,g.y,12,g);
  for(const c of L.coins)if(!c.got)see('coin',c.x,c.y,12,c);
- if(L.hop)see('note',L.hop.x,L.hop.y-L.hop.s/2,12,L.hop);
+ if(L.hop&&hopSight(L,L.hop,p))see('note',L.hop.x,L.hop.y-L.hop.s/2,12,L.hop);
  for(const c of L.checks)see('flag',c.x*TS+12,c.y*TS+6);
  if(L.exit.y>0)see('exit',L.exit.x*TS+12,L.exit.y*TS+6);
  // rising lava: once it's on screen - or straight away in Endless and the Weekly, where it's the whole game
