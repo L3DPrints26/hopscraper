@@ -599,6 +599,11 @@ window.ART = (() => {
     ctx.drawImage(c, -.75 * w, -1.25 * h, 1.5 * w, 1.5 * h);
     return true;
   };
+  // THE WORLD MAPS (the game's WORLD MAP, web test for now): art/map1/ is World 1's overworld (art/map1/map1.py): the sky, the
+  // land with its eight landmarks, the windmill's sails, cloud banks for what is still locked, little clouds for the sky.
+  // Fetched the first time the map is opened; gives nothing until every picture is in (the game draws a stand-in till then).
+  const MAP1 = ['sky', 'base', 'sails', 'fog_a', 'fog_b', 'fog_c', 'fog_d', 'cloud_0', 'cloud_1', 'cloud_2'];
+  A.map1 = () => { const p = A.on ? pack('map1', MAP1) : null; return p && MAP1.every(n => ok(p.im[n])) ? p : null; };
   A.PK = PK; A.WP = WP;
   return A;
 })();

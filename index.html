@@ -855,12 +855,16 @@ const XF=1.4;
 // v4, approved 2026-11-01: recorded square lead + piano + nylon guitar + real bass, the hook's own notes only, 112bpm.
 // The ORIGINAL synth theme (SONG0_OG) is kept as the fallback - MENU_THEME_REAL=false brings it straight back.
 const MENU_THEME_REAL=true;
+// THE BAND THEME (owner, 2026-12-12: "put that in the game as the replaced one, keep rn's just in case, like as a back-up").
+// A new original theme written like a band score (music/songA6.js, v3): D major, 114bpm, 2:23, the Hopscraper hook played
+// whole by piano before the final chorus. MENU_THEME_BAND=false brings back v4 (music/main-theme.mp3), the backup.
+const MENU_THEME_BAND=true;
 // REAL-INSTRUMENT TRACKS - one entry per song the owner has APPROVED by ear (his rule: no music ships until he has heard
 // it as an MP3). Each plays from a file rendered by music/render.js / music/arrange.js; every song not listed here is
 // still the original synth, and so is any song whose file fails to load. beats = loop length, gain = its level: 0.11 since
 // the owner found 0.42, then 0.2, too loud ("it should just be quietly playing in the background").
 const REAL_SONGS={
- 0:{file:'music/main-theme.mp3',beats:128,bpm:112,gain:0.11},
+ 0:MENU_THEME_BAND?{file:'music/main-theme-band.mp3',beats:272,bpm:114,gain:0.127}:{file:'music/main-theme.mp3',beats:128,bpm:112,gain:0.11},
  1:{file:'music/song-1-green-fields.mp3',beats:128,bpm:113,gain:0.11},
  2:{file:'music/song-2-saw-mill.mp3',beats:128,bpm:121,gain:0.11},
  3:{file:'music/song-3-laser-lab.mp3',beats:128,bpm:110,gain:0.11},
@@ -2841,10 +2845,10 @@ function holiPopDraw(){if(!HOLI.pop.length||!(SCR===SCREENS.play||SCR===SCREENS.
 const SNF=[];for(let i=0;i<96;i++)SNF.push({x:Math.random(),y:Math.random(),d:Math.random(),p:Math.random()*6.283,q:Math.random()});
 function holiFlakes(n){if(!QUAL)n=Math.ceil(n*0.45);if(RM())n=Math.ceil(n*0.35);return Math.min(n,SNF.length)} // how many flakes, for High / Low / Reduce Motion
 function holiSnow(n,cx,cy,big){const rm=RM();n=holiFlakes(n);
- const t=gtime,sp=rm?0.45:1,M=16,W=VW+2*M,H=VH+2*M;ctx.save();ctx.fillStyle='#ffffff';
+ const t=gtime,sp=rm?0.45:1,M=16,W=VW+2*M,H=VH+2*M,wf=SCR===SCREENS.play&&wzOn()?WND.ph[3]*14:0;ctx.save();ctx.fillStyle='#ffffff';
  for(let a=0;a<3;a++){ctx.globalAlpha=(big?0.55:0.5)+a*0.18;ctx.beginPath();
   for(let i=a;i<n;i+=3){const b=SNF[i],z=0.45+b.d*(big?1:0.75),vy=(16+b.q*20)*z*sp,sw=rm?0:Math.sin(t*(0.45+b.q*0.6)+b.p)*(5+b.d*9);
-   const x=((((b.x*W+sw+t*5*sp*z-cx*0.05*z)%W)+W)%W)-M,y=((((b.y*H+t*vy-cy*0.05*z)%H)+H)%H)-M,r=(0.8+b.d*1.5)*(big?1.3:1);
+   const x=((((b.x*W+sw+t*5*sp*z-cx*0.05*z+wf*z)%W)+W)%W)-M,y=((((b.y*H+t*vy-cy*0.05*z)%H)+H)%H)-M,r=(0.8+b.d*1.5)*(big?1.3:1);
    ctx.moveTo(x+r,y);ctx.arc(x,y,r,0,6.283)}
   ctx.strokeStyle='rgba(96,128,172,.5)';ctx.lineWidth=0.9;ctx.stroke();ctx.fill()} // (the thin cold edge keeps a flake visible on a white sky)
  ctx.restore()}
@@ -2962,24 +2966,25 @@ const XLP=[['tree',78],['snowman',52],['lamp',84],['cane',50]];
 // hazard tile in the ring round it, and clear of every gem, coin, key, present, note, chest, the door, the start,
 // every checkpoint, Pip and every mover's or launcher's zone (hopZones). At most one in any 7 tiles along a floor, and
 // about one per 16 tiles of open floor (up to 6). Returns [{n, x, y (its foot), h, f (mirrored), k}].
-function xmasSpots(L,ya,yb,salt){const T=TS,Z=hopZones(L),O=[],add=(x,y,r)=>O.push([x,y,r]);
+function xmasSpots(L,ya,yb,salt){const T=TS,vf=!!L.vf,FY=y=>vf?L.H*T-y:y,tv=(x,y)=>tAt(L,x,vf?L.H-1-y:y), // UPSIDE DOWN: found on the level turned back over, then put where it hangs (see UPSIDE DOWN)
+  Z=hopZones(L).map(a=>vf?[a[0],FY(a[1]),a[2],FY(a[3]),a[4]]:a),O=[],add=(x,y,r)=>O.push([x,FY(y),r]);
  for(const g of L.gems)add(g.x,g.y,24);for(const c of L.coins)add(c.x,c.y,22);for(const c of L.chests||[])add(c.x,c.y,30);
  if(L.key)add(L.key.x,L.key.y,28);if(L.pres)add(L.pres.x,L.pres.y,32);if(L.hop)add(L.hop.x0,L.hop.gy,3*T);
  add(L.exit.x*T+12,L.exit.y*T,3*T);add(L.start.x*T+12,L.start.y*T+12,2*T);for(const k of L.checks)add(k.x*T+12,k.y*T+12,2*T);
  if(L.def&&!L.es){const sp=placeNote(L);add(sp.x,sp.y,32)}
  const bad=c=>c!='.'&&c!='#',cand=[];
- for(let y=Math.max(1,ya);y<=Math.min(L.H-2,yb);y++)for(let x=1;x<L.W-1;x++)if(tAt(L,x,y)=='.'&&tAt(L,x,y+1)=='#')cand.push([x,y,xmasH(x,y,salt)]);
+ for(let y=Math.max(1,ya);y<=Math.min(L.H-2,yb);y++)for(let x=1;x<L.W-1;x++)if(tv(x,y)=='.'&&tv(x,y+1)=='#')cand.push([x,y,xmasH(x,y,salt)]);
  const want=Math.max(1,Math.min(6,Math.round(cand.length/16))),out=[];cand.sort((a,b)=>b[2]-a[2]);
  for(const [x,y,h] of cand){if(out.length>=want)break;if(out.some(q=>Math.abs(q.tx-x)<7&&Math.abs(q.ty-y)<4))continue;
   const s0=Math.floor(h*997)%XLP.length;
   for(let j=0;j<XLP.length;j++){const [n,H]=XLP[(s0+j)%XLP.length],D=XMD[n],w=H*D.w/D.h,cols=Math.max(1,Math.ceil((w-4)/T)),rows=Math.max(1,Math.ceil((H-8)/T)),x0=x-Math.floor((cols-1)/2);
    let ok=true;
-   for(let yy=y-rows;yy<=y+1&&ok;yy++)for(let xx=x0-1;xx<=x0+cols&&ok;xx++){const c=tAt(L,xx,yy),inBox=xx>=x0&&xx<x0+cols&&yy>y-rows;
+   for(let yy=y-rows;yy<=y+1&&ok;yy++)for(let xx=x0-1;xx<=x0+cols&&ok;xx++){const c=tv(xx,yy),inBox=xx>=x0&&xx<x0+cols&&yy>y-rows;
     if(yy==y+1){if(inBox&&c!='#')ok=false;else if(bad(c))ok=false}else if(inBox?c!='.':bad(c))ok=false}
    if(!ok)continue;
    const px=(x0+cols/2)*T,py=(y+1)*T+1,cy=py-H/2,rad=Math.max(w,H)/2;
    if(O.some(q=>Math.hypot(q[0]-px,q[1]-cy)<q[2]+rad*0.8)||Z.some(a=>segD(px,cy,a)<a[4]+rad))continue;
-   out.push({n,x:px,y:py,h:H,f:h*7%1<0.5,k:x*3+y,tx:x,ty:y});break}}
+   out.push({n,x:px,y:FY(py),h:H,f:h*7%1<0.5,k:x*3+y,tx:x,ty:y});break}}
  return out}
 // the props of the level being played: a Story level's are made once; Endless keeps its own for the floors up to
 // XE_M m (tower rows, so they stay put when the window shifts), made the first time the start floor is drawn
@@ -2990,7 +2995,7 @@ function xmasLvSpots(){const L=G.L;
  if(!L.xm)L.xm=xmasSpots(L,1,L.H-2,(G.idx|0)+1);return L.xm}
 // drawWorld, before the blocks (camera already applied)
 function xmasLevel(){if(!xmasLvOn())return;const A=xmasLvSpots(),x0=G.cam.x-90,x1=G.cam.x+VW+90,y0=G.cam.y-20,y1=G.cam.y+VH+110;
- for(let i=0;i<A.length;i++){if(!QUAL&&i%2)continue;const q=A[i];if(q.x<x0||q.x>x1||q.y<y0||q.y>y1)continue;xmasDraw(q.n,q.x,q.y,q.h,{flip:q.f,k:q.k})}}
+ for(let i=0;i<A.length;i++){if(!QUAL&&i%2)continue;const q=A[i];if(q.x<x0||q.x>x1||q.y<y0||q.y>y1)continue;const vf=vfBegin(q.y);xmasDraw(q.n,q.x,q.y,q.h,{flip:q.f,k:q.k});if(vf)ctx.restore()}}
 // ENDLESS'S OUTER WALLS, its lower floors: a wreath and a stocking hung on the stone outside the tower every 9 m, the
 // sides taking turns - the wall out there is drawn, never played (tAt calls it solid), so this is the one decoration
 // over blocks; faint, and four tiles out from the tower's own wall
@@ -3727,11 +3732,15 @@ function chunkOf(L,ti,cx,cy){const key=ti+(ti===0&&HOLI.look?'s':'')+':'+cx+','+
    if(c=='N'){ctx.fillStyle=getNPat();ctx.fillRect(px,py,TS,TS)}
    // (bits 16/32 for the art pack: the tile up-left / up-right is solid, a wall rising beside this floor, so its top
    // must stop at the wall's face instead of poking out over it; tileSpr only ever sees the four side bits)
-   else if(c=='#'){const mask=(SV(x,y-1)||cover(x,y-1)?1:0)|(SV(x,y+1)?2:0)|(SV(x-1,y)?4:0)|(SV(x+1,y)?8:0);
-    (window.ART&&ART.solid(ti,mask|(SV(x-1,y-1)?16:0)|(SV(x+1,y-1)?32:0),x,y,px,py))||ctx.drawImage(tileSpr(ti,'#',mask,((x*37+y*101)%4+4)%4),px-4,py-4);
+   // UPSIDE DOWN (see UPSIDE DOWN): the block's art is turned over about its own centre, so its top (grass, the lit edge) is on
+   // the side you stand against. yu: which neighbour the art calls "above" (the one under it, turned over).
+   else if(c=='#'){const vf=L.vf,yu=vf?1:-1,mask=(SV(x,y+yu)||cover(x,y+yu)?1:0)|(SV(x,y-yu)?2:0)|(SV(x-1,y)?4:0)|(SV(x+1,y)?8:0);
+    if(vf){ctx.save();ctx.translate(0,2*(py+12));ctx.scale(1,-1)}
+    (window.ART&&ART.solid(ti,mask|(SV(x-1,y+yu)?16:0)|(SV(x+1,y+yu)?32:0),x,y,px,py))||ctx.drawImage(tileSpr(ti,'#',mask,((x*37+y*101)%4+4)%4),px-4,py-4);
     // beside the level, the wall falls slowly into shade with distance, so the play area stays the brightest thing
     if(x<0||x>=L.W){const a=dd=>Math.min(0.42,dd/(6*TS)*0.42),n=x<0?-(px+TS):px-L.W*TS,f=n+TS,g2=ctx.createLinearGradient(x<0?px+TS:px,0,x<0?px:px+TS,0);
-     g2.addColorStop(0,'rgba(8,6,16,'+a(n).toFixed(3)+')');g2.addColorStop(1,'rgba(8,6,16,'+a(f).toFixed(3)+')');ctx.fillStyle=g2;ctx.fillRect(px,py,TS,TS)}}
+     g2.addColorStop(0,'rgba(8,6,16,'+a(n).toFixed(3)+')');g2.addColorStop(1,'rgba(8,6,16,'+a(f).toFixed(3)+')');ctx.fillStyle=g2;ctx.fillRect(px,py,TS,TS)}
+    if(vf)ctx.restore()}
    // UPSIDE DOWN: bakeOneway paints the plank in the TOP 9px of its tile because you normally stand on its top face, but
    // with gravity inverted colY parks you against the tile's BOTTOM edge - drawn as-is you float 15px clear of the very
    // thing you are standing on. Mirror the 32x32 sprite about its own tile centre so the plank's face meets your feet.
@@ -4359,7 +4368,7 @@ const WZ={t:0,dc:0,h:0,ent:-1,entT:WZ_STOPS.map(()=>-99),fl:-9,gl:null,glN:3,hud
  eb:{t:new Float64Array(720),x:new Float64Array(720),y:new Float64Array(720),i:0,n:0},code:null,a:{mus:1,sfx:1,dn:null}};
 // h: the height to start from. Stops already below it count as reached, with no sting and no burst (a dev jump).
 function wzReset(h){WZ.t=0;WZ.dc=0;WZ.h=h||0;WZ.ent=-1;while(WZ.ent+1<WZ_STOPS.length&&WZ.h>=WZ_STOPS[WZ.ent+1])WZ.ent++;
- WZ.entT.fill(-99);WZ.fl=-9;WZ.gl=null;WZ.glN=3;WZ.hud=null;WZ.hudN=4;WZ.tear=null;WZ.tearN=5;WZ.eb.n=0}
+ WZ.entT.fill(-99);WZ.fl=-9;WZ.gl=null;WZ.glN=3;WZ.hud=null;WZ.hudN=4;WZ.tear=null;WZ.tearN=5;WZ.eb.n=0;wndReset()}
 // one abrupt change (a glitch frame, a misread counter, a tear) per 0.45 s at most: always under 3 flashes a second
 function wzFlash(){if(WZ.t-WZ.fl<0.45)return false;WZ.fl=WZ.t;return true}
 function wzB(i){return WZ.ent>=i?Math.exp(-(WZ.t-WZ.entT[i])/3.5):0}
@@ -4368,6 +4377,7 @@ function wzS(i,st){const k=wzK(WZ.h,i);return k>0?k*(st+(1-st)*wzB(i)):0}
 function wzUpdate(dt){const tg=G.height;WZ.t+=dt;WZ.h=Math.abs(tg-WZ.h)>150?tg:WZ.h+(tg-WZ.h)*Math.min(1,dt*2.5);
  let i=WZ.ent;while(i+1<WZ_STOPS.length&&WZ.h>=WZ_STOPS[i+1])i++;if(i>WZ.ent){WZ.ent=i;WZ.entT[i]=WZ.t;wzSting(i)}
  const h=WZ.h,rm=RM(),p=G.player,k15=wzK(h,10),e=wzE(h);
+ wndUpdate(dt); // THE WIND's state (once a frame, here and nowhere else)
  // the drift clock: whatever floats (stars, motes, clouds, the code) stops in the silence and starts again at 15 km
  WZ.dc+=dt*(1-wzK(h,8)*(1-k15));
  if(WZ.gl&&WZ.t>WZ.gl.t0+WZ.gl.d)WZ.gl=null;if(WZ.hud&&WZ.t>WZ.hud.t0+WZ.hud.d)WZ.hud=null;if(WZ.tear&&WZ.t>WZ.tear.t0+WZ.tear.d)WZ.tear=null;
@@ -4445,12 +4455,13 @@ function wzSky(){const h=WZ.h;if(!(h>WZ_STOPS[0]))return;const L=G.L,cx=G.cam.x,
   ctx.fillStyle='#fff';for(let i=0;i<14;i++){const k=Math.sin(dc*1.7+i*2.1);if(k<0.6)continue;ctx.globalAlpha=Math.min(1,sa)*(k-0.6)*2.5;ctx.fillRect((((i*211.7-cx*0.03)%VW)+VW)%VW,(((i*131.3-vcy*0.02)%VH)+VH)%VH,2,2)}}
  if(ks>0&&kv<1){const es=wzEarthSpr(),dp=wzSm((h-WZ_STOPS[5])/4000);ctx.globalAlpha=ks*(1-kv);ctx.drawImage(es,0,VH-es.height*0.62+dp*es.height*0.45)}
  // (on arrival the bank is still up round you and sinks away underneath as you climb out of it)
- if(kc>0&&ks<1){const s=cloudSpr(WORLDS[0],0,1),w=s.width,ox=-((((cx*0.06+dc*14)%w)+w)%w),s2=cloudSpr(WORLDS[0],0,0),w2=s2.width,ox2=-((((cx*0.03+dc*6)%w2)+w2)%w2),up=230*wzB(1);
+ if(kc>0&&ks<1){const s=cloudSpr(WORLDS[0],0,1),w=s.width,ox=-((((cx*0.06+dc*14-WND.ph[3]*22)%w)+w)%w),s2=cloudSpr(WORLDS[0],0,0),w2=s2.width,ox2=-((((cx*0.03+dc*6-WND.ph[3]*10)%w2)+w2)%w2),up=230*wzB(1);
   ctx.globalAlpha=kc*0.6*(1-ks);for(let x=ox2;x<VW;x+=w2)ctx.drawImage(s2,x,VH-s.height*0.75-s2.height*0.45-up*1.3);
   ctx.globalAlpha=kc*0.95*(1-ks);for(let x=ox;x<VW;x+=w)ctx.drawImage(s,x,VH-s.height*0.75-up)}
  // ...and everything back here graded warm: the clouds go cream-gold, the stars amber. Behind the world, so it never
  // tints a hazard (that is why it's here and not in wzMid). A full-screen blend, so not on Low graphics.
  if(gA>0&&QUAL){ctx.save();wzGoldClip(gY);ctx.globalCompositeOperation='soft-light';ctx.globalAlpha=gA*0.85;ctx.fillStyle='#ffa424';ctx.fillRect(0,0,VW,VH);ctx.restore()}
+ wndBack(); // THE WIND's far side: wisps, far streaks, glints, space dust (the void's white goes over it)
  // from 9 km the black starts going grey - the void is coming - and at 10 km it is white
  const pre=wzSm((h-9000)/1000)*(1-kv);if(pre>0){ctx.globalAlpha=pre*0.3;ctx.fillStyle='#b8b8c2';ctx.fillRect(0,0,VW,VH)}
  if(kv>0){ctx.globalAlpha=kv;ctx.fillStyle='#f4f4f6';ctx.fillRect(0,0,VW,VH)}
@@ -4486,7 +4497,7 @@ function wzHazPath(L,x0,x1,y0,y1,gr){ctx.beginPath();
   else if(m.pts)for(let k=0;k<m.pts.length;k+=2){const X=m.pts[k],Y=m.pts[k+1];if(Y>c0&&Y<c1){ctx.moveTo(X+R,Y);ctx.arc(X,Y,R,0,7)}}}
  if(L.rise&&G.lavaY<c1){const ly=G.lavaY-gr;ctx.rect(G.cam.x-10,ly,VW+20,Math.max(0,c1-ly))}}
 // UNDER THE SQUARE (after particles, before the player): motes, gold, the night, the drain, the void, the red
-// hazards, hitboxes, the copycat and the wind's streaks. The square is drawn after all of it, so it keeps its colour.
+// hazards, hitboxes, the copycat and the wind's near streaks (THE WIND). The square is drawn after all of it, so it keeps its colour.
 function wzMid(L,x0,x1,y0,y1){const h=WZ.h;if(!(h>WZ_STOPS[0]))return;const kn=wzS(0,0.82),kg=wzK(h,2),kl=wzK(h,4),kd=wzK(h,6),kb=wzK(h,7),kv=wzK(h,9),rm=RM(),dc=WZ.dc,vcy=G.cam.y+(L.vy0||0);
  ctx.save();ctx.setTransform(KS,0,0,KS,0,0);
  if(kl>0&&QUAL){ctx.fillStyle='#e8f0ff';const bl=1+1.5*wzB(4);for(let i=0;i<12;i++){const b=BGS[i+3],x=(((b.x*0.7-G.cam.x*0.08+Math.sin(dc*0.4+i)*14)%VW)+VW)%VW,y=(((b.y-dc*(6+b.d*14)-vcy*0.08)%VH)+VH)%VH,s=1.5+b.d*2;
@@ -4523,18 +4534,187 @@ function wzMid(L,x0,x1,y0,y1){const h=WZ.h;if(!(h>WZ_STOPS[0]))return;const kn=w
  if(kb>0){const a=Math.min(1,wzS(7,0.55)*0.8);if(a>0.02){ctx.save();ctx.lineWidth=1;ctx.globalAlpha=a;wzHazPath(L,x0,x1,y0,y1,0);ctx.strokeStyle='#ff4d5e';ctx.stroke();
   const p=G.player;if(p&&!p.dead){const ia=clamp(G.acc/DT,0,1),ix=p.px!=null?lerp(p.px,p.x,ia):p.x,iy=p.py!=null?lerp(p.py,p.y,ia):p.y;ctx.strokeStyle='#5dff8f';ctx.strokeRect(ix+2.5,iy+2.5,p.w-5,p.h-5)}ctx.restore()}}
  if(kv>0)wzEcho(L,kv);
- const kc=wzK(h,1);if(kc>0)wzStreaks(kc,kv)}
+ wndFront()}
 // the copycat(s): a dark square where you were 0.8 s ago (and, higher up, 1.35 s, 1.9 s...). Drawn only; it touches nothing.
 function wzEcho(L,kv){const E=WZ.eb;if(E.n<2)return;const vy=L.vy0||0,n=Math.min(4,1+Math.floor(Math.max(0,wzE(WZ.h)-1)*2.6*wzK(WZ.h,10)));
  for(let k=n-1;k>=0;k--){const tt=WZ.t-(0.8+0.55*k);let j=-1;for(let q=0;q<E.n;q++){const ix=(E.i-1-q+720)%720;if(E.t[ix]<=tt){j=ix;break}}if(j<0)continue;
   const x=E.x[j],y=E.y[j]-vy;if(y<G.cam.y-40||y>G.cam.y+VH+40)continue;ctx.globalAlpha=kv*(0.9-0.17*k);
   ctx.fillStyle='#111116';rpath(x,y,16,16,4,4,4,4);ctx.fill();ctx.fillStyle='#ffffff';ctx.fillRect(x+4,y+5,2.5,3.5);ctx.fillRect(x+9.5,y+5,2.5,3.5)}
  ctx.globalAlpha=1}
-// the wind's streaks: they start WZ_WIND_TELL s before a gust and stream the way it will push (pure function of G.t)
-function wzStreaks(kc,kv){const g=wzGust(G.t),a=Math.max(g.tl*0.6,Math.abs(g.w)*0.85)*kc;if(a<0.02)return;const d=g.d,sp=RM()?170:520,t=G.t;
- ctx.save();ctx.setTransform(KS,0,0,KS,0,0);ctx.lineCap='round';ctx.strokeStyle=kv>0.5?'#2c2c3c':'#ffffff';ctx.lineWidth=1.6;ctx.globalAlpha=a*0.55;ctx.beginPath();
- for(let i=0;i<16;i++){const h1=wzHash(i,41),h2=wzHash(i,43),len=40+h2*70,W=VW+len*2,x=(((h1*W+t*sp*(0.7+0.6*h2)*d)%W)+W)%W-len,y=20+h1*(VH-40)+Math.sin(t*2+i)*4;ctx.moveTo(x,y);ctx.lineTo(x-d*len,y)}
- ctx.stroke();ctx.restore()}
+// ================= THE WIND (looks only) =================
+// Owner (2026-12-12): "i need the wind when u get high to look more fun and real". From 500 m the Endless / Weekly tower
+// has wind. The GUST is the game's own and untouched (wzGust: one every 7.5 s, it pushes you while you are in the air,
+// see WZ_WIND_*); what is new is how it looks. Everything here is DRAWING - no physics, nothing in the tower, and no
+// randomness at all: every streak, wisp and leaf is a pure function of wzHash, the wind clock and the camera (never
+// Math.random, never the seeded generator), so a run, a Weekly and a replay come out exactly as they did.
+//   AIR      500 m up to where space begins (2 km): wind. Its strength eases in over 1.5 km - a few faint streaks at 500 m,
+//            thick and fast by 2 km - and the number of streaks, their speed and their length all follow it.
+//   LAYERS   four depths of streaks, mostly sideways with a slight fall: faint short far ones and mid ones BEHIND the
+//            world (only ever in the open air of the shaft - they can't touch a hazard), bold fast near ones and, in
+//            the highest air, a vignette of long streaks along the screen's edges, OVER it. The front ones are thin and
+//            translucent and fade out around the square, so nothing you play with is hidden.
+//   GUST     the warning is a wave: a burst of streaks sweeps across the screen from the upwind side, with drifting
+//            things in it (cloud puffs; leaves, chips, ash or snow from the world you are passing; gold glints in the gold
+//            zone), and it reaches the middle about half a second before the push starts. The clouds behind get shoved
+//            along, the camera leans a few pixels downwind (smoothed, never a shake), the square's hat streams out and
+//            flutters, and particles - its trail, dust - lean with it. The ambient streaks turn to the new gust's
+//            direction as its warning begins (WND.dir eases through zero, so they slow, stop and come back).
+//   ZONES    clouds (500 m+): soft cloud wisps rush by. Gold (750 m+): the streaks go warm and glints ride the wind.
+//            Space (2 km+): no air, so no streaks - slow drifting dust instead, and the gust (which still pushes) shows
+//            as a stream of dust. The void keeps its dark gust streaks.
+//   SAFETY   nothing flashes: every change is eased. Reduce Motion: a few slow streaks and no more (the gust's warning is
+//            still there, since it's gameplay), no wisps, debris, glints, sway, lean or vignette. Low graphics: a third of
+//            the streaks and no vignette; Performance: batched lines, no sprites.
+//   SOUND    windLevel() 0..1 (windGust(), windDir() too) - what the sound designer reads. Nothing here makes a sound.
+const WND_GN=40,WND_DN=16,WND_CS=['#ffffff','#fff4d6','#2c2c3c','#bed7ff'];
+const WND={on:0,air:0,S:0,dir:1,gi:0,lv:0,pv:0,sx:0,hat:0,lean:0,ke:0,snap:1,ph:[0,0,0,0,0],gcn:-1,gc:new Float32Array((WND_GN+WND_DN)*8)};
+const WNR=new Float32Array(512);for(let i=0;i<512;i++)WNR[i]=wzHash(i,1301);
+// the ambient layers: n streaks on High, speed range (px/s), length range, thickness, peak alpha, how much the camera's
+// climb slides them down the screen (par), fr = drawn over the world (else behind it), ed = the edge vignette
+const WND_L=[{n:22,v0:130,v1:240,l0:40,l1:84,th:1.5,al:0.34,par:0.08,fr:0},
+ {n:14,v0:280,v1:440,l0:70,l1:130,th:2,al:0.4,par:0.2,fr:0},
+ {n:7,v0:560,v1:820,l0:120,l1:230,th:3,al:0.42,par:0.45,fr:1},
+ {n:14,v0:780,v1:1150,l0:190,l1:320,th:3.2,al:0.5,par:0.6,fr:1,ed:1}];
+const WND_DL=[[0,1,0,1],[0,2,0,2],[0,6,0],[0,3,3,0],[0,0,7]]; // gust debris by world: 0 puff, 1 leaf, 2 chip, 3 ash, 4 snow, 5 glint, 6 dust, 7 star
+const WND_DG=[5,5,5,0],WND_DS=[4,4,0,4]; // gold zone / World 1 under the holiday snow
+function wndReset(){const W=WND;W.on=0;W.air=W.S=W.gi=W.lv=W.pv=W.sx=W.hat=W.lean=W.ke=0;W.dir=wzHash(-1,5)<0.5?-1:1;W.ph.fill(0);W.gcn=-1;W.snap=1}
+// once a frame, from wzUpdate (the only place the wind's state moves)
+function wndUpdate(dt){const W=WND,h=WZ.h,rm=RM(),ks=wzK(h,5),kv=wzK(h,9),air=wzK(h,1)*(1-ks),S=air*(0.2+0.8*wzSm((h-500)/1500)),sn=W.snap;W.snap=0;
+ W.air=air;W.S=S;W.on=h>WZ_STOPS[1]?1:0;if(!W.on)return;
+ // the gust (the game's own), read off the physics clock. Until its warning starts the ambient wind keeps the PREVIOUS
+ // gust's direction; from the warning on it turns to this one's.
+ const g=wzGust(G.t),n=WZW.n,a=WZW.a,dn=a>=-WZ_WIND_TELL?g.d:(wzHash(n-1,5)<0.5?-1:1),gt=Math.max(g.tl*0.65,Math.abs(g.w));
+ if(sn){W.dir=dn;W.gi=gt}else{W.dir+=(dn-W.dir)*Math.min(1,dt*2.2);W.gi+=(gt-W.gi)*Math.min(1,dt*6)}
+ const gi=W.gi,sp=(air*(0.45+0.55*S)+air*1.5*gi)*(rm?0.35:1),dd=dt*W.dir;
+ for(let k=0;k<4;k++)W.ph[k]+=sp*dd;
+ W.ph[4]+=dd*ks*(1-kv)*(0.8+2.4*gi)*(rm?0.3:1);
+ // how hard the air is pushing now, and what that does to the square, the camera and the particles (all eased)
+ const e=air*Math.max(0.35*S,gi),k6=sn?1:Math.min(1,dt*4);
+ W.lv+=(Math.min(1,air*(0.1+0.5*S+0.75*gi))-W.lv)*(sn?1:Math.min(1,dt*3));
+ W.ke=rm?0:air*wzSm((h-900)/1000);
+ W.pv+=((rm?0:W.dir*air*(6+14*S+46*gi))-W.pv)*k6;
+ W.sx+=((rm?0:-W.dir*air*(2.6*gi+0.7*S*Math.sin(WZ.t*0.8)))-W.sx)*k6;
+ W.hat=rm?0:W.dir*e*0.22+Math.sin(WZ.t*13)*0.03*e;
+ W.lean+=((rm?0:W.dir*e*0.035)-W.lean)*k6}
+// SOUND HOOKS (read-only): the wind now, 0 (still air - and space, and any other mode) to 1 (a gust at full push);
+// the gust alone; and which way it blows, -1 left to 1 right (it swings through 0 as a gust turns it)
+function windLevel(){return wzOn()&&WND.on?WND.lv:0}
+function windGust(){return wzOn()&&WND.on?clamp(WND.gi*WND.air,0,1):0}
+function windDir(){return wzOn()&&WND.on?WND.dir:0}
+// ---- the pictures (read-only: a function of WND, WZ.t, the camera and the gust's clock) ----
+function wndSpr(t){const key='wnS'+t;let s=SPR.get(key);if(s)return s;s=document.createElement('canvas');s.width=256;s.height=8;const g=s.getContext('2d'),c=['255,255,255','255,244,214','44,44,60','190,215,255'][t];
+ const lg=g.createLinearGradient(0,0,256,0);lg.addColorStop(0,`rgba(${c},0)`);lg.addColorStop(0.55,`rgba(${c},.6)`);lg.addColorStop(0.88,`rgba(${c},1)`);lg.addColorStop(1,`rgba(${c},0)`);g.fillStyle=lg;g.fillRect(0,0,256,8);
+ g.globalCompositeOperation='destination-in';const vg=g.createLinearGradient(0,0,0,8);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(0.28,'rgba(0,0,0,.85)');vg.addColorStop(0.5,'rgba(0,0,0,1)');vg.addColorStop(0.72,'rgba(0,0,0,.85)');vg.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=vg;g.fillRect(0,0,256,8);
+ SPR.set(key,s);return s}
+// soft blobs: wisps (long and flat) and puffs (rounder), built from a few radial gradients
+function wndBlob(key,W,H,n,r0,r1,sq,t,seed){let s=SPR.get(key);if(s)return s;s=document.createElement('canvas');s.width=W;s.height=H;const g=s.getContext('2d'),R=mulberry(seed),c=t?'255,238,200':'255,255,255';
+ for(let i=0;i<n;i++){const cx=W*0.12+(i+R()*0.6)*(W*0.76/n),cy=H/2+(R()-0.5)*H*0.1,r=r0+R()*(r1-r0);g.save();g.translate(cx,cy);g.scale(1,sq);
+  const rg=g.createRadialGradient(0,0,0,0,0,r);rg.addColorStop(0,`rgba(${c},.6)`);rg.addColorStop(0.55,`rgba(${c},.28)`);rg.addColorStop(1,`rgba(${c},0)`);g.fillStyle=rg;g.fillRect(-r,-r,2*r,2*r);g.restore()}
+ g.globalCompositeOperation='destination-in';const fg=g.createLinearGradient(0,0,W,0);fg.addColorStop(0,'rgba(0,0,0,0)');fg.addColorStop(0.18,'rgba(0,0,0,1)');fg.addColorStop(0.82,'rgba(0,0,0,1)');fg.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=fg;g.fillRect(0,0,W,H);
+ SPR.set(key,s);return s}
+function wndWisp(t){return wndBlob('wnW'+t,256,56,9,15,30,0.42,t,7717)}
+function wndPuff(t){return wndBlob('wnP'+t,96,48,4,13,22,0.8,t,5151)}
+function wndDot(t){const key='wnD'+t;let s=SPR.get(key);if(s)return s;s=document.createElement('canvas');s.width=s.height=16;const g=s.getContext('2d'),c=t?'255,226,170':'214,228,255',rg=g.createRadialGradient(8,8,0,8,8,8);
+ rg.addColorStop(0,`rgba(${c},1)`);rg.addColorStop(0.35,`rgba(${c},.45)`);rg.addColorStop(1,`rgba(${c},0)`);g.fillStyle=rg;g.fillRect(0,0,16,16);SPR.set(key,s);return s}
+function wndGlint(){let s=SPR.get('wnG');if(s)return s;s=document.createElement('canvas');s.width=s.height=32;const g=s.getContext('2d'),rg=g.createRadialGradient(16,16,0,16,16,16);
+ rg.addColorStop(0,'rgba(255,246,214,1)');rg.addColorStop(0.2,'rgba(255,214,120,.55)');rg.addColorStop(1,'rgba(255,190,70,0)');g.fillStyle=rg;g.fillRect(0,0,32,32);
+ g.fillStyle='rgba(255,250,230,.95)';g.beginPath();g.moveTo(16,1);g.lineTo(18,14);g.lineTo(31,16);g.lineTo(18,18);g.lineTo(16,31);g.lineTo(14,18);g.lineTo(1,16);g.lineTo(14,14);g.closePath();g.fill();SPR.set('wnG',s);return s}
+// what every draw this frame shares
+const WNC={ql:1,rm:false,path:false,kg:0,ks:0,tint:0,sg:1,ad:0,dg:0,aw:0,vcy:0,bub:false,bx:0,by:0,gOn:false,gu:0,gd:1,gn:0,gamp:1,gg:0,dl:WND_DL[0]};
+function wndFrame(){const C=WNC,W=WND,h=WZ.h,l=gfxLevel(),p=G.player,ia=clamp(G.acc/DT,0,1),kg=wzK(h,2),ks=wzK(h,5),kv=wzK(h,9);
+ C.ql=l==0?1:l==1?0.6:0.3;C.rm=RM();C.path=!QUAL;C.kg=kg*(1-ks);C.ks=ks*(1-kv);C.tint=kv>0.5?2:ks>0.5?3:kg>0.5?1:0;
+ C.sg=W.dir<0?-1:1;C.ad=Math.min(1,Math.abs(W.dir));C.dg=Math.min(1,C.ad*1.3);C.aw=W.air*wzSm(C.ad/0.4)*(0.55+0.45*W.S)*(C.tint==2?1.3:1);
+ C.vcy=G.cam.y+(G.L.vy0||0);C.bub=!!p&&!p.dead;
+ if(C.bub){C.bx=(p.px!=null?lerp(p.px,p.x,ia):p.x)+8-G.cam.x;C.by=(p.py!=null?lerp(p.py,p.y,ia):p.y)+8-G.cam.y}
+ // the gust: u = seconds since its warning began. Items in it are born at their own u0 and fly across, so the burst
+ // is a pure function of u (and of which gust it is) - nothing is stored.
+ wzGust(G.t+Math.min(G.acc,DT));const u=WZW.a+WZ_WIND_TELL;C.gOn=(W.air>0.02||ks>0.3)&&u>=0&&u<3.8;
+ if(C.gOn){C.gu=u;C.gd=WZG.d;C.gn=WZW.n;C.gamp=0.75+0.25*wzHash(WZW.n,9);C.gg=wzSm(u/0.18)*(1-wzSm((u-3.1)/0.6));
+  const th=themeOf(),dk=th.deco;C.dl=kg>0.5?WND_DG:dk==0&&HOLI.look?WND_DS:WND_DL[dk]||WND_DL[0]}
+ return C}
+// how much of a front streak's alpha is left at (x,y), spanning hw px each side: almost none right over the square
+function wndBub(x,y,hw){const C=WNC,dx=Math.max(0,Math.abs(x-C.bx)-hw)/62,dy=Math.abs(y-C.by)/34,d=Math.sqrt(dx*dx+dy*dy);return d>=1.7?1:d<=1?0.05:0.05+0.95*wzSm((d-1)/0.7)}
+// one ambient layer
+function wndAmb(k,C){if(C.rm&&k>0)return;const L=WND_L[k],W=WND,n=L.n*C.ql*(0.25+0.75*W.S)*(C.rm?0.4:1);if(n<0.05||C.aw<0.02)return;
+ if(L.ed&&(C.path||W.ke<0.02))return;
+ const m=Math.ceil(n),Wk=VW+2*L.l1,ph=W.ph[k],Hh=VH+60,sg=C.sg,dg=C.dg,lf=(0.45+0.55*W.S)*(0.35+0.65*C.ad),par=L.par*C.vcy,spr=C.path?null:wndSpr(C.tint);
+ if(C.path){ctx.setTransform(KS,0,0,KS,0,0);ctx.strokeStyle=WND_CS[C.tint];ctx.lineWidth=L.th*1.2;ctx.lineCap='round';ctx.globalAlpha=Math.min(1,L.al*C.aw*1.6);ctx.beginPath()}
+ for(let i=0;i<m;i++){const o=(k*64+i*4)&511,r0=WNR[o],r1=WNR[o+1],r2=WNR[o+2],r3=WNR[o+3],v=L.v0+(L.v1-L.v0)*r2,len=(L.l0+(L.l1-L.l0)*r1)*lf,th=L.th*(0.8+0.4*r0),
+   x=(((r0*Wk+ph*v)%Wk)+Wk)%Wk-L.l1,sl=(0.03+0.12*r3)*dg,y=(((WNR[(o+256)&511]*Hh-par)%Hh)+Hh)%Hh-30+(x-VW*0.5)*sl*sg+Math.sin(x*0.011+r3*6.283)*(0.4+0.6*r2)*(1.5+L.th*1.6)*C.dg,hx=sg*(1-sl*sl*0.5);
+  let a=L.al*C.aw*(i<n-1?1:n-i)*(C.rm?0.7:1);
+  if(L.fr&&C.bub){const bf=wndBub(x-hx*len*0.5,y,len*0.5);if(C.path&&bf<0.6)continue;a*=bf}
+  if(L.ed)a*=wzSm((Math.abs(x-VW*0.5)/(VW*0.5)-0.45)/0.35)*W.ke*(0.25+0.75*W.gi)*1.4;
+  if(a<0.012)continue;
+  if(C.path){ctx.moveTo(x-hx*len,y-sl*len);ctx.lineTo(x,y)}
+  else{ctx.globalAlpha=a>1?1:a;ctx.setTransform(KS*hx,KS*sl,-KS*sl,KS*hx,KS*x,KS*y);ctx.drawImage(spr,-len,-th*0.5,len,th)}}
+ if(C.path)ctx.stroke()}
+// the gust's seeds: one set per gust (n), filled when it changes
+function wndSeed(n){const gc=WND.gc;WND.gcn=n;
+ for(let i=0;i<WND_GN;i++){const o=i*8,r=j=>wzHash(n*977+i,210+j);gc[o]=i%2?0.45+1.45*r(0):0.75*Math.pow(r(0),1.5);gc[o+1]=r(1);gc[o+2]=900+700*r(2);gc[o+3]=130+190*r(3);gc[o+4]=1.8+2.4*r(4);gc[o+5]=r(5)<0.42?1:0;gc[o+6]=0.03+0.07*r(6)}
+ for(let i=0;i<WND_DN;i++){const o=(WND_GN+i)*8,r=j=>wzHash(n*977+i+500,250+j);gc[o]=0.05+1.1*r(0);gc[o+1]=r(1);gc[o+2]=520+340*r(2);gc[o+3]=0.75+0.65*r(3);gc[o+4]=r(4);gc[o+5]=r(5)<0.3?1:0;gc[o+6]=r(6)*6.28}}
+// the gust's streaks and its drifting things; front = the ones that go over the world (the rest are behind it)
+function wndGust(C,front){if(!C.gOn)return;const W=WND;if(W.gcn!==C.gn)wndSeed(C.gn);ctx.setTransform(KS,0,0,KS,0,0);
+ const gc=W.gc,u=C.gu,d=C.gd,rm=C.rm,sp=C.tint==3,N=Math.max(4,Math.round(WND_GN*C.ql*(rm?0.3:1)*(sp?0.7:1))),spd=rm?0.42:1,Hh=VH+40,
+  pk=(front?0.8:0.55)*C.gamp*C.gg*(sp?1:C.tint==2?1.5:1)*(rm?0.8:1),spr=C.path?null:wndSpr(C.tint),vo=C.tint==2;
+ if(C.path){ctx.strokeStyle=WND_CS[C.tint];ctx.lineCap='round';ctx.lineWidth=front?2.2:1.5;ctx.globalAlpha=Math.min(1,pk*1.5);ctx.beginPath()}
+ for(let i=0;i<N;i++){const o=i*8;if(((vo?0:gc[o+5])==1)===front)continue;
+  const s=(u-gc[o]*(rm?0.6:1))*gc[o+2]*spd;if(s<=0)continue;const len=gc[o+3]*(sp?0.55:1)*(rm?0.7:1),span=VW+len;if(s>=span)continue;
+  const f=s/span,env=wzSm(f/0.1)*wzSm((1-f)/0.25),x=d>0?s:VW-s,sl=gc[o+6],y=(((gc[o+1]*Hh-(front?0.5:0.15)*C.vcy)%Hh)+Hh)%Hh-20+(x-VW*0.5)*sl*d+Math.sin(x*0.009+gc[o+1]*40)*(3+gc[o+4]*1.4),hx=d*(1-sl*sl*0.5),th=gc[o+4]*(sp?0.8:1)*(front?1:0.7);
+  let a=pk*env,bf=1;if(front&&C.bub)bf=wndBub(x-hx*len*0.5,y,len*0.5);a*=bf;if(a<0.012||(C.path&&bf<0.6))continue;
+  if(C.path){ctx.moveTo(x-hx*len,y-sl*len);ctx.lineTo(x,y)}
+  else{ctx.globalAlpha=a>1?1:a;ctx.setTransform(KS*hx,KS*sl,-KS*sl,KS*hx,KS*x,KS*y);ctx.drawImage(spr,-len,-th*0.5,len,th)}}
+ if(C.path){ctx.stroke()}
+ // drifting things: not in Reduce Motion, not in space
+ if(rm||sp)return;ctx.setTransform(KS,0,0,KS,0,0);const nd=Math.max(2,Math.round(WND_DN*C.ql)),dl=C.dl,warm=C.tint==1?1:0;
+ for(let i=0;i<nd;i++){const o=(WND_GN+i)*8;if((gc[o+5]==1)===front)continue;
+  const s=(u-gc[o])*gc[o+2];if(s<=0||s>=VW+60)continue;const f=s/(VW+60),env=wzSm(f/0.08)*wzSm((1-f)/0.2),sz=gc[o+3],ph=gc[o+6],kd=dl[Math.floor(gc[o+4]*dl.length)],
+   x=d>0?s-30:VW+30-s,y=(((gc[o+1]*VH-(front?0.4:0.12)*C.vcy)%VH)+VH)%VH+Math.sin(s*0.018+ph)*18*sz;
+  let a=0.85*C.gamp*C.gg*env;if(front&&C.bub)a*=wndBub(x,y,10*sz);if(a<0.02)continue;
+  switch(kd){
+   case 0:{const w=80*sz;ctx.globalAlpha=a*0.62;ctx.drawImage(wndPuff(warm),x-w/2,y-w/4,w,w/2);break}
+   case 1:case 2:case 3:{const img=kd==1?fxImg('leaf'+(i&3),'leaf'):kd==2?fxImg('chip'+(i&1),'chip'):fxBake('ash'),z=(kd==1?7:6)*sz;
+    ctx.save();ctx.globalAlpha=a*0.9;ctx.translate(x,y);ctx.rotate(s*0.03*(1+0.3*sz)+ph);ctx.scale(Math.max(0.2,Math.abs(Math.cos(s*0.045+ph))),1);ctx.drawImage(img,-z,-z,2*z,2*z);ctx.restore();break}
+   case 4:{const z=3.2*sz;ctx.globalAlpha=a;ctx.drawImage(wndDot(0),x-z,y-z,2*z,2*z);break}
+   case 5:{const z=8*sz,tw=0.55+0.45*Math.sin(s*0.05+ph);ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a*tw;ctx.drawImage(wndGlint(),x-z,y-z,2*z,2*z);ctx.globalCompositeOperation='source-over';break}
+   default:{const z=2.5*sz;ctx.globalAlpha=a*0.8;ctx.drawImage(wndDot(0),x-z,y-z,2*z,2*z)}}}}
+// gold: warm glints riding the wind, each with a short smear behind it
+function wndGlints(C){const a0=C.kg;if(a0<0.02||C.path)return;const W=WND,n=Math.round(12*C.ql*(C.rm?0.5:1)),Wg=VW+60,Hh=VH+60,g=wndGlint(),t=wndSpr(1),sg=C.sg;
+ ctx.globalCompositeOperation='lighter';
+ for(let i=0;i<n;i++){const o=(330+i*5)&511,r0=WNR[o],r1=WNR[o+1],r2=WNR[o+2],r3=WNR[o+3],r4=WNR[o+4],v=60+140*r2,x=(((r0*Wg+W.ph[1]*v)%Wg)+Wg)%Wg-30,
+   y=(((r1*Hh-C.vcy*(0.06+0.1*r3))%Hh)+Hh)%Hh-30+Math.sin(WZ.t*0.9+r4*6.3)*5,tw=C.rm?0.45:Math.max(0,Math.sin(WZ.t*(1.4+1.8*r3)+r4*40)),a=a0*W.air*(0.2+0.8*tw*tw)*(0.5+0.5*W.S);
+  if(a<0.02)continue;const z=4+7*r3,len=(10+24*r2)*(0.3+0.7*C.ad);
+  ctx.globalAlpha=a*0.5;ctx.setTransform(KS*sg,0,0,KS,KS*x,KS*y);ctx.drawImage(t,-len,-1,len,2);
+  ctx.globalAlpha=a;ctx.setTransform(KS,0,0,KS,0,0);ctx.drawImage(g,x-z,y-z,2*z,2*z)}
+ ctx.globalCompositeOperation='source-over'}
+// space: slow drifting dust (and it streams when a gust goes by)
+function wndDust(C){const a0=C.ks;if(a0<0.02)return;const W=WND,n=Math.round(26*C.ql*(C.rm?0.6:1)),Wd=VW+40,Hh=VH+40;
+ if(C.path){ctx.fillStyle='#cfe0ff';ctx.globalAlpha=a0*0.45;ctx.beginPath();for(let i=0;i<Math.min(n,9);i++){const o=(120+i*5)&511,r0=WNR[o],r1=WNR[o+1],r2=WNR[o+2],r3=WNR[o+3],
+   x=(((r0*Wd+W.ph[4]*(14+34*r2))%Wd)+Wd)%Wd-20,y=(((r1*Hh-C.vcy*(0.03+0.08*r3))%Hh)+Hh)%Hh-20,s=1.2+2*r3;ctx.rect(x,y,s,s)}ctx.fill();return}
+ const sp=wndDot(0),sw=wndDot(1);ctx.globalCompositeOperation='lighter';
+ for(let i=0;i<n;i++){const o=(120+i*5)&511,r0=WNR[o],r1=WNR[o+1],r2=WNR[o+2],r3=WNR[o+3],r4=WNR[o+4],x=(((r0*Wd+W.ph[4]*(14+34*r2))%Wd)+Wd)%Wd-20,y=(((r1*Hh-C.vcy*(0.03+0.08*r3))%Hh)+Hh)%Hh-20,
+   s=1.4+2.8*r3*r3,tw=C.rm?0.7:0.55+0.45*Math.sin(WZ.t*(0.8+r4*1.6)+r1*40);
+  ctx.globalAlpha=a0*(0.22+0.5*r3)*tw;ctx.drawImage(r4>0.75?sw:sp,x-s*2,y-s*2,s*4,s*4)}
+ ctx.globalCompositeOperation='source-over'}
+// the gust's wave: a soft band of light riding the front of the burst across the sky (behind the world, so it can only
+// lighten the open air, never a hazard). It reaches the middle of the screen about half a second before the push starts.
+function wndSweep(C){if(!C.gOn||C.rm||C.path||C.tint>1)return;const u=C.gu,t=Math.min(1,u/1.35),a=0.2*C.gamp*wzSm(u/0.12)*(1-wzSm((u-1.05)/0.5));if(a<0.01)return;
+ let s=SPR.get('wnV');if(!s){s=document.createElement('canvas');s.width=128;s.height=8;const g=s.getContext('2d'),lg=g.createLinearGradient(0,0,128,0);lg.addColorStop(0,'rgba(255,248,226,0)');lg.addColorStop(0.7,'rgba(255,248,226,.5)');lg.addColorStop(0.93,'rgba(255,252,240,1)');lg.addColorStop(1,'rgba(255,252,240,0)');g.fillStyle=lg;g.fillRect(0,0,128,8);SPR.set('wnV',s)}
+ const d=C.gd,e=t*t*(3-2*t),xf=d>0?-80+(VW+260)*e:VW+80-(VW+260)*e,w=300;ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a;
+ ctx.setTransform(KS*d,0,0,KS,KS*xf,0);ctx.drawImage(s,-w,0,w,VH);ctx.globalCompositeOperation='source-over';ctx.setTransform(KS,0,0,KS,0,0)}
+// BEHIND THE WORLD (from wzSky): cloud wisps, the far and mid streaks, gold glints, space dust, and the gust's far streaks
+function wndBack(){const W=WND;if(!W.on)return;const C=wndFrame(),h=WZ.h;ctx.save();ctx.setTransform(KS,0,0,KS,0,0);
+ const wa=W.air*(1-0.55*wzSm((h-700)/900));
+ if(wa>0.02&&C.tint!=2){const nw=Math.max(2,Math.round(6*C.ql*(C.rm?0.4:1))),spr=wndWisp(C.tint==1?1:0),Hh=VH+80;
+  for(let i=0;i<nw;i++){const o=(400+i*5)&511,r0=WNR[o],r1=WNR[o+1],r2=WNR[o+2],r3=WNR[o+3],sc=0.7+0.9*r1,w=256*sc,Wk=VW+2*w,x=(((r0*Wk+W.ph[3]*(45+60*r2))%Wk)+Wk)%Wk-w,y=(((r3*Hh-C.vcy*0.05)%Hh)+Hh)%Hh-60;
+   ctx.globalAlpha=wa*(0.12+0.16*r2);ctx.drawImage(spr,x,y,w,56*sc)}}
+ if(C.tint!=2){wndAmb(0,C);wndAmb(1,C)}
+ ctx.setTransform(KS,0,0,KS,0,0);wndGlints(C);wndDust(C);
+ wndSweep(C);wndGust(C,false);
+ ctx.restore()}
+// OVER THE WORLD (from wzMid): the near streaks, the edge vignette, the gust's near streaks and drifting things
+function wndFront(){const W=WND;if(!W.on)return;const C=wndFrame();ctx.save();ctx.setTransform(KS,0,0,KS,0,0);
+ wndAmb(2,C);wndAmb(3,C);ctx.setTransform(KS,0,0,KS,0,0);
+ wndGust(C,true);ctx.restore()}
 function wzArrow(x,y,d,s){ctx.beginPath();ctx.moveTo(x+d*s,y);ctx.lineTo(x-d*s*0.6,y-s*0.8);ctx.lineTo(x-d*s*0.6,y+s*0.8);ctx.closePath();ctx.lineWidth=3;ctx.strokeStyle='#141020';ctx.stroke();ctx.fillStyle='#ffffff';ctx.fill()}
 function wzChev(x,y,s){ctx.beginPath();ctx.moveTo(x-s,y+s*0.6);ctx.lineTo(x,y-s*0.4);ctx.lineTo(x+s,y+s*0.6);ctx.lineWidth=4.5;ctx.strokeStyle='#141020';ctx.stroke();ctx.lineWidth=2;ctx.strokeStyle='#ffffff';ctx.stroke()}
 // THE WARNINGS for the two flips, over the square (world space, after it is drawn): read off the same windows wzPhys uses
@@ -5183,13 +5363,13 @@ function hurt(L,p){const hx=p.x+2.5,hy=p.y+2.5,hw=p.w-5,hh=p.h-5;
  for(const m of L.movers){if(m.t=='saw'){if(Math.abs(m.x-cx)<40&&Math.abs(m.y-cy)<40&&circRect(m.x,m.y,10.5,hx,hy,hw,hh))return true}
   // Zombie: an upright body box rather than a saw's disc, so it matches the drawn silhouette (and stays forgiving
   // around the head - clearing it with a jump should feel like clearing it).
-  else if(m.t=='zom'){if(Math.abs(m.x-cx)<40&&Math.abs(m.y-cy)<40&&hx<m.x+9&&hx+hw>m.x-9&&hy<m.y+11&&hy+hh>m.y-14)return true}
-  else if(m.t=='rov'){if(Math.abs(m.x-cx)<32&&Math.abs(m.y-cy)<24&&circRect(m.x,m.y+2,11,hx,hy,hw,hh))return true}
+  else if(m.t=='zom'){if(Math.abs(m.x-cx)<40&&Math.abs(m.y-cy)<40&&hx<m.x+9&&hx+hw>m.x-9&&hy<m.y+(L.vf?14:11)&&hy+hh>m.y-(L.vf?11:14))return true} // (upside down the body box hangs the other way)
+  else if(m.t=='rov'){if(Math.abs(m.x-cx)<32&&Math.abs(m.y-cy)<24&&circRect(m.x,m.y+(L.vf?-2:2),11,hx,hy,hw,hh))return true}
   else if(m.t=='chan'){if(Math.abs(m.x-cx)<46&&Math.abs(m.y-cy)<46&&circRect(m.x,m.y+3*(m.vd||1),12,hx,hy,hw,hh))return true} // only the candle-ring bites, never the chain
   // Ogre: his BODY is never a hazard (you are meant to run past/under him) - only the club, and only mid-swing. The
   // hitbox is sampled along the exact club line drawOgreStuff draws, so what you see is what kills you.
   else if(m.t=='ogre'){const c=ogreClub(m,G.t*(G.spd||1));
-   if(c.st.k=='swing'&&Math.abs(m.x-cx)<OG_TIP+30&&Math.abs(m.y+12+OG_PIV-cy)<OG_TIP+30)
+   if(c.st.k=='swing'&&Math.abs(m.x-cx)<OG_TIP+30&&Math.abs(c.py-cy)<OG_TIP+30)
     for(const q of OG_HIT)if(circRect(c.px+c.sx*q[0],c.py+c.sy*q[0],q[1],hx,hy,hw,hh))return true}
   // Ghost: passes through terrain, but only bites while it is SOLID (see ghostPhase) - a faded one is harmless.
   else if(m.t=='gho'){if(m.sol&&Math.abs(m.x-cx)<30&&Math.abs(m.y-cy)<30&&circRect(m.x,m.y,11,hx,hy,hw,hh))return true}
@@ -5434,10 +5614,10 @@ function animUpd(dt){const p=G.player,L=G.L;if(!p||!L)return;const A=G.an||(G.an
  // one way, still sliding the other) throws the lean BACK, against the slide: a braking crouch on its heels.
  const v=clamp(p.vx/RUN,-1,1),skid=!rm&&onG&&p.vx*(p.face||1)<-60;
  A.sk+=((skid?Math.min(1,Math.abs(p.vx)/160):0)-A.sk)*Math.min(1,dt*20);
- const lt=rm||dead||G.won||A.wp>0.5?0:skid?-0.2*Math.sign(p.vx)*A.sk:(onG?0.12:0.05)*v;
+ const lt=rm||dead||G.won||A.wp>0.5?0:skid?-0.2*Math.sign(p.vx)*A.sk:(onG?0.12:0.05)*v+(wzOn()?WND.lean:0);
  A.rv+=(300*(lt-A.r)-26*A.rv)*dt;A.r+=A.rv*dt;
  if(!rm)A.hv-=(p.vx-A.pvx)*0.004;A.pvx=p.vx;
- A.hv+=(220*((rm?0:-0.12*v)-A.ht)-11*A.hv)*dt;A.ht=clamp(A.ht+A.hv*dt,-0.5,0.5);if(rm)A.ht=A.hv=0;
+ A.hv+=(220*((rm?0:-0.12*v+(wzOn()?WND.hat:0))-A.ht)-11*A.hv)*dt;A.ht=clamp(A.ht+A.hv*dt,-0.5,0.5);if(rm)A.ht=A.hv=0;
  // the stride: a phase that advances with distance run (a step every 26px), so the bounce keeps time with the feet
  // at any speed. |sin| gives a hard contact at the bottom and a round top; the rock swaps sides every step.
  const run=!rm&&onG&&!G.won&&Math.abs(p.vx)>25&&A.wp<0.5&&!skid;
@@ -5639,7 +5819,7 @@ const ROVR=13*TS,ROVH=6.5*TS,ROVBS=300; // acquire range / vertical acquire band
 // New on top: rovers won't fire through solid moon rock (w6LOS), and bolts despawn on the vertical bounds too.
 function updRovers(L,dt){if(!L.movers||!L.movers.length)return;const s=G.spd||1,p=G.player,pcx=p.x+p.w/2,pcy=p.y+p.h/2;
  for(const m of L.movers){if(m.t!='rov')continue;m.ft=(m.ft||0)+dt*s;
-  const tx=m.x-2,ty=m.y-5,dx=pcx-tx,dy=pcy-ty,wind=m.wind||0.6;
+  const tx=m.x-2,ty=m.y-5*vfs(),dx=pcx-tx,dy=pcy-ty,wind=m.wind||0.6;
   const inRange=!p.dead&&!G.won&&Math.abs(dy)<ROVH&&Math.abs(dx)<ROVR&&w6LOS(L,tx,ty,pcx,pcy);
   if(m.kick>0)m.kick-=dt*s;
   if(!inRange){m.aim=null;m.ft=Math.min(m.ft,m.per-wind)}
@@ -5807,7 +5987,7 @@ function drawRoverStuff(L,t){const p=G.player,pcx=p.x+p.w/2,pcy=p.y+p.h/2;
   // the body rides a little suspension bob as it goes, and the antenna whips on a spring when it starts, stops or
   // turns (m._aa, see anWorld). Reduce Motion: wheels and antenna still.
   const rm2=RM(),wa=rm2?0:(m.x-m.ax)/6,bb=rm2?0:Math.abs(Math.sin((m.x-m.ax)*0.35))*0.9;
-  ctx.save();ctx.translate(m.x,m.y+6);
+  const vf=vfBegin(m.y);ctx.save();ctx.translate(m.x,m.y+6);
   ctx.globalAlpha=0.25;ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(0,10,15,4,0,0,7);ctx.fill();ctx.globalAlpha=1;
   ctx.fillStyle='#211f2c';for(const sd of SIDE2){ctx.beginPath();ctx.arc(sd*9,7,6,0,7);ctx.fill()}
   ctx.strokeStyle='#524d68';ctx.lineWidth=1.4;for(const sd of SIDE2){const wx=sd*9;ctx.beginPath();ctx.arc(wx,7,6,0,7);ctx.stroke();
@@ -5819,10 +5999,10 @@ function drawRoverStuff(L,t){const p=G.player,pcx=p.x+p.w/2,pcy=p.y+p.h/2;
   ctx.fillStyle='#3a6ad4';ctx.fillRect(-11,-8,8,3.4); // solar panel
   {const aa=m._aa||0;ctx.save();ctx.translate(7,-9);ctx.rotate(0.38+aa);ctx.strokeStyle='#8a8578';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-10.8);ctx.stroke();
    ctx.fillStyle='#ff5a3c';ctx.beginPath();ctx.arc(0,-10.8,1.7,0,7);ctx.fill();ctx.restore()}
-  ctx.restore();
+  ctx.restore();if(vf)ctx.restore();
   // turret: computed in world space (not mirrored) so the aim angle toward the player is always correct
   // While charging it holds the LOCKED angle - the barrel points exactly where the bolt is going to go.
-  const tx=m.x-2,ty=m.y-5,ang=chg?m.aim:Math.atan2(pcy-ty,pcx-tx);
+  const tx=m.x-2,ty=m.y-5*vfs(),ang=chg?m.aim:Math.atan2(pcy-ty,pcx-tx); // (upside down the turret sits under the hull)
   const wnd=m.wind||0.6,u=chg?clamp((m.aimT||0)/wnd,0,1):0;
   if(chg){ // telegraph: a dashed sight line down the locked angle, reaching further out as the shot charges
    ctx.save();ctx.globalAlpha=0.3+0.45*u;ctx.strokeStyle='#ff6a4a';ctx.lineWidth=1.6;ctx.setLineDash([7,7]);ctx.lineDashOffset=-t*36;
@@ -5852,6 +6032,18 @@ function drawRoverStuff(L,t){const p=G.player,pcx=p.x+p.w/2,pcy=p.y+p.h/2;
 // Standing convention: a monster spawned on tile row ty has m.y = ty*TS+12 and the floor top under it is m.y+12, so
 // every monster below is drawn in a local frame whose ORIGIN IS ITS FEET (translate(m.x,m.y+12)), y negative = up.
 
+// ================= UPSIDE DOWN: EVERYTHING TURNS OVER =================
+// The 'flip' modifier (Hard, Chaos) does not just invert gravity: buildLevel(opt.vflip) turns the whole level over, so
+// the floor is the ceiling, and what stood on a floor now hangs from a ceiling. Positions, spikes, planks, portals and
+// chandeliers were turned over there; everything DRAWN in its own upright frame must be turned over too, and so must
+// where it hurts. vfBegin(yc) mirrors the drawing that follows about the line y=yc (the thing's own tile centre: the
+// level's mirror puts it on the mirrored tile, and mirroring about its centre keeps its feet on that tile's edge); when
+// it returns true pair it with a ctx.restore(). vfs() is the same turn as a sign (-1 upside down), for numbers: where a
+// hit box sits, which way dust flies. Only levels with none of the one-way things (pads, lava, crumble blocks, doors,
+// moving platforms, vents, wells, asteroids - see modOK 'flip') are ever turned over, and only in Hard and Chaos.
+function vfOn(){return !!G&&!!G.L&&!!G.L.vf}
+function vfs(){return G&&G.L&&G.L.vf?-1:1}
+function vfBegin(yc){if(!vfOn())return false;ctx.save();ctx.translate(0,2*yc);ctx.scale(1,-1);return true}
 // ---------- ZOMBIE ----------
 // Shambling ground patroller (path/lurch already integrated in updMovers - this is draw-only). Hitbox: the drawn body
 // box, see hurt(). Telegraph: it visibly notices you - head turns, arm comes up, jaw opens - a beat before contact.
@@ -5870,7 +6062,7 @@ function drawZombie(m,t){
  const p=G.player;let lunge=0;
  if(p&&!p.dead){const dx=(p.x+8-m.x)*face,dy=p.y+8-m.y;if(dx>-20&&dx<74&&Math.abs(dy)<44)lunge=clamp((74-dx)/74,0,1)}
  const snarl=lunge*(0.55+0.45*Math.sin(t*13));
- ctx.save();ctx.translate(m.x,m.y+12);
+ const vf=vfBegin(m.y);ctx.save();ctx.translate(m.x,m.y+12);
  ctx.globalAlpha=0.32;ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(0,0,11.5,3.4,0,0,7);ctx.fill();ctx.globalAlpha=1;
  // (second pass) turning round, it narrows through the turn and springs out the other way (m._pf/_tt: draw-only)
  if(m._pf!==face){if(m._pf)m._tt=gtime;m._pf=face}const tu=m._tt?(gtime-m._tt)/0.2:1,tsx=tu<1&&!RM()?1-0.6*Math.sin(Math.PI*Math.min(1,tu*1.25))+(tu>0.8?0.1*Math.sin(Math.PI*(tu-0.8)/0.2):0):1;
@@ -5922,7 +6114,7 @@ function drawZombie(m,t){
  ctx.fillStyle=ZIN;ctx.beginPath();for(const h of Z_HAIR){ctx.moveTo(h[0],h[1]);ctx.lineTo(h[0]+1.1,h[1]-3.4);ctx.lineTo(h[0]+2.2,h[1])}ctx.fill(); // lank hair
  ctx.fillStyle='#fdfff0';ctx.beginPath();ctx.ellipse(4.2,-1.4,2.8,3,0,0,7);ctx.fill();        // big staring eye
  }
- const px2=p&&!p.dead?clamp(((p.x+8-m.x)*face)/60,-1,1):1,py2=p&&!p.dead?clamp((p.y+8-m.y+35)/60,-1,1):0;
+ const px2=p&&!p.dead?clamp(((p.x+8-m.x)*face)/60,-1,1):1,py2=p&&!p.dead?clamp(((p.y+8-m.y)*vfs()+35)/60,-1,1):0;
  ctx.fillStyle='#1d2a12';ctx.beginPath();ctx.arc(4.2+px2,-1.4+py2*1.1,1.5,0,7);ctx.fill();
  if(!MA){ctx.fillStyle=ZKD;ctx.beginPath();ctx.ellipse(-1.6,-1.2,2.3,2.4,0,0,7);ctx.fill();           // dead, sunken socket
  ctx.fillStyle='#0f1608';ctx.beginPath();ctx.arc(-1.6,-1,1.1,0,7);ctx.fill()}
@@ -5930,7 +6122,7 @@ function drawZombie(m,t){
  ctx.fillStyle='#f2efd2';ctx.beginPath();for(const q of Z_TEETH){ctx.moveTo(2.4+q-0.8,4.2-mh);ctx.lineTo(2.4+q+0.8,4.2-mh);ctx.lineTo(2.4+q,4.2-mh+1.6+snarl)}ctx.fill();
  if(!MA){ctx.strokeStyle=ZIN;ctx.lineWidth=0.9;ctx.beginPath();ctx.moveTo(-6.2,1.4);ctx.lineTo(-2.6,2.6);ctx.moveTo(-5.6,0.2);ctx.lineTo(-5,2.6);ctx.moveTo(-3.8,0.9);ctx.lineTo(-3.4,3.3);ctx.stroke()} // stitched cheek
  ctx.restore();
- ctx.restore()}
+ ctx.restore();if(vf)ctx.restore()}
 
 // ---------- OGRE ----------
 // Huge two-handed club swinger. The swing is a FULL arc - up on one side, down that side, across the ground and up the
@@ -5975,24 +6167,25 @@ function ogreArm(st,t,k){k=k||1;
  if(st.k=='swing')return lerp(3.06,-3.06,0.5-0.5*Math.cos(Math.PI*st.u))*k;
  return lerp(-3.06,-3.88,ease(st.u))*k}
 function ogreClub(m,t){const st=ogrePhase(m,t),a=ogreArm(st,t,m.ak);
- return{st,a,px:m.x,py:m.y+12+OG_PIV,sx:Math.sin(a),sy:Math.cos(a)}}
+ const vs=vfs();return{st,a,px:m.x,py:m.y+vs*(12+OG_PIV),sx:Math.sin(a),sy:Math.cos(a)*vs}} // (upside down: the pivot hangs below him and the club swings the other way up)
 // Fit him to whatever is over his head, ONCE per ogre per level: scan his column for the first ceiling (solid tile) or
 // standable ledge ('='), then squash the arc so neither the drawn club nor its hitbox can ever reach it. This is what
 // keeps "the perch over the ogre is just out of his reach" literally true, and it survives the mirror/flip hard-mode
 // mods (and any future level) for free instead of needing every corridor hand-tuned to the art.
-function ogreFit(L,m){const feet=m.y+12,tx=Math.floor(m.x/TS);let cy=-1e9;
- for(let ty=Math.floor(feet/TS)-1;ty>=0;ty--){const c=tAt(L,tx,ty);if(isSolid(L,tx,ty)||c=='='){cy=(c=='='?ty:ty+1)*TS;break}}
- const up=feet+OG_PIV-cy-14;  // free px above the pivot, less a margin so nothing ever quite touches
+function ogreFit(L,m){const vf=!!L.vf,feet=vf?m.y-12:m.y+12,tx=Math.floor(m.x/TS);let cy=vf?1e9:-1e9;
+ if(vf){for(let ty=Math.floor(feet/TS);ty<L.H;ty++){const c=tAt(L,tx,ty);if(isSolid(L,tx,ty)||c=='='){cy=(c=='='?ty+1:ty)*TS;break}}} // (upside down his "overhead" is below him)
+ else for(let ty=Math.floor(feet/TS)-1;ty>=0;ty--){const c=tAt(L,tx,ty);if(isSolid(L,tx,ty)||c=='='){cy=(c=='='?ty:ty+1)*TS;break}}
+ const up=vf?cy-(feet-OG_PIV)-14:feet+OG_PIV-cy-14;  // free px above the pivot, less a margin so nothing ever quite touches
  // 3.88 is the largest |angle| the cycle reaches (the end of 'recover'), so scaling by this keeps the WHOLE cycle under it
  m.ak=up>=OG_RMAX?1:clamp(Math.acos(clamp(-Math.max(up,0)/OG_RMAX,-1,1))/3.88,0.3,1)}
-function updOgres(L){const gt=G.t*(G.spd||1);
+function updOgres(L){const gt=G.t*(G.spd||1),vs=L.vf?-1:1;
  for(const m of L.movers){if(m.t!='ogre')continue;if(m.ak===undefined)ogreFit(L,m);const st=ogrePhase(m,gt);
   if(st.k=='swing'&&st.u>=0.5){if(!m._slammed){m._slammed=true;sfx('crumble');if(S.set.shake)G.shake=Math.max(G.shake,5);
-    for(let i=0;i<16;i++)G.parts.push({x:m.x+rnd(-38,38),y:m.y+14,vx:rnd(-185,185),vy:rnd(-185,-20),l:0.45,ml:0.45,c:i%2?'#8a6b4a':'#4d3a52',s:rnd(3,8),g:820,sh:'sq'})}}
+    for(let i=0;i<16;i++)G.parts.push({x:m.x+rnd(-38,38),y:m.y+14*vs,vx:rnd(-185,185),vy:rnd(-185,-20)*vs,l:0.45,ml:0.45,c:i%2?'#8a6b4a':'#4d3a52',s:rnd(3,8),g:820*vs,sh:'sq'})}}
   else if(st.k!='swing')m._slammed=false}}
 function drawOgreStuff(L,t){const gt=G.t*(G.spd||1),MA=window.ART&&ART.mon(); // MA: art pack parts (null = the shapes below)
  for(const m of L.movers){if(m.t!='ogre')continue;
-  if(m.x<G.cam.x-175||m.x>G.cam.x+VW+175||m.y<G.cam.y-215||m.y>G.cam.y+VH+95)continue; // margins cover the scaled body + full club reach
+  const vs=vfs();if(m.x<G.cam.x-175||m.x>G.cam.x+VW+175||m.y<G.cam.y-(vs<0?95:215)||m.y>G.cam.y+VH+(vs<0?215:95))continue; // margins cover the scaled body + full club reach (the other way up upside down)
   const c=ogreClub(m,gt),st=c.st,a=c.a;
   const chg=st.k=='windup'?st.u:st.k=='swing'?1:st.k=='recover'?1-st.u:0;
   const shake=st.k=='windup'?Math.sin(gt*36)*1.7*st.u:0;
@@ -6002,7 +6195,7 @@ function drawOgreStuff(L,t){const gt=G.t*(G.spd||1),MA=window.ART&&ART.mon(); //
   const wt=st.k=='windup'?-2.6*ease(st.u):st.k=='swing'?lerp(-2.6,3.4,Math.min(1,st.u*2)):st.k=='recover'?3.4*(1-ease(st.u)):0;
   // everything below is drawn in his OWN frame (origin = his feet, unscaled units) and blown up as ONE piece by OGS,
   // so the art and the world-space club math (OG_PIV/OG_ARM/OG_TIP = the local values * OGS) can never drift apart.
-  ctx.save();ctx.translate(m.x+shake,m.y+12);ctx.scale(OGS,OGS);ctx.lineCap='round';ctx.lineJoin='round';
+  const vf=vfBegin(m.y);ctx.save();ctx.translate(m.x+shake,m.y+12);ctx.scale(OGS,OGS);ctx.lineCap='round';ctx.lineJoin='round';
   ctx.globalAlpha=0.34;ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(0,-1,33,7.5,0,0,7);ctx.fill();ctx.globalAlpha=1;
   // wind-up preview: a dashed arc tracing EXACTLY the path the club is about to sweep - squashed by m.ak exactly like
   // the swing is, so in a low corridor the preview shrinks with it and still tells the truth. Fairness, in one stroke.
@@ -6117,7 +6310,7 @@ function drawOgreStuff(L,t){const gt=G.t*(G.spd||1),MA=window.ART&&ART.mon(); //
   // as an impact. Squashed onto the ground plane it reads as exactly what it is.
   if(st.k=='swing'&&st.u>0.5){const k=(st.u-0.5)*2;ctx.globalAlpha=0.6*(1-k)*(1-k);ctx.strokeStyle='#fff3d6';ctx.lineWidth=3.5*(1-k)+1;
    ctx.beginPath();ctx.ellipse(0,-3,14+k*72,3.5+k*11,0,0,7);ctx.stroke();ctx.globalAlpha=1}
-  ctx.restore()}}
+  ctx.restore();if(vf)ctx.restore()}}
 
 // ---------- GHOST ----------
 // The one monster that ignores the level: it drifts straight THROUGH terrain, homing on the player, but it is slow
@@ -6150,7 +6343,7 @@ function drawGhosts(L,t){const gt=G.t*(G.spd||1),MA=window.ART&&ART.mon(); // t 
  for(const m of L.movers){if(m.t!='gho')continue;
   if(m.x<G.cam.x-90||m.x>G.cam.x+VW+90||m.y<G.cam.y-100||m.y>G.cam.y+VH+90)continue;
   const st=ghostPhase(m,gt),fl=Math.sin(m.bob*1.6),p=G.player;
-  ctx.save();ctx.translate(m.x,m.y+Math.sin(m.bob)*2.4);ctx.globalAlpha=st.a;ctx.lineJoin='round';ctx.lineCap='round';
+  const vf=vfBegin(m.y);ctx.save();ctx.translate(m.x,m.y+Math.sin(m.bob)*2.4);ctx.globalAlpha=st.a;ctx.lineJoin='round';ctx.lineCap='round';
   if(st.solid){ctx.globalAlpha=st.a*(0.16+0.09*Math.sin(t*5));ctx.fillStyle='#d2ecff';ctx.beginPath();ctx.arc(0,-1,21+fl*1.5,0,7);ctx.fill();ctx.globalAlpha=st.a}
   // body: dome + THREE wavering tails, drawn as ONE closed path so the silhouette never breaks up in any pose. Three
   // tails, the cold blue-white palette and the hollow lit sockets below are all taken straight from the c_ghost skin
@@ -6173,7 +6366,7 @@ function drawGhosts(L,t){const gt=G.t*(G.spd||1),MA=window.ART&&ART.mon(); // t 
   ctx.strokeStyle=st.solid?'rgba(150,215,255,.9)':'rgba(150,175,200,.5)';ctx.lineWidth=1.6;ctx.stroke();
   }
   // face: hollow sockets always, but it only LIGHTS UP (and bares a mouth) while it is solid - that is the hazard tell
-  const lx=p&&!p.dead?clamp((p.x+8-m.x)/70,-1,1):0,ly=p&&!p.dead?clamp((p.y+8-m.y)/70,-1,1):0,gg=0.6+0.4*Math.sin(t*2.4);
+  const lx=p&&!p.dead?clamp((p.x+8-m.x)/70,-1,1):0,ly=p&&!p.dead?clamp((p.y+8-m.y)*vfs()/70,-1,1):0,gg=0.6+0.4*Math.sin(t*2.4);
   if(st.solid){ctx.fillStyle=`rgba(150,215,255,${(0.34*gg).toFixed(2)})`;ctx.beginPath();ctx.arc(-4.6,-4,5,0,7);ctx.arc(4.6,-4,5,0,7);ctx.fill()}
   ctx.fillStyle='#1b2a44';ctx.beginPath();ctx.ellipse(-4.6,-4,3,4,0,0,7);ctx.ellipse(4.6,-4,3,4,0,0,7);ctx.fill();
   if(st.solid){ctx.fillStyle=`rgba(198,238,255,${(0.72+0.28*gg).toFixed(2)})`;
@@ -6186,7 +6379,7 @@ function drawGhosts(L,t){const gt=G.t*(G.spd||1),MA=window.ART&&ART.mon(); // t 
    ctx.lineDashOffset=-t*26;ctx.beginPath();ctx.arc(0,-1,15+(1-st.form)*20,0,7);ctx.stroke();ctx.setLineDash([]);ctx.lineDashOffset=0}
   else if(st.solid&&st.u<0.26){const k=(st.u-0.18)/0.08;ctx.globalAlpha=0.55*(1-k);ctx.strokeStyle='#eaf7ff';ctx.lineWidth=3*(1-k);
    ctx.beginPath();ctx.arc(0,-1,15+k*16,0,7);ctx.stroke()}
-  ctx.restore()}}
+  ctx.restore();if(vf)ctx.restore()}}
 
 // PORTALS, REBUILT (owner, Nov 2026: "you cant see where that other portal is ... the portal levels just need smtg to
 // them, they are just kinda more anoyying than anythign"). The old rule - every mouth grey until you step in, so a pair
@@ -6247,16 +6440,17 @@ function drawWarpFx(){const w=G.wfx;if(!w||RM())return;const k=(G.t-w.t)/0.35;if
  ctx.beginPath();ctx.moveTo(lerp(w.ax,w.bx,k*0.8),lerp(w.ay,w.by,k*0.8));ctx.lineTo(w.bx,w.by);ctx.stroke();
  ctx.globalAlpha=0.6*(1-k);ctx.lineWidth=3;ctx.beginPath();ctx.arc(w.bx,w.by,10+60*k,0,7);ctx.stroke();ctx.restore()}
 // one portal mouth, in its pair's colour. A vent gets a white arrow the way it throws you (flipped with gravity).
-function drawPortalEnd(e,lit,c,t){const vf=G.L&&G.L.vf,x=e.x*TS+12,y=(vf?e.y+1:e.y)*TS,col=PCOL[c%4];ctx.save();ctx.translate(x,y);
+function drawPortalEnd(e,lit,c,t){const x=e.x*TS+12,y=e.y*TS,col=PCOL[c%4],vf=vfBegin(e.y*TS+12);ctx.save();ctx.translate(x,y); // (upside down the whole mouth is turned over about its tile, the vent's arrow with it)
+
  ctx.globalAlpha=0.28;ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(0,0,14,27,0,0,7);ctx.fill();ctx.globalAlpha=1;
  ctx.fillStyle='rgba(10,8,25,.85)';ctx.beginPath();ctx.ellipse(0,0,8,20,0,0,7);ctx.fill();
  ctx.strokeStyle=col;ctx.lineWidth=3.5;ctx.beginPath();ctx.ellipse(0,0,10,23,0,0,7);ctx.stroke();
  ctx.lineWidth=2;ctx.setLineDash([5,7]);ctx.lineDashOffset=-t*40;ctx.beginPath();ctx.ellipse(0,0,6,15,0,0,7);ctx.stroke();ctx.setLineDash([]);
- if(e.f){const an=e.f=='R'?0:e.f=='L'?Math.PI:vf?Math.PI/2:-Math.PI/2,b=RM()?0:Math.sin(t*6)*2;ctx.rotate(an);ctx.translate(b,0);
+ if(e.f){const an=e.f=='R'?0:e.f=='L'?Math.PI:-Math.PI/2,b=RM()?0:Math.sin(t*6)*2;ctx.rotate(an);ctx.translate(b,0);
   ctx.fillStyle='#07050f';ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-4,-9);ctx.lineTo(-4,9);ctx.closePath();ctx.fill();
   ctx.fillStyle='#ffffff';ctx.beginPath();ctx.moveTo(7,0);ctx.lineTo(-2,-6);ctx.lineTo(-2,6);ctx.closePath();ctx.fill()}
  else for(let q=0;q<3;q++){const a=t*3+q*2.1;ctx.fillStyle='#fff';ctx.globalAlpha=0.7;ctx.fillRect(Math.cos(a)*6-1,Math.sin(a)*16-1,2.5,2.5)}
- ctx.restore()}
+ ctx.restore();if(vf)ctx.restore()}
 // OFF-SCREEN SEEKER WARNING. A homing missile closing on you from outside the frame is the least fair thing in the
 // game - you cannot dodge what you cannot see. A seeker past the edge of the view now pins a near-black-backed WHITE
 // chevron to that edge, pointing at itself. Purely informational: its speed, turn rate, lifetime and hitbox are
@@ -6449,7 +6643,7 @@ function updChests(L,dt){if(!L.chests||!L.chests.length)return;let done=false;co
 
 function step(dt){if(G.L.es)endFeed();const L=G.L,p=G.player;G.t+=dt;traceTick(dt);
  updMovers(L,G.t*G.spd);updRockets(L,dt);updRovers(L,dt);updAsteroids(L,dt);updOgres(L);updGhosts(L,dt);updPlats(L,G.t*G.spd);updCrumble(L,dt);updLava(dt);updChests(L,dt);
- if(L.exit.y>0&&!coverAt(L,L.exit.x,L.exit.y)&&Math.random()<9*dt)G.parts.push({x:L.exit.x*TS+rnd(5,19),y:L.exit.y*TS+20,vx:0,vy:rnd(-50,-20),l:0.8,ml:0.8,c:'#ffffff',s:2,g:0,sh:'sq'}); // exit sparkles (~9/s)
+ if(L.exit.y>0&&!coverAt(L,L.exit.x,L.exit.y)&&Math.random()<9*dt)G.parts.push({x:L.exit.x*TS+rnd(5,19),y:L.exit.y*TS+(L.vf?4:20),vx:0,vy:rnd(-50,-20)*(L.vf?-1:1),l:0.8,ml:0.8,c:'#ffffff',s:2,g:0,sh:'sq'}); // exit sparkles (~9/s)
  p.px=p.x;p.py=p.y; // previous position for render interpolation
  // phase blocks the player is already inside stay non-solid for them until they leave (no teleport-out when they switch on)
  L.ghost=null;if(!p.dead)for(let ty=Math.floor(p.y/TS);ty<=Math.floor((p.y+p.h-0.01)/TS);ty++)for(let tx=Math.floor(p.x/TS);tx<=Math.floor((p.x+p.w-0.01)/TS);tx++){const c=tAt(L,tx,ty);if(c=='T'||c=='t')(L.ghost||(L.ghost=[])).push(ty*L.W+tx)}
@@ -6594,12 +6788,15 @@ function step(dt){if(G.L.es)endFeed();const L=G.L,p=G.player;G.t+=dt;traceTick(d
  // checkpoints only ever move forward (flag order in the level data), trigger covers the whole drawn flag
  L.checks.forEach((c,ci)=>{if(!c.on&&ci>(G.checkIdx==null?-1:G.checkIdx)&&Math.abs(c.x*TS+12-pcx)<14&&pcy>c.y*TS-22&&pcy<c.y*TS+TS+6){L.checks.forEach(o=>o.on=false);c.on=true;G.checkIdx=ci;G.checkpoint={x:c.x,y:c.y};bankPickups();sfx('check');burst(c.x*TS+14,c.y*TS,themeOf().acc,18)}});
  // exit trigger covers the drawn door (it extends above the exit tile)
- if(L.exit.y>0&&Math.abs(L.exit.x*TS+12-pcx)<14&&pcy>L.exit.y*TS-20&&pcy<L.exit.y*TS+28)return win();
+ if(L.exit.y>0&&atExit(L,pcx,pcy))return win();
  if((p.y>L.H*TS+40||p.y<-80)&&!G.god)return die();
  if(G.mode=='endless'||G.mode=='daily')G.height=Math.max(G.height,Math.floor((L.start.y*TS+TS-16-p.y)/TS));
  trailFx(p,dt)}
 
-function trailFx(p,dt){const tr=S.eq.t;const moving=Math.abs(p.vx)>30||Math.abs(p.vy)>80;p.trT-=dt;if(p.trT>0)return;const cx=p.x+8,cy=p.y+8;
+function trailFx(p,dt){const n0=G.parts.length;trailFx0(p,dt);
+ if((G.gs||1)<0&&S.eq.t!='t_dust')for(let i=n0;i<G.parts.length;i++){const q=G.parts[i];q.y=2*(p.y+8)-q.y;q.vy=-q.vy;if(q.g)q.g=-q.g} // upside down: what it throws off rises and falls the other way (t_dust does its own)
+}
+function trailFx0(p,dt){const tr=S.eq.t;const moving=Math.abs(p.vx)>30||Math.abs(p.vy)>80;p.trT-=dt;if(p.trT>0)return;const cx=p.x+8,cy=p.y+8;
  switch(tr){
  case't_dust':if(p.onG&&Math.abs(p.vx)>120){const gs=G.gs||1;p.trT=0.07;G.parts.push({x:cx-p.face*6,y:gs>0?p.y+15:p.y+1,vx:-p.vx*0.1+rnd(-15,15),vy:rnd(-40,-10)*gs,l:0.35,ml:0.35,c:'rgba(255,255,255,.8)',s:rnd(3,5),g:0,sh:'ci'})}break;
  case't_spark':if(moving){p.trT=0.03;G.parts.push({x:cx+rnd(-6,6),y:cy+rnd(-6,6),vx:rnd(-20,20),vy:rnd(-20,20),l:0.5,ml:0.5,c:Math.random()<.5?'#fff6a8':'#ffffff',s:rnd(2,4),g:0,sh:'sp'})}break;
@@ -6832,7 +7029,8 @@ function ambient(dt){if(!QUAL)return;const th=themeOf(),d=th.deco;G.amb=(G.amb||
  // into below) - reads as warm sunlit haze drifting through the air, calmer than a sparkle
  else if(d==7)G.parts.push({x,y,vx:rnd(-6,6),vy:rnd(-8,3),l:4.5,ml:4.5,c:'rgba(255,232,178,.5)',s:rnd(1.5,3.2),g:0,sh:'ci'});
  else G.parts.push({x,y,vx:rnd(-12,12),vy:rnd(-14,14),l:2.6,ml:2.6,c:'rgba(255,225,150,.8)',s:rnd(2,4),g:0,sh:'star'})}
-function updParts(arr,dt){for(let i=arr.length-1;i>=0;i--){const q=arr[i];q.l-=dt;if(q.l<=0){arr.splice(i,1);continue}q.vy+=(q.g||0)*dt;if(q.drag){q.vx*=1-q.drag*dt;q.vy*=1-q.drag*dt}q.x+=q.vx*dt;q.y+=q.vy*dt}if(arr.length>700)arr.splice(0,arr.length-700)}
+function updParts(arr,dt){const wv=G&&arr===G.parts&&wzOn()?WND.pv:0; // wv: THE WIND leans the run's trail, dust and sparks (looks only)
+ for(let i=arr.length-1;i>=0;i--){const q=arr[i];q.l-=dt;if(q.l<=0){arr.splice(i,1);continue}q.vy+=(q.g||0)*dt;if(q.drag){q.vx*=1-q.drag*dt;q.vy*=1-q.drag*dt}q.x+=q.vx*dt;q.y+=q.vy*dt;if(wv&&q.sh!=='pop'&&q.sh!=='flag')q.x+=wv*dt*(q.g>250?0.5:1)}if(arr.length>700)arr.splice(0,arr.length-700)}
 function drawParts(arr,cull){for(const q of arr){if(cull&&(q.x<cull[0]||q.x>cull[2]||q.y<cull[1]||q.y>cull[3]))continue;const a=clamp(q.l/(q.ml||1),0,1);ctx.globalAlpha=a;const s=q.shrink?q.s*a:q.s;ctx.fillStyle=q.c;ctx.strokeStyle=q.c;
  switch(q.sh){case'ci':ctx.beginPath();ctx.arc(q.x,q.y,s,0,7);ctx.fill();break;case'ring':ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(q.x,q.y,s,0,7);ctx.stroke();break;
   case'sp':ctx.fillRect(q.x-s,q.y-0.8,s*2,1.6);ctx.fillRect(q.x-0.8,q.y-s,1.6,s*2);break;case'star':star5(q.x,q.y,s,q.c);break;
@@ -8418,7 +8616,7 @@ function drawChandelier(m,t){const ax=m.ax,ay=m.ay,x=m.x,y=m.y,vd=m.vd||1;ctx.sa
  ctx.strokeStyle='#e8bd44';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(x,y);ctx.stroke();
  const n=Math.max(2,Math.round(m.len/15));ctx.fillStyle='#d8a52f';
  for(let i=1;i<n;i++){const u=i/n;ctx.beginPath();ctx.arc(ax+(x-ax)*u,ay+(y-ay)*u,2.1,0,7);ctx.fill()}
- ctx.fillStyle='#5e400e';ctx.fillRect(ax-8,ay-vd*11-(vd>0?0:8),16,8);ctx.fillStyle='#ffd45e';ctx.fillRect(ax-8,ay-vd*11-(vd>0?0:8),16,2.4);
+ ctx.fillStyle='#5e400e';ctx.fillRect(ax-8,ay-vd*11-(vd>0?0:8),16,8);ctx.fillStyle='#ffd45e';ctx.fillRect(ax-8,ay-vd*11-(vd>0?0:8)+(vd>0?0:5.6),16,2.4);
  ctx.translate(x,y);if(vd<0)ctx.scale(1,-1);ctx.rotate(-m.ang);
  ctx.fillStyle='rgba(0,0,0,.22)';ctx.beginPath();ctx.ellipse(1.5,4,15,5,0,0,7);ctx.fill();
  ctx.strokeStyle='#c08e24';ctx.lineWidth=4.2;ctx.beginPath();ctx.arc(0,0,11,0,7);ctx.stroke();
@@ -8434,7 +8632,7 @@ function drawChandelier(m,t){const ax=m.ax,ay=m.ay,x=m.x,y=m.y,vd=m.vd||1;ctx.sa
 // opened, the lid tips back on its hinge and the coins inside show. Open every chest in a level and that level's gold
 // vault doors swing open.
 function drawChest(c,t){const op=c.got?clamp((c.openT||0)/0.3,0,1):0,oe=ease(op); // lid swings back over ~0.3s, then settles
- ctx.save();ctx.translate(c.x,c.y+(c.got?Math.sin(clamp(c.openT||0,0,0.3)*21)*(1-oe)*2.5:Math.sin(t*2.6+c.x*0.05)*1.6));
+ const vf=vfBegin(c.y);ctx.save();ctx.translate(c.x,c.y+(c.got?Math.sin(clamp(c.openT||0,0,0.3)*21)*(1-oe)*2.5:Math.sin(t*2.6+c.x*0.05)*1.6));
  if(!c.got){ctx.globalAlpha=0.3;ctx.fillStyle='#ffd45e';ctx.beginPath();ctx.arc(0,0,17+Math.sin(t*4)*2,0,7);ctx.fill();ctx.globalAlpha=1}
  else if(c.pay>0||(c.fly&&c.fly.length)){ctx.globalAlpha=0.26+0.12*Math.sin(t*12);ctx.fillStyle='#fff3b0';ctx.beginPath();ctx.arc(0,-3,19,0,7);ctx.fill();ctx.globalAlpha=1} // still paying out: it glows while gold is flying
  ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(1,12,13,4,0,0,7);ctx.fill();
@@ -8447,7 +8645,7 @@ function drawChest(c,t){const op=c.got?clamp((c.openT||0)/0.3,0,1):0,oe=ease(op)
  if(c.got){ctx.globalAlpha=oe;ctx.fillStyle='#ffe9a0';for(let i=0;i<5;i++){const a=i*1.31;ctx.beginPath();ctx.ellipse(Math.cos(a)*6,-1+Math.sin(a)*2,4,2.6,0,0,7);ctx.fill()}
   ctx.globalAlpha=0.3*oe;ctx.fillStyle='#fff3b0';ctx.beginPath();ctx.ellipse(0,-5,14,7,0,0,7);ctx.fill();ctx.globalAlpha=1}
  if(!c.got||oe<1){ctx.globalAlpha=1-oe;ctx.fillStyle='#ffd45e';rr(-4.5,-4,9,8,2);ctx.fill();ctx.fillStyle='#3f2505';ctx.beginPath();ctx.arc(0,-1,1.7,0,7);ctx.fill();ctx.fillRect(-0.9,-1,1.8,3.4);ctx.globalAlpha=1}
- ctx.restore()}
+ ctx.restore();if(vf)ctx.restore()}
 // The coin stream an opened chest is spitting out, plus its running "+N" tally - drawn in world space beside the chest
 // (see updChests). The tally pops each time a coin lands and drifts up as the pile grows, so the payout reads as a
 // count, not a single lump sum.
@@ -8527,7 +8725,7 @@ function fxBake(k){const key='fx_'+k;let c=SPR.get(key);if(c)return c;c=document
 function fxImg(n,fb){const a=window.ART&&ART.IM&&ART.IM[n];return a&&a.complete&&a.naturalWidth?a:fxBake(fb)}
 function drawFX(near,th){if(!QUAL||RM()||!th)return;const set=FXK[th.deco];if(!set)return;
  if(th===WORLDS[0]&&HOLI.look)return; // under the holiday snow World 1 has no leaves or petals in the air (holiSnow instead)
- const cx=G.cam.x,cy=G.cam.y+(G.L.vy0||0),t=gtime,M=40,W=VW+2*M,H=VH+2*M;let j=near?30:0; // vy0: see drawWorld
+ const cx=G.cam.x,cy=G.cam.y+(G.L.vy0||0),t=gtime,M=40,W=VW+2*M,H=VH+2*M,wf=wzOn()?WND.ph[3]*18:0;let j=near?30:0; // vy0: see drawWorld
  ctx.save();
  for(const [k,nf,nn] of set){const n=near?nn:nf;
   // (a near leaf or petal is kept a little under the square's size: at the near layer's full scale a leaf was bigger
@@ -8544,7 +8742,7 @@ function drawFX(near,th){if(!QUAL||RM()||!th)return;const set=FXK[th.deco];if(!s
    else if(k=='twinkle'){vy=-4-b.q*4;sz=6+b.d*6;img=fxBake('star');add=true;a=Math.pow(Math.max(0,Math.sin(t*(1.2+b.q)+b.p)),3);rot=t*.5+b.p}
    else if(k=='firefly'){vx=12*Math.sin(t*.3+b.p);vy=8*Math.cos(t*.37+b.q*6);sway=18*Math.sin(t*.9+b.p);sz=6+b.d*4;img=fxBake('glowG');add=true;a=Math.pow(Math.max(0,Math.sin(t*(1.6+b.q)+b.p*2)),2)}
    if(!img||a<=0.01)continue;
-   const x=((((b.x*W+t*vx*z-cx*par+sway)%W)+W)%W)-M,y=((((b.y*H+t*vy*z-cy*par)%H)+H)%H)-M,s=sz*z;
+   const x=((((b.x*W+t*vx*z-cx*par+sway+wf*z)%W)+W)%W)-M,y=((((b.y*H+t*vy*z-cy*par)%H)+H)%H)-M,s=sz*z;
    ctx.globalCompositeOperation=add?'lighter':'source-over';ctx.globalAlpha=Math.min(1,a)*(near?.85:.55+b.d*.35);
    ctx.save();ctx.translate(x,y);if(rot)ctx.rotate(rot);if(flip!=1)ctx.scale(Math.max(.15,Math.abs(flip))*(flip<0?-1:1),1);ctx.drawImage(img,-s,-s,2*s,2*s);ctx.restore()}}
  ctx.restore()}
@@ -8559,6 +8757,7 @@ function drawWorld(){const L=G.L,th=themeOf(),t=G.t,ti=Math.max(0,WORLDS.indexOf
   // the holiday look: light snow behind the blocks in World 1 (see HOLIDAY SEASON)
   if(HOLI.look&&th===WORLDS[0]&&!wzsp&&!MEET_DRAW)holiSnow(30,G.cam.x,vcy,false);}
  ctx.save();let sx=0,sy=0;if(G.shake>0.3){sx=rnd(-G.shake,G.shake);sy=rnd(-G.shake,G.shake)}
+ if(wzo)sx+=WND.sx; // THE WIND: the camera leans a few pixels with a gust, eased (never a shake)
  ctx.translate(Math.round(-G.cam.x+sx),Math.round(-G.cam.y+sy));
  const x0=Math.max(0,Math.floor(G.cam.x/TS)-1),x1=Math.min(L.W-1,Math.floor((G.cam.x+VW)/TS)+1),y0=Math.max(0,Math.floor(G.cam.y/TS)-1),y1=Math.min(L.H-1,Math.floor((G.cam.y+VH)/TS)+1);
  const clm=G.mode=='endless'||G.mode=='daily',fd=clm&&G.bgI!=null?{a:G.bgI,b:G.bgJ,k:ease(G.bgK)}:null;
@@ -8595,10 +8794,10 @@ function drawWorld(){const L=G.L,th=themeOf(),t=G.t,ti=Math.max(0,WORLDS.indexOf
  for(const dd of L.dyn){const x=dd[0],y=dd[1],c=dd[2];if(x<x0-1||x>x1+1||y<y0-1||y>y1+1)continue;const px=x*TS,py=y*TS;
   switch(c){
   // CONVEYOR: the art pack's belt (a drum at each end of a run, rollers on a steel frame, its top level with the floor's)
-  case'c':case'C':{const nl=tAt(L,x-1,y),nr=tAt(L,x+1,y),el=nl!='c'&&nl!='C',er=nr!='c'&&nr!='C';
+  case'c':case'C':{const vf=vfBegin(py+12),nl=tAt(L,x-1,y),nr=tAt(L,x+1,y),el=nl!='c'&&nl!='C',er=nr!='c'&&nr!='C'; // (upside down the belt is turned over, chevrons on the side you stand on)
    if(!(window.ART&&ART.belt(el?(er?'s':'l'):(er?'r':'m'),px,py)))ctx.drawImage(tileSpr(ti,c,0,0),px-4,py-4);const dir=c=='C'?1:-1;ctx.save();ctx.beginPath();ctx.rect(px,py,TS,8);ctx.clip();ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=2.2;ctx.lineCap='round';
    for(let k=-1;k<2;k++){const ax=px+(((t*90*dir)%24)+24)%24+k*24;ctx.beginPath();ctx.moveTo(ax-4*dir,py+2);ctx.lineTo(ax+2*dir,py+4);ctx.lineTo(ax-4*dir,py+6);ctx.stroke()}
-   ctx.restore();ctx.lineCap='butt';break}
+   ctx.restore();ctx.lineCap='butt';if(vf)ctx.restore();break}
   // (second pass) a phase block SNAPS on - in from 70% with one overshoot, white for a blink - and goes off with a ring
   // thrown out from its edge. Both read off the same clock phaseOn does; collision is phaseOn's alone, as before.
   case'T':case't':{const on=phaseOn(c,L),warn=phaseWarn(c,L),col=c=='T'?'#57e0a0':'#ff9f43',ps=RM()?9:phaseSince(L);
@@ -8689,15 +8888,7 @@ function drawWorld(){const L=G.L,th=themeOf(),t=G.t,ti=Math.max(0,WORLDS.indexOf
  for(const c of L.checks){const px=c.x*TS,py=c.y*TS;if(px<G.cam.x-40||px>G.cam.x+VW+40||py<G.cam.y-50||py>G.cam.y+VH+50)continue;drawFlag(c,px,py,th)}
  // THE EXIT, anticipation (G.an.ek, 0 far -> 1 at the door): as you close in it glows up, swells a little on a quick
  // pulse and pulls motes in toward its middle, so the door is visibly waiting for you before the hop in.
- if(L.exit.y>0){const px=L.exit.x*TS,py=L.exit.y*TS,a=th.acc,ek=G.an?G.an.ek:0,sc=ek>0.01?1+ek*(0.07+0.025*Math.sin(gtime*10)):1;
-  if(ek>0.01&&QUAL){ctx.save();ctx.globalCompositeOperation='lighter';glow(a,px+12,py+4,26+30*ek,0.15+0.5*ek);ctx.restore()}
-  if(sc!==1){ctx.save();ctx.translate(px+12,py+24);ctx.scale(sc,sc);ctx.translate(-px-12,-py-24)}
-  if(!(window.ART&&ART.exit(L,th,t))){ctx.save();ctx.shadowColor=a;ctx.shadowBlur=18;ctx.fillStyle='#16122a';rr(px,py-12,24,36,11);ctx.fill();ctx.restore();
-   const g2=ctx.createLinearGradient(0,py-10,0,py+24);g2.addColorStop(0,'#ffffff');g2.addColorStop(1,a);ctx.fillStyle=g2;ctx.globalAlpha=0.55+Math.sin(t*4)*0.2;rr(px+4,py-8,16,32,8);ctx.fill();ctx.globalAlpha=1}
-  if(sc!==1)ctx.restore();
-  if(ek>0.04&&QUAL)for(let i=0;i<8;i++){const f=(gtime*1.4+i/8)%1,an=i*2.39+gtime*0.8,r=(1-f*f)*(30+26*ek),s2=1+f*1.8;
-   ctx.globalAlpha=ek*Math.min(1,f*3)*0.9;ctx.fillStyle=i%2?'#ffffff':a;ctx.fillRect(px+12+Math.cos(an)*r-s2/2,py+6+Math.sin(an)*r*0.85-s2/2,s2,s2)}
-  ctx.globalAlpha=1} // exit sparkles are spawned in step() so paused/result screens never pile them up
+ if(L.exit.y>0)drawExit(L,th,t);
  // the key in flight to its door (A.kf): an arc, spinning, swelling at the top of it, on a glow
  {const A2=G.an,f=A2&&A2.kf;if(f){const u=clamp((G.t-f.t0)/f.T,0,1),e=u*u*(3-2*u),d=Math.hypot(f.x1-f.x0,f.y1-f.y0),
    x=lerp(f.x0,f.x1,e),y=lerp(f.y0,f.y1,e)-Math.sin(Math.PI*u)*Math.min(70,d*0.3),k=1+0.35*Math.sin(Math.PI*u);
@@ -8789,7 +8980,20 @@ function drawWorld(){const L=G.L,th=themeOf(),t=G.t,ti=Math.max(0,WORLDS.indexOf
 // step() covers the whole pole, so where the cloth sits changes nothing. Reduce Motion: up at once, barely moving.
 // (second pass) the raise is quicker and overshoots the top before it settles, the whole pole whips over and rings
 // back (pivoting on its foot), and the cloth flaps hard for the first second before it settles into its flying wave.
-function drawFlag(c,px,py,th){const rm=RM(),on=c.on,ag=on&&c._an?gtime-c._an:9,k=on?(rm||!c._an?1:clamp(ag/0.22,0,1)):0,fy=py-10+(1-(rm?ease(k):eob(k)))*13,
+// the window round the door that wins (turned over with it: upside down it hangs from the ceiling, so the window reaches down)
+function atExit(L,pcx,pcy){const py=L.exit.y*TS;return Math.abs(L.exit.x*TS+12-pcx)<14&&pcy>py-(L.vf?4:20)&&pcy<py+(L.vf?44:28)}
+// THE EXIT DOOR (turned over with the level: see UPSIDE DOWN)
+function drawExit(L,th,t){const px=L.exit.x*TS,py=L.exit.y*TS,a=th.acc,ek=G.an?G.an.ek:0,sc=ek>0.01?1+ek*(0.07+0.025*Math.sin(gtime*10)):1,vf=vfBegin(py+12); // (upside down the door hangs from the ceiling)
+  if(ek>0.01&&QUAL){ctx.save();ctx.globalCompositeOperation='lighter';glow(a,px+12,py+4,26+30*ek,0.15+0.5*ek);ctx.restore()}
+  if(sc!==1){ctx.save();ctx.translate(px+12,py+24);ctx.scale(sc,sc);ctx.translate(-px-12,-py-24)}
+  if(!(window.ART&&ART.exit(L,th,t))){ctx.save();ctx.shadowColor=a;ctx.shadowBlur=18;ctx.fillStyle='#16122a';rr(px,py-12,24,36,11);ctx.fill();ctx.restore();
+   const g2=ctx.createLinearGradient(0,py-10,0,py+24);g2.addColorStop(0,'#ffffff');g2.addColorStop(1,a);ctx.fillStyle=g2;ctx.globalAlpha=0.55+Math.sin(t*4)*0.2;rr(px+4,py-8,16,32,8);ctx.fill();ctx.globalAlpha=1}
+  if(sc!==1)ctx.restore();
+  if(ek>0.04&&QUAL)for(let i=0;i<8;i++){const f=(gtime*1.4+i/8)%1,an=i*2.39+gtime*0.8,r=(1-f*f)*(30+26*ek),s2=1+f*1.8;
+   ctx.globalAlpha=ek*Math.min(1,f*3)*0.9;ctx.fillStyle=i%2?'#ffffff':a;ctx.fillRect(px+12+Math.cos(an)*r-s2/2,py+6+Math.sin(an)*r*0.85-s2/2,s2,s2)}
+  ctx.globalAlpha=1;if(vf)ctx.restore()} // exit sparkles are spawned in step() so paused/result screens never pile them up
+function drawFlag(c,px,py,th){const vf=vfBegin(py+12);drawFlag0(c,px,py,th);if(vf)ctx.restore()} // (upside down it hangs from the ceiling)
+function drawFlag0(c,px,py,th){const rm=RM(),on=c.on,ag=on&&c._an?gtime-c._an:9,k=on?(rm||!c._an?1:clamp(ag/0.22,0,1)):0,fy=py-10+(1-(rm?ease(k):eob(k)))*13,
   wb=!rm&&ag<1?0.2*Math.exp(-5*ag)*Math.sin(ag*21):0;
  if(wb){ctx.save();ctx.translate(px+6.5,py+24);ctx.rotate(wb);ctx.translate(-px-6.5,-py-24)}
  // the pole: the art pack's (a slim post on a footing, a ball on top), else the code's
@@ -9686,14 +9890,14 @@ const ICON={
  cart(g,s){ // SHOPPING CART: handle, a raked mint basket with wire cells, a coin riding in it, two wheels
   g.lineCap='round';g.lineJoin='round';
   const TL=[-s*0.62,-s*0.5],TR=[s*1.02,-s*0.5],BR=[s*0.8,s*0.32],BL=[-s*0.4,s*0.32];
-  g.fillStyle='#ffd45e';g.beginPath();g.arc(s*0.28,-s*0.58,s*0.3,0,7);g.fill();g.strokeStyle=INK;g.lineWidth=s*0.09;g.stroke();
+  g.fillStyle='#ffd45e';g.beginPath();g.arc(s*0.28,-s*0.58,s*0.3,0,7);g.fill();g.strokeStyle=INK;g.lineWidth=s*0.07;g.stroke();
   g.fillStyle='#6fe3b4';g.beginPath();g.moveTo(...TL);g.lineTo(...TR);g.lineTo(...BR);g.lineTo(...BL);g.closePath();g.fill();
   g.save();g.clip();g.fillStyle='rgba(255,255,255,.4)';g.fillRect(-s,-s*0.5,s*2,s*0.18);g.restore();
-  g.strokeStyle=INK;g.lineWidth=s*0.08;const lp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+  g.strokeStyle=INK;g.lineWidth=s*0.05;const lp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
   for(const t of[0.3,0.58,0.82]){const a=lp(TL,TR,t),b=lp(BL,BR,t);g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke()}
   {const a=lp(TL,BL,0.5),b=lp(TR,BR,0.5);g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke()}
-  g.lineWidth=s*0.15;g.beginPath();g.moveTo(-s*1.1,-s*0.82);g.lineTo(-s*0.84,-s*0.82);g.lineTo(-s*0.56,s*0.56);g.lineTo(s*0.9,s*0.56);g.stroke();
-  g.beginPath();g.moveTo(...TL);g.lineTo(...TR);g.lineTo(...BR);g.lineTo(...BL);g.closePath();g.lineWidth=s*0.11;g.stroke();
+  g.lineWidth=s*0.1;g.beginPath();g.moveTo(-s*1.1,-s*0.82);g.lineTo(-s*0.84,-s*0.82);g.lineTo(-s*0.56,s*0.56);g.lineTo(s*0.9,s*0.56);g.stroke();
+  g.beginPath();g.moveTo(...TL);g.lineTo(...TR);g.lineTo(...BR);g.lineTo(...BL);g.closePath();g.lineWidth=s*0.075;g.stroke();
   for(const x of[-s*0.32,s*0.66]){g.fillStyle=INK;g.beginPath();g.arc(x,s*0.82,s*0.2,0,7);g.fill();g.fillStyle='#cfd3e6';g.beginPath();g.arc(x,s*0.82,s*0.08,0,7);g.fill()}},
  gear(g,s){ // SETTINGS COG: eight fat teeth, a darker inner ring, a hole
   g.fillStyle='#d9dcec';for(let i=0;i<8;i++){g.save();g.rotate(i*Math.PI/4);rrG(g,-s*0.2,-s*1.0,s*0.4,s*0.5,s*0.1);g.fill();g.restore()}
@@ -11458,14 +11662,10 @@ SCREENS.levels={
   if(!this.hard)button('modes',782,18,164,40,'More Modes',{fs:16,bg:'#e7dcff',ic:'modes'});
   header(top?'THE TOP':th.n.toUpperCase(),38,this.hard?'#ff8f9a':'#ffffff');
   txt(this.hard?'HARD MODE  ·  One air jump. No checkpoints.':top?'THE FINALE':'WORLD '+this.wnum(this.tab),VW/2,71,13,this.hard?'#ffb3bb':'#fff3d2',undefined,false);
-  // the world keys (the old tabs): a number, THE TOP's crown, a padlock; a bar along the bottom fills as you beat it
-  const CW=46,CH=38,GP=8,x0=Math.round(VW/2-(nt*CW+(nt-1)*GP)/2);
-  for(let w=0;w<nt;w++){const ok=this.tabOk(w),pg=this.tabProg(w),on=w==this.tab,wt=WORLDS[this.tabWd(w)],tp=w==nt-1;
-   button('tab'+w,x0+w*(CW+GP),84,CW,CH,'',{disabled:!ok,bg:on?wt.top:UIC.cream,col:wt.top,draw:(bw,bh)=>{
-    if(!ok){uiIcon('lock',0,-1,9);return}
-    if(tp)uiIcon('crown',0,-4,10);else txt(String(this.wnum(w)),0,-3,19,INK,'center',false);
-    const f=pg[0]/pg[1],L=bw-16;ctx.fillStyle='rgba(29,26,46,.2)';rr(-L/2,8,L,4,2);ctx.fill();
-    if(f>0){ctx.fillStyle=f>=1?'#17924f':'#3b3752';rr(-L/2,8,Math.max(4,L*f),4,2);ctx.fill()}}})}
+  // the world keys (the old tabs): each says what its world is - emblem, name, colour, stars earned - or, locked, a silhouette and how to open it (wmTabDraw)
+  const GP=8,AV=640,CW=Math.min(112,Math.floor((AV-(nt-1)*GP)/nt)),CH=38,x0=Math.round(VW/2-(nt*CW+(nt-1)*GP)/2);
+  for(let w=0;w<nt;w++){const ok=this.tabOk(w),on=w==this.tab,wt=WORLDS[this.tabWd(w)]; // (each key says what its world is: emblem, name, stars - see wmTabDraw)
+   button('tab'+w,x0+w*(CW+GP),84,CW,CH,'',{disabled:!ok,bg:on?wt.top:mixh('#ffffff',wt.top,0.2),col:wt.top,acc:ok?wt.acc:null,draw:(bw,bh)=>wmTabDraw(this,w,bw,bh)})}
   if(!this.hard){button('tutorial',20,84,132,38,'',{bg:'#cfe3ff',col:'#eaf4ff',draw:()=>{drawSq(-40,9,18,gtime,{h:'h_none',lx:RM()?0:Math.sin(gtime*1.6)});txt('Tutorial',10,1,15,'#17354f','center',false)}});
    button('notes',808,84,132,38,'',{bg:'#fff3cf',draw:()=>{hopPortrait(0,-47,9,17,{lx:0.6});txt('Story',-31,1,15,INK,'left',false);txt(notesFound()+'/'+PIP_IDX.length,54,1,13,'#6b5a3a','right',false)}})}
   // the side arrows: the next world you can go to that way; locked while every world that way still is
@@ -12014,7 +12214,8 @@ SCREENS.modes={enter(){musicPlay(0)},update(){uiNav(this);if(pressed.ESC)go('men
  draw(){menuBG();backBtn();header('MODES');
   // 6 cards = the 3x2 grid; 7 (with Race) = four across the top, three centred under them
   // 9 (web, with the test cards) = five across the top  (BUILDER)
-  const MC=modeCards(),mcols=MC.length>8?5:MC.length>6?4:3,mw=mcols==5?176:mcols==4?214:MODE_W,mg=mcols==5?12:mcols==4?16:24;
+  // 11 (web, with the NEW MAP test card too) = six across, so the second row still fits (WORLD MAP)
+  const MC=modeCards(),mcols=MC.length>10?6:MC.length>8?5:MC.length>6?4:3,mw=mcols==6?148:mcols==5?176:mcols==4?214:MODE_W,mg=mcols==6?8:mcols==5?12:mcols==4?16:24;
   MC.forEach((m,i)=>{const ok=!!m.ok,row=i<mcols?0:1,inr=row?MC.length-mcols:mcols,x=Math.round(VW/2-(inr*mw+(inr-1)*mg)/2+(row?i-mcols:i)*(mw+mg)),y=MODE_Y[row];
    button(m.k,x,y,mw,MODE_H,'',{disabled:!ok,bg:ok?mixh('#ffffff',m.c,0.13):'#a5a2b4',col:ok?mixh('#ffffff',m.c,0.34):'#a5a2b4',draw:(bw,bh,sel)=>{
     const band=ok?m.c:'#7e7b90',dk=ok?mixh(m.c,'#14102a',0.68):'#4e4c60';
@@ -12023,9 +12224,9 @@ SCREENS.modes={enter(){musicPlay(0)},update(){uiNav(this);if(pressed.ESC)go('men
     const g=ctx.createLinearGradient(-bw/2,-bh/2,bw/2,-bh/2+78);g.addColorStop(0,'rgba(255,255,255,.26)');g.addColorStop(1,'rgba(0,0,0,.16)');ctx.fillStyle=g;ctx.fillRect(-bw/2,-bh/2,bw,78);
     ctx.fillStyle=INK;ctx.fillRect(-bw/2,-bh/2+75,bw,3);ctx.restore();
     ctx.save();ctx.translate(0,-57);if(ok)modeIcon(m.ic,25,dk,'#ffffff');else lockIcon(0,0,34,'#e6e4ee');ctx.restore();
-    txt(m.n,0,-2,mcols==5?fitPx(m.n,21,bw-18):txtW(m.n,24)>bw-26?21:24,ok?'#1d1a2e':'#4e4c60','center',false);
-    const ds=mcols==5?12:13;wrapText(ok?m.d:m.lock,bw-(mcols==5?14:30),ds).slice(0,2).forEach((l,k)=>txt(l,0,26+k*17,ds,ok?'#3b3752':'#4e4c60','center',false));
-    if(ok)txt(m.stat,0,74,16,dk,'center',false);
+    txt(m.n,0,-2,mcols>=5?fitPx(m.n,21,bw-18):txtW(m.n,24)>bw-26?21:24,ok?'#1d1a2e':'#4e4c60','center',false);
+    const ds=mcols>=5?12:13,nl=mcols==6?3:2,ls=mcols==6?15:17;wrapText(ok?m.d:m.lock,bw-(mcols>=5?14:30),ds).slice(0,nl).forEach((l,k)=>txt(l,0,(mcols==6?21:26)+k*ls,ds,ok?'#3b3752':'#4e4c60','center',false));
+    if(ok)txt(m.stat,0,74,mcols==6?fitPx(m.stat,16,bw-16):16,dk,'center',false);
     // the Daily is the one card that can genuinely be waiting for you: a soft ring says so with no extra UI
     if(m.hot&&!sel){const F=UI.face;ctx.save();ctx.globalAlpha=0.45+0.35*Math.sin(gtime*3.6);ctx.strokeStyle='#ff77c8';ctx.lineWidth=4;rr(-F.w/2+2,-F.h/2+2,F.w-4,F.h-4,F.r-2);ctx.stroke();ctx.restore()}}})});
   txt('New Weekly tower in '+wkStr(),VW/2,518,14,'#ffffff',undefined,false)},
@@ -16055,6 +16256,307 @@ function nmDanger(){const L=G.L,x0=Math.max(1,Math.floor(G.cam.x/TS)-1),x1=Math.
  for(const m of L.movers)if(m.t=='saw')glow('#ff2d55',m.x,m.y,27,0.7);ctx.restore()}
 xmasLevel=(f=>function(){if(G.L.def&&G.L.def.nm)nmDanger();return f.apply(this,arguments)})(xmasLevel); // (just before the blocks)
 //==NEWMAP-END==
+
+//==WMAP-BEGIN== ============== THE WORLD MAP (prototype: World 1 only; web only, like PLAYTEST and NEW LEVEL) ==============
+// The owner: "i kinda want to actually see the world ... each stop has to lead to somewhere, have smtg, smtg better than
+// just the background". An illustrated overworld for the world itself, in place of the curvy trail over a backdrop:
+//   THE PLACE   art/map1/ (Blender, art/map1/map1.py): one rendered land - hills, a river with a crossing, a fork that
+//               rejoins, a canyon, a gate - and a landmark standing at every stop that hints at its level: 1-1 a signpost
+//               in the start meadow, 1-2 a lookout tower, 1-3 a bramble patch, 1-4 stepping platforms over the river,
+//               1-5 a crystal grotto, 1-6 a winding road of flags, 1-7 a canyon between two cliffs, 1-8 the gate.
+//               Only the landmarks carry the ink outline, so nothing else on the map can be mistaken for a stop.
+//   THE FOG     what is still locked is under cloud banks (WM_FOG). They lift when the stop opens - and lift in front of
+//               you when you come back from the level that opened it. Reduce Motion: they are simply gone.
+//   LIVED IN    a beaten stop gets a warm glow, a flag that waves, and its stars floating above it.
+//   THE SQUARE  stands on the stop you are on and hops along the road (and over the river on its platforms) to the one you pick.
+//   THE CARD    the stop you picked: a small picture of the REAL level (wmPrev draws the level's own tiles, cached), its
+//               name, the three star times (lit once earned), best time, gems, Pip's note, and a big PLAY.
+//   THE TABS    the world keys across the top say what each world IS: its emblem, name and colour, the stars you have in it
+//               (12/24) - and for a locked world a silhouette, its name and how to open it (wmTab; the level select uses it too).
+// READ-ONLY: it reads unlocked(), starsOf() and the save and never writes them. Start/stop/results are the real ones.
+// COST: sky + land are two pictures (and the three little sky clouds, the windmill's sails and the fog banks); the
+// numbered stops are baked once per progress change (like the level map's front); the level pictures are cached.
+// Performance graphics / Reduce Motion: nothing drifts or turns; it is the same picture, still.
+//WM-DATA-BEGIN (art/map1/json2js.py writes this from art/map1/map1.json: do not edit by hand)
+const WM_ROUTE=[[62.4,343.2],[115.2,333.6,1],[153.6,339.5],[187.2,318.9],[218.4,290.1],[264.0,279.1],[271.2,230.2],[240.0,202.8],[235.2,193.4,1],[273.6,208.1],[300.0,284.1],[307.2,320.8],[326.4,343.3],[350.4,341.5,1],[376.8,341.5],[396.0,311.2],[408.0,287.8],[410.4,268.8,1],[446.4,245.8,2],[477.6,220.3,2],[508.8,240.9,2],[537.6,273.5],[549.6,290.0],[556.8,326.0],[573.6,337.3,1],[614.4,326.0],[650.4,307.1],[648.0,282.0],[609.6,271.9],[561.6,244.3],[559.2,198.1],[600.0,177.0],[638.4,202.3],[636.0,164.3],[604.8,161.9,1],[657.6,223.4],[667.2,258.4],[662.4,297.4],[664.8,328.0],[686.4,350.4],[724.8,359.0],[770.4,343.0,1],[806.4,360.1],[864.0,359.9],[902.4,333.2],[914.4,298.7],[909.6,261.9],[902.4,229.0],[900.0,202.7,1],[916.8,183.7]]; // [x, y, flag]: 1 = a stop, 2 = a landing (a hop that is not a stop)
+const WM_NODES=[[115.2,333.6],[235.2,193.4],[350.4,341.5],[410.4,268.8],[573.6,337.3],[604.8,161.9],[770.4,343.0],[900.0,202.7]];
+const WM_HUB=[55.2, 203.0]; // the windmill's hub
+//WM-DATA-END
+const WM={g:null,fa:null,keys:[],ret:0};
+const WM_SQ=34,WM_CARD={x:24,y:396,w:912,h:136},WM_PV={w:236,h:112};
+// the tap box of each stop (relative to its node: x0,y0,x1,y1): the landmark and its stop, never reaching another stop's
+const WM_HIT=[[-48,-76,36,30],[-34,-112,34,30],[-44,-62,32,30],[-28,-40,108,28],[-50,-112,56,30],[-36,-36,36,36],[-60,-100,60,30],[-46,-96,46,34]];
+// where its stars float (the middle one's spot, relative to the node): above the landmark - beside the tower, which reaches the world keys
+const WM_STAR=[[0,-98],[64,-98],[0,-70],[0,-84],[0,-126],[0,-66],[0,-134],[0,-122]];
+const WM_SHORT=['Fields','Saw Mill','Laser Lab','Magma','The Top','Rockets','Low-G','Gilded','Monster']; // (a world key too narrow for the whole name)
+// the cloud banks over stops 2-8: [picture, dx, dy, scale] relative to the node
+const WM_FOG=[null,
+ [['fog_c',0,-92,.95],['fog_d',0,-34,1.0],['fog_d',-52,4,.65]],
+ [['fog_d',0,-36,1.0],['fog_d',-54,-6,.7],['fog_d',52,-8,.7]],
+ [['fog_c',46,-40,.9],['fog_d',-8,-14,.8],['fog_d',104,-14,.7]],
+ [['fog_c',0,-64,.95],['fog_d',-8,-12,1.0]],
+ [['fog_c',0,-14,.9],['fog_b',0,52,.95],['fog_d',-50,116,.8]],
+ [['fog_b',0,-92,1.0],['fog_b',-10,-14,.95]],
+ [['fog_c',0,-70,1.05],['fog_d',-14,0,.85]]];
+const WM_SKY=[['cloud_0',70,86,6],['cloud_1',420,104,4],['cloud_2',760,78,5]]; // the little sky clouds: picture, x, y, px per second
+const WM_NAME=['First Hops','Skyward','Watch Your Step','Jump Through','Hidden Gems','The Long Way','Wall to Wall','Green Gate'];
+// the world keys' own rules (they are the old tabs: same order, same unlocks), without the old screen's state
+const WMT=Object.assign({hard:false},{mode:LVGRID.mode,ntab:LVGRID.ntab,tf:LVGRID.tf,tabWd:LVGRID.tabWd,tabRange:LVGRID.tabRange,tabOk:LVGRID.tabOk,doneLv:LVGRID.doneLv});
+function wmWeb(){return location.protocol!=='capacitor:'}
+function wmPack(){return window.ART&&ART.map1?ART.map1():null}
+// the road as the level map's geometry: P, L, N (every stop and every landing, in order) - and which of them are stops
+function wmGeom(){if(WM.g)return WM.g;const src=WM_ROUTE.map(p=>p.slice()),g=lmGeo(src),fl=src.filter(p=>p[2]).map(p=>p[2]);
+ const hop=g.N.map((n,j)=>({x:n.x,y:n.y,s:n.s,stop:fl[j]==1})),stops=hop.filter(h=>h.stop).map((h,k)=>({i:k,x:h.x,y:h.y,s:h.s}));
+ return WM.g={g,hop,stops}}
+// how far from its nearest stop (px along the road) the square is: it stands on the key there, and on the road elsewhere
+function wmNear(s){let d=1e9;for(const n of wmGeom().stops)d=Math.min(d,Math.abs(n.s-s));return d}
+
+// ---------- the level's picture: its own tiles, small, drawn once ----------
+function wmPrevInfo(L){const t={solid:0,thin:0,spikes:0,other:0,gems:L.gems.length,checks:L.checks.length,W:L.W,H:L.H};
+ for(let y=0;y<L.H;y++)for(let x=0;x<L.W;x++){const c=L.g[y][x];if(c=='.')continue;if(c=='#')t.solid++;else if(c=='=')t.thin++;else if('^v<>'.indexOf(c)>=0)t.spikes++;else t.other++}
+ return t}
+function wmPrev(i){const key='wmp'+i;let c=SPR.get(key);if(c)return c;
+ const d=LEVELS[i],L=buildLevel(d,{}),th=WORLDS[d.wd]||WORLDS[0],k=2,W=WM_PV.w,H=WM_PV.h;
+ c=document.createElement('canvas');c.width=W*k;c.height=H*k;const g=c.getContext('2d');g.scale(k,k);
+ const u=Math.min((W-12)/L.W,(H-12)/L.H),ox=(W-L.W*u)/2,oy=(H-L.H*u)/2,at=(x,y)=>x<0||y<0||x>=L.W||y>=L.H?'#':L.g[y][x];
+ const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,th.bg[0]);gr.addColorStop(1,th.bg[1]);g.fillStyle=gr;g.fillRect(0,0,W,H);
+ g.fillStyle='rgba(255,255,255,.28)';g.fillRect(ox,oy,L.W*u,L.H*u); // the room the level is in
+ const R=(x,y,w,h)=>g.fillRect(ox+x*u,oy+y*u,w*u,h*u),solid=c=>c=='#'||c=='c'||c=='C';
+ for(let y=0;y<L.H;y++)for(let x=0;x<L.W;x++){const c=L.g[y][x];if(c=='.')continue;
+  if(solid(c)){g.fillStyle=th.tile;R(x,y,1.04,1.04);if(!solid(at(x,y-1))){g.fillStyle=th.top;R(x,y,1.04,Math.max(.4,.32))}
+   if(c!='#'){g.fillStyle='#f0b323';R(x,y+.38,1.04,.22)}}
+  else if(c=='='){g.fillStyle=shade(th.top,1.1);R(x,y,1.04,.36)}
+  else if(c=='^'||c=='v'||c=='<'||c=='>'){g.fillStyle='#ff4d6a';g.beginPath();
+   const X=ox+x*u,Y=oy+y*u;if(c=='^'){g.moveTo(X,Y+u);g.lineTo(X+u/2,Y+u*.1);g.lineTo(X+u,Y+u)}else if(c=='v'){g.moveTo(X,Y);g.lineTo(X+u/2,Y+u*.9);g.lineTo(X+u,Y)}
+   else if(c=='<'){g.moveTo(X+u,Y);g.lineTo(X+u*.1,Y+u/2);g.lineTo(X+u,Y+u)}else{g.moveTo(X,Y);g.lineTo(X+u*.9,Y+u/2);g.lineTo(X,Y+u)}g.closePath();g.fill()}
+  else{g.fillStyle=c=='X'?shade(th.tile,1.5):th.far;R(x,y,1.04,1.04)}}
+ for(const m of L.movers){const X=ox+(m.ax!=null?m.ax:m.cx)/TS*u,Y=oy+(m.ay!=null?m.ay:m.cy)/TS*u;g.fillStyle=m.t=='saw'?'#cfd5e6':'#ffb347';g.beginPath();g.arc(X,Y,Math.max(2,u*.8),0,7);g.fill()}
+ for(const p of L.plats){g.fillStyle='#ffd45e';g.fillRect(ox+p.ax/TS*u,oy+p.ay/TS*u,p.w/TS*u,Math.max(2,u*.4))}
+ for(const q of L.checks){g.fillStyle='#fff';g.fillRect(ox+(q.x+.45)*u,oy+(q.y-.9)*u,Math.max(1,u*.12),u*1.9);g.fillStyle='#ff6a55';g.fillRect(ox+(q.x+.57)*u,oy+(q.y-.9)*u,u*.9,u*.7)}
+ for(const q of L.gems){g.fillStyle='#5ff4ff';g.beginPath();const X=ox+q.x/TS*u,Y=oy+q.y/TS*u,r=Math.max(2.2,u*.62);g.moveTo(X,Y-r);g.lineTo(X+r*.8,Y);g.lineTo(X,Y+r);g.lineTo(X-r*.8,Y);g.closePath();g.fill()}
+ g.fillStyle='#ffd45e';R(L.exit.x+.12,L.exit.y-.55,.76,1.55);g.fillStyle='#fff3c4';R(L.exit.x+.3,L.exit.y-.2,.4,1.2); // the exit
+ g.fillStyle=INK;R(L.start.x-.05,L.start.y+.02,1.1,1.1);g.fillStyle='#ff6a55';R(L.start.x+.1,L.start.y+.17,.8,.8);       // you
+ g.strokeStyle='rgba(29,26,46,.55)';g.lineWidth=1.5;g.strokeRect(ox,oy,L.W*u,L.H*u);
+ c.wm=Object.assign(wmPrevInfo(L),{u,ox,oy,sx:L.start.x,sy:L.start.y,ex:L.exit.x,ey:L.exit.y,k});SPR.set(key,c);return c}
+
+// ---------- a world key that says what the world is ----------
+// the emblem: 32x32 in a 64 px picture, drawn once per world and look (sil: the locked silhouette)
+function wmEmb(ti,sil){const key='wme'+ti+(sil?'s':'');let c=SPR.get(key);if(c)return c;
+ c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.scale(2,2);g.translate(16,16);g.lineJoin='round';g.lineCap='round';
+ const ink=sil?'#5a5775':INK,F=col=>sil?'#8d8aa8':col,lw=2;g.strokeStyle=ink;g.lineWidth=lw;
+ const fs=(col)=>{g.fillStyle=F(col);g.fill();g.stroke()};
+ if(ti==0){g.beginPath();g.moveTo(-11,10);g.quadraticCurveTo(-13,-9,10,-12);g.quadraticCurveTo(13,9,-11,10);g.closePath();fs('#4fc46b');
+  if(!sil){g.strokeStyle='#c9f5cf';g.lineWidth=1.6;g.beginPath();g.moveTo(-10,9);g.quadraticCurveTo(-1,0,7,-9);g.stroke();g.strokeStyle=ink;g.lineWidth=lw}
+  g.beginPath();g.moveTo(-11,10);g.lineTo(-14,14);g.stroke()}
+ else if(ti==1){const n=10;g.beginPath();for(let k=0;k<n*2;k++){const a=k*Math.PI/n,r=k%2?9.4:13.4;g.lineTo(Math.cos(a)*r,Math.sin(a)*r)}g.closePath();fs('#dfe3ee');
+  g.beginPath();g.arc(0,0,5.4,0,7);fs('#e0762a');g.beginPath();g.arc(0,0,2,0,7);g.fillStyle=ink;g.fill()}
+ else if(ti==2){g.beginPath();g.moveTo(-14,9);g.lineTo(-5,9);g.lineTo(-5,14);g.lineTo(-14,14);g.closePath();fs('#27315a');
+  if(!sil){g.strokeStyle='#8dd3ff';g.lineWidth=5;g.beginPath();g.moveTo(-5,6);g.lineTo(9,-8);g.stroke();g.strokeStyle='#ffffff';g.lineWidth=2;g.beginPath();g.moveTo(-5,6);g.lineTo(9,-8);g.stroke();g.strokeStyle=ink;g.lineWidth=lw}
+  else{g.lineWidth=5;g.beginPath();g.moveTo(-5,6);g.lineTo(9,-8);g.stroke();g.lineWidth=lw}
+  g.beginPath();for(let k=0;k<8;k++){const a=k*Math.PI/4-Math.PI/2,r=k%2?2.6:7;g.lineTo(10+Math.cos(a)*r,-9+Math.sin(a)*r)}g.closePath();fs('#ffffff')}
+ else if(ti==3){g.beginPath();g.moveTo(-14,14);g.lineTo(-4,-5);g.lineTo(4,-5);g.lineTo(14,14);g.closePath();fs('#7a3340');
+  if(!sil){g.fillStyle='#ff6a3c';g.beginPath();g.ellipse(0,-5,5.4,2.4,0,0,7);g.fill();g.stroke();g.strokeStyle='#ff8d5e';g.lineWidth=2.4;g.beginPath();g.moveTo(0,-4);g.quadraticCurveTo(-4,3,-3,8);g.stroke();g.strokeStyle=ink;g.lineWidth=lw;
+   g.fillStyle='#d8d5ea';g.beginPath();g.arc(3,-10,3,0,7);g.arc(6.5,-13.5,2.4,0,7);g.fill()}
+  else{g.beginPath();g.arc(3,-10,3,0,7);g.arc(6.5,-13.5,2.4,0,7);g.fillStyle=F('');g.fill()}}
+ else if(ti==4){g.beginPath();g.moveTo(-6,14);g.lineTo(-4.5,-6);g.lineTo(4.5,-6);g.lineTo(6,14);g.closePath();fs('#5a34a0');
+  g.beginPath();g.moveTo(-6.5,-6);g.lineTo(-6.5,-9);g.lineTo(-3.4,-9);g.lineTo(-3.4,-7);g.lineTo(-1.2,-7);g.lineTo(-1.2,-9);g.lineTo(1.2,-9);g.lineTo(1.2,-7);g.lineTo(3.4,-7);g.lineTo(3.4,-9);g.lineTo(6.5,-9);g.lineTo(6.5,-6);g.closePath();fs('#3d2779');
+  if(!sil){g.fillStyle='#ffd45e';g.fillRect(-1.2,-2,2.4,3.4);g.fillRect(-1.2,5,2.4,3.4)}
+  g.beginPath();for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,r=k%2?2.6:6.2;g.lineTo(Math.cos(a)*r,-13+Math.sin(a)*r)}g.closePath();fs('#ffd45e')}
+ else if(ti==5){g.save();g.rotate(.62);g.beginPath();g.moveTo(0,-14);g.quadraticCurveTo(9,-5,5.4,8);g.lineTo(-5.4,8);g.quadraticCurveTo(-9,-5,0,-14);g.closePath();fs('#f3f0ff');
+  g.beginPath();g.moveTo(5,2);g.lineTo(10,11);g.lineTo(4.6,8);g.closePath();fs('#ff6b35');g.beginPath();g.moveTo(-5,2);g.lineTo(-10,11);g.lineTo(-4.6,8);g.closePath();fs('#ff6b35');
+  g.beginPath();g.arc(0,-3,3,0,7);fs('#7fd0ff');g.beginPath();g.moveTo(-3,8.6);g.lineTo(0,15);g.lineTo(3,8.6);g.closePath();fs('#ffd45e');g.restore()}
+ else if(ti==6){g.beginPath();g.arc(0,0,12,0,7);fs('#b0b4bd');if(!sil){g.fillStyle='#8f949e';for(const[x,y,r]of[[-4,-4,3],[5,2,2.4],[-3,6,1.8]]){g.beginPath();g.arc(x,y,r,0,7);g.fill()}}}
+ else if(ti==7){g.beginPath();g.arc(0,0,12,0,7);fs('#ffc21f');if(!sil){g.strokeStyle='#b8760a';g.lineWidth=1.6;g.beginPath();g.arc(0,0,8,0,7);g.stroke();g.fillStyle='#fff0b8';g.beginPath();g.moveTo(0,-5);g.lineTo(4,0);g.lineTo(0,5);g.lineTo(-4,0);g.closePath();g.fill()}}
+ else{g.beginPath();g.moveTo(-10,13);g.lineTo(-10,-2);g.quadraticCurveTo(-10,-13,0,-13);g.quadraticCurveTo(10,-13,10,-2);g.lineTo(10,13);g.lineTo(5,9);g.lineTo(0,13);g.lineTo(-5,9);g.closePath();fs('#cfe9d3');
+  if(!sil){g.fillStyle=ink;g.beginPath();g.arc(-3.6,-3,1.8,0,7);g.arc(3.6,-3,1.8,0,7);g.fill()}}
+ SPR.set(key,c);return c}
+// the facts about world key w of a screen (scr: the level select, or WMT): its world, whether it is open, the stars in it, how to open it
+function wmTabInfo(scr,w){const ti=scr.tabWd(w),[a,n]=scr.tabRange(w),ok=scr.tabOk(w);let got=0,lv=0;
+ for(let i=a;i<a+n&&i<LEVELS.length&&LEVELS[i].wd==ti;i++){lv++;got+=scr.hard?((S.hard[i]&&S.hard[i].done)?1:0):starsOf(i).reduce((x,y)=>x+y,0)} // (only this world's own levels: a bonus world has fewer than 8)
+ let hint='';if(!ok){const f=scr.tf(w),pv=scr.hard?f-1:prevOf(f);hint=pv>=0?'Beat '+lvLabel(pv):'Locked'}
+ return{ti,ok,got,max:scr.hard?lv:lv*3,hint,name:WORLDS[ti].n}}
+// the name that fits: the whole one, else the short one
+function wmTabName(t,av,base){let nm=t.name,fs=fitFont(nm,av,base,12);if(txtW(nm,fs)>av){nm=WM_SHORT[t.ti]||nm;fs=fitFont(nm,av,base,11)}return[fitStr(nm,av,fs),fs]}
+// what is drawn inside a world key (the button gives the plate and the face): emblem, name, and the stars - or, locked, how to open it
+function wmTabDraw(scr,w,bw,bh){const t=wmTabInfo(scr,w),tiny=bw<86&&bh<46;
+ const col=t.ok?INK:'#5d5c6b',sub=t.ok?'#3b3752':'#6a6784',emb=wmEmb(t.ti,!t.ok);
+ if(tiny){const es=24;ctx.drawImage(emb,-es/2,-bh/2+3,es,es); // (nine keys on the level select: emblem and stars; the title above says which world is up)
+  if(t.ok){if(scr.hard)skull(-12,bh/2-12,10,'#e8475a');else star5(-12,bh/2-12,5.4,'#ffd45e',INK,1.2);txt(t.got+'/'+t.max,3,bh/2-11,12,INK,'left',false)}
+  else uiIcon('lock',0,bh/2-12,7);return}
+ const nar=bw<100,es=nar?20:Math.min(30,bh-14),lx=-bw/2+(nar?5:8),tx=lx+es+(nar?4:6),av=bw/2-5-tx;ctx.drawImage(emb,lx,-es/2-1,es,es);
+ const[nm,fs]=wmTabName(t,av,bh>=46?15:14),y2=bh*.22;txt(nm,tx,-bh*.2,fs,col,'left',false);
+ if(t.ok){if(scr.hard)skull(tx+6,y2,10,'#e8475a');else star5(tx+6,y2,6,'#ffd45e',INK,1.3);txt(t.got+'/'+t.max,tx+16,y2+1,13,sub,'left',false)}
+ else txt(fitStr(t.hint,av,12),tx,y2,12,sub,'left',false)}
+
+// ---------- the numbered stops, baked once per change of progress ----------
+// a stop's key, a little smaller than the level map's so the landmark behind it stays the star of the picture
+function wmNode(x,y,lab,st,o){ctx.save();ctx.translate(x,y);ctx.scale(0.86,0.86);lmNode(0,0,lab,st,o);ctx.restore()}
+function wmBake(key,k,fn){let c=SPR.get(key);
+ if(!c){c=document.createElement('canvas');c.width=Math.max(1,Math.round(VW*k));c.height=Math.max(1,Math.round(VH*k));
+  withCtx(c.getContext('2d'),()=>{ctx.setTransform(k,0,0,k,0,0);fn()});SPR.set(key,c)}
+ const K=WM.keys,j=K.indexOf(key);if(j<0||j!==K.length-1){if(j>=0)K.splice(j,1);K.push(key);while(K.length>3)SPR.delete(K.shift())}
+ return c}
+function wmFront(scr){const st=WM_NODES.map((n,i)=>({ok:unlocked(i,'story'),done:!!(S.lv[i]&&S.lv[i].done)})),sig=st.map(s=>s.ok?(s.done?'d':'a'):'_').join('');
+ return wmBake('wmF'+sig+KS.toFixed(3),KS,()=>{WM_NODES.forEach((n,i)=>wmNode(n[0],n[1],String(i+1),st[i],{done:LM_DONE[0]}))})}
+// a flag planted at a beaten stop (it waves), a glow under it, and its stars floating above
+function wmGlow(){let c=SPR.get('wmglow');if(c)return c;c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),r=g.createRadialGradient(64,64,4,64,64,64);
+ r.addColorStop(0,'rgba(255,236,150,.85)');r.addColorStop(.5,'rgba(255,226,120,.32)');r.addColorStop(1,'rgba(255,226,120,0)');g.fillStyle=r;g.fillRect(0,0,128,128);SPR.set('wmglow',c);return c}
+function wmFlag(x,y,col,t){ctx.save();ctx.translate(x,y);ctx.scale(0.85,0.85);ctx.lineCap='round';ctx.lineJoin='round';
+ ctx.strokeStyle=INK;ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-40);ctx.stroke();ctx.strokeStyle='#ecebf4';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,-1);ctx.lineTo(0,-39);ctx.stroke();
+ const w=RM()?0:Math.sin(t*3.2)*3.2;ctx.beginPath();ctx.moveTo(1,-40);ctx.quadraticCurveTo(12,-38+w,24,-33+w*.4);ctx.quadraticCurveTo(12,-28-w*.5,1,-25);ctx.closePath();
+ ctx.fillStyle=col;ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2.4;ctx.stroke();ctx.fillStyle='#ffd45e';ctx.beginPath();ctx.arc(0,-42,3,0,7);ctx.fill();ctx.restore()}
+
+// one stop's cloud banks drawn together into one picture (cached): c.ox/c.oy where it starts relative to the stop, c.f its pixels per game px
+function wmFogCan(k,P){const key='wmfog'+k;let c=SPR.get(key);if(c)return c;
+ const L=WM_FOG[k];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const it=[];
+ for(const[nm,dx,dy,sc]of L){const im=P.im[nm];if(!im)return null;const w=im.naturalWidth/2*sc,h=im.naturalHeight/2*sc;it.push([im,dx-w/2,dy-h/2,w,h]);x0=Math.min(x0,dx-w/2);y0=Math.min(y0,dy-h/2);x1=Math.max(x1,dx+w/2);y1=Math.max(y1,dy+h/2)}
+ const f=1.5;c=document.createElement('canvas');c.width=Math.ceil((x1-x0)*f);c.height=Math.ceil((y1-y0)*f);const g=c.getContext('2d');
+ for(const[im,x,y,w,h]of it)g.drawImage(im,(x-x0)*f,(y-y0)*f,w*f,h*f);
+ c.ox=x0;c.oy=y0;c.f=f;SPR.set(key,c);return c}
+SCREENS.wmap={
+ enter(a){a=a||{};
+  if(!S.tut&&!S.dev){startTutorial();return}
+  this.from=a.from||'modes';this.tab=0;this.trip=null;this.land=0;this.auto=null;this.t0=gtime;
+  // you stand on the first stop here you have not beaten yet (all beaten: the one you last played, else the first)
+  const N=wmGeom().stops;let k=N.findIndex(n=>unlocked(n.i,'story')&&!(S.lv[n.i]&&S.lv[n.i].done));if(k<0)k=Math.max(0,N.findIndex(n=>n.i===this.lastI));
+  this.sel=this.card=N[k].i;UI.selId='lv'+this.sel;
+  // back from the level you just beat: standing on it, and a moment later hopping on to the next stop
+  const j=N.findIndex(n=>n.i===this.lastI);if(j>=0&&j!==k&&!RM()&&unlocked(this.lastI,'story')){this.sel=this.lastI;this.auto={to:N[k].i,t:0.9}}
+  this.lastI=null;
+  // the fog: first time here it is as it should be; when you come back it lifts in front of you
+  const want=N.map(n=>unlocked(n.i,'story')?0:1);if(!WM.fa||RM())WM.fa=want.slice();
+  this.fogT=RM()?0:0.5;musicPlay(0)},
+ // the stops as the level map's nodes: i the level, x/y the stop, s how far along the road
+ nodes(){return WM.nodes||(WM.nodes=wmGeom().stops.map(n=>({i:n.i,k:n.i,x:WM_NODES[n.i][0],y:WM_NODES[n.i][1],s:n.s})))},
+ pick(i){this.card=i;if(!unlocked(i,'story')||i===this.sel)return;
+  const b=this.nodes().find(n=>n.i===i);this.auto=null;if(!b){this.sel=i;return}
+  const s0=this.sqS();this.sel=i;if(RM()){this.trip=null;return}
+  const stops=this.hops(s0,b.s);if(stops.length<2){this.trip=null;return}
+  this.trip={stops,per:clamp(1.5/(stops.length-1),0.11,0.2),t:0,j:0,dir:b.s>s0?1:-1};sfx('jump')},
+ // the points the square lands on, from s0 to s1: every landing and stop between, and a hop about every 66 px of road
+ hops(s0,s1){const G=wmGeom(),dir=s1>s0?1:-1,pts=[s0];
+  for(const h of dir>0?G.hop:G.hop.slice().reverse())if((h.s-s0)*dir>2&&(s1-h.s)*dir>0.5)pts.push(h.s);
+  pts.push(s1);const out=[s0];for(let a=0;a<pts.length-1;a++){const A=pts[a],B=pts[a+1],n=Math.max(1,Math.round(Math.abs(B-A)/66));for(let j=1;j<=n;j++)out.push(A+(B-A)*j/n)}return out},
+ sqS(){const T=this.trip;if(T){const L=T.stops.length-1,q=Math.min(L,T.t/T.per),j=Math.min(L-1,Math.floor(q));return lerp(T.stops[j],T.stops[j+1],q-j)}
+  const n=this.nodes().find(n=>n.i===this.sel);return n?n.s:0},
+ // the square: where it stands on the road, how far up (the key it stands on, a hop) and its squash
+ sq(){const G=wmGeom(),T=this.trip;let s,lift=0,sx=1,sy=1,lx=0;
+  if(T){const L=T.stops.length-1,q=Math.min(L,T.t/T.per),j=Math.min(L-1,Math.floor(q)),u=q-j,a=T.stops[j],b=T.stops[j+1];
+   s=lerp(a,b,u);lift=4*u*(1-u)*clamp(9+Math.abs(b-a)*0.26,10,30);lx=T.dir;const k=Math.sin(u*Math.PI);sy=1+0.12*k;sx=1-0.08*k}
+  else s=this.sqS();
+  if(this.land>0){const q=this.land/0.12;sy=1-0.18*q;sx=1+0.14*q}
+  const p=lmAt(G.g,s),w=clamp(1-(wmNear(s)-6)/30,0,1);
+  return{x:p[0],y:p[1]-28*w,ry:p[1],lift,sx,sy,lx,w}},
+ // Left/Right on a stop walk the road one stop at a time; Down goes to PLAY, Up to the world key above it, and back down again
+ walk(){const s=UI.selId||'',to=id=>{UI.selId=id;UI.kb=true;UI.clickId=id;sfx('move')};
+  if(s.startsWith('lv')){const k=+s.slice(2),n=this.nodes()[k];
+   for(const[key,d]of[['L',-1],['R',1]]){if(!pressed[key])continue;const j=k+d;if(j<0||j>7)continue;to('lv'+j);delete pressed[key]}
+   if(pressed.D){to('play');delete pressed.D}
+   else if(pressed.U&&n){let best=null,bd=1e9;for(const b of UI.prev)if(b.id.startsWith('tab')){const d=Math.abs(b.x+b.w/2-n.x);if(d<bd){bd=d;best=b}}
+    if(best){to(best.id);delete pressed.U}}}
+  else if(s=='play'&&pressed.U){to('lv'+this.card);delete pressed.U}
+  else if(s.startsWith('tab')&&pressed.D){to('lv'+this.card);delete pressed.D}},
+ update(dt){
+  const T=this.trip;if(T){T.t+=dt;const L=T.stops.length-1,j=Math.min(L,Math.floor(T.t/T.per));if(j>T.j){T.j=j;this.land=0.12}if(j>=L)this.trip=null}
+  if(this.land>0)this.land=Math.max(0,this.land-dt);
+  if(this.auto&&(this.auto.t-=dt)<=0){const to=this.auto.to;this.auto=null;this.pick(to)}
+  // the fog: each bank sinks toward what its stop is (a moment after you arrive, so you see it lift)
+  if(this.fogT>0)this.fogT-=dt;else for(let k=0;k<8;k++){const w=unlocked(k,'story')?0:1,a=WM.fa[k];WM.fa[k]=RM()?w:(w<a?Math.max(w,a-dt*0.75):Math.min(w,a+dt*0.75))}
+  if(UI.prev.length&&!UI.prev.some(b=>b.id==UI.selId))UI.selId='lv'+this.sel;
+  this.walk();const clicked=mouse.click;uiNav(this);if(SCR!==this)return;
+  if(pressed.ESC)return this.onBtn('back');
+  const s=UI.selId||'';
+  // a stop chosen by the keys, or a locked one tapped (a locked key never reaches onBtn): the card shows it
+  if(s.startsWith('lv')&&(clicked||UI.kb)){const i=+s.slice(2);if(i!==this.card)this.pick(i)}},
+ onBtn(id){
+  if(id=='back')return go(this.from=='modes'?'modes':'menu');
+  if(id=='play')return this.play(this.card);
+  if(id.startsWith('tab')){const w=+id.slice(3);if(WMT.tabWd(w)===0)return;return go('levels',{tab:w,from:'modes'})} // (only World 1 has the new map so far)
+  if(id.startsWith('lv')){const i=+id.slice(2);if(i===this.sel||(this.auto&&this.auto.to===i))return this.play(i);this.pick(i)}},
+ play(i){if(!unlocked(i,'story'))return;this.lastI=i;WM.ret=1;startLevel(i,'story')},
+ draw(){const P=wmPack(),t=gtime-this.t0,G=wmGeom(),perf=!QUAL||RM();
+  // the land
+  if(P){ctx.drawImage(P.im.sky,0,0,VW,VH);
+   for(const[nm,x,y,sp]of WM_SKY){const im=P.im[nm];if(!im)continue;const w=im.naturalWidth/2,h=im.naturalHeight/2,span=VW+w+40,px=perf?x:((x+t*sp)%span+span)%span-w;ctx.drawImage(im,px,y-h/2,w,h)}
+   ctx.drawImage(P.im.base,0,0,VW,VH);
+   if(P.im.sails){const a=perf?0.5:t*0.42;ctx.save();ctx.translate(WM_HUB[0],WM_HUB[1]);ctx.rotate(a);ctx.drawImage(P.im.sails,-P.im.sails.naturalWidth/4,-P.im.sails.naturalHeight/4,P.im.sails.naturalWidth/2,P.im.sails.naturalHeight/2);ctx.restore()}}
+  else this.stand(G);
+  // beaten stops: a warm glow on the ground, a flag, the stars
+  for(const n of this.nodes()){const done=!!(S.lv[n.i]&&S.lv[n.i].done);if(!done||WM.fa[n.i]>0.5)continue;
+   ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=perf?0.55:0.5+0.12*Math.sin(t*1.6+n.i);ctx.drawImage(wmGlow(),n.x-74,n.y-96,148,148);ctx.restore();
+   wmFlag(n.x+28,n.y+2,LM_DONE[0],t+n.i);
+   const st=starsOf(n.i),o=WM_STAR[n.i],bx=n.x+o[0],by=n.y+o[1]+(perf?0:Math.sin(t*1.9+n.i*1.3)*2.4);
+   for(let q=0;q<3;q++){star5(bx-20+q*20,by-(q==1?6:0),9,st[q]?'#ffd45e':'rgba(255,255,255,.55)',st[q]?INK:'rgba(29,26,46,.4)',st[q]?2.1:1.5)}}
+  // the fog over what is still locked
+  this.fog(P);
+  ctx.drawImage(wmFront(this),0,0,VW,VH);
+  // the next stop you can play is asked for gently
+  {const nx=this.nodes().find(n=>unlocked(n.i,'story')&&!(S.lv[n.i]&&S.lv[n.i].done));
+   if(nx&&nx.i!==this.sel&&!this.trip){const r=perf?0.5:0.5+0.5*Math.sin(t*3);ctx.save();ctx.strokeStyle='rgba(255,255,255,'+(0.55+0.35*r)+')';ctx.lineWidth=3;rr(nx.x-34-r*3,nx.y-31-r*3,68+r*6,62+r*6,16);ctx.stroke();ctx.restore()}}
+  // each stop is a bare key (the tap box): the focused look is all it draws
+  const md='story';
+  for(const n of this.nodes()){const h=WM_HIT[n.i],bx=Math.round(n.x+h[0]),by=Math.round(n.y+h[1]),bw=h[2]-h[0],bh=h[3]-h[1],ok=unlocked(n.i,md),st={ok,done:!!(S.lv[n.i]&&S.lv[n.i].done)};
+   button('lv'+n.i,bx,by,bw,bh,'',{bare:1,disabled:!ok,draw:(w2,h2,sel)=>{if(sel)wmNode(n.x-(bx+bw/2),n.y-(by+bh/2),String(n.i+1),st,{sel:1})}})}
+  // the square
+  const q=this.sq();
+  if(q.w<0.5||q.lift>0.5){ctx.fillStyle='rgba(10,6,26,.22)';ctx.beginPath();ctx.ellipse(q.x,q.ry+1,WM_SQ*0.4*(1-q.lift/90),4,0,0,7);ctx.fill()}
+  const b=RM()||this.trip?0:Math.sin(gtime*2.6);
+  drawSq(q.x,q.y-q.lift,WM_SQ,gtime,{sx:q.sx*(1+b*0.015),sy:q.sy*(1-b*0.02),lx:q.lx||(RM()?0:Math.sin(gtime*0.7)*0.5)});
+  this.chrome()},
+ // the cloud banks: each lifts (rises, drifts, thins) as its stop opens. A stop's banks are one baked picture (one draw each)
+ fog(P){for(let k=1;k<8;k++){const a=WM.fa[k];if(a<=0.01)continue;const n=WM_NODES[k],o=1-a,c=P&&wmFogCan(k,P);
+  ctx.save();ctx.globalAlpha=Math.min(1,a*1.25);
+  if(c)ctx.drawImage(c,n[0]+c.ox+o*60,n[1]+c.oy-o*34,c.width/c.f,c.height/c.f);
+  else for(const[nm,dx,dy,sc]of WM_FOG[k]){ctx.fillStyle='rgba(236,240,255,.92)';ctx.beginPath();ctx.ellipse(n[0]+dx,n[1]+dy,70*sc,34*sc,0,0,7);ctx.fill()}
+  ctx.restore()}},
+ // the stand-in while the pictures are still coming (and for the headless tests): a sky, a green ground and the road
+ stand(G){const th=WORLDS[0],gr=ctx.createLinearGradient(0,0,0,VH);gr.addColorStop(0,th.bg[0]);gr.addColorStop(1,th.bg[1]);ctx.fillStyle=gr;ctx.fillRect(0,0,VW,VH);
+  ctx.fillStyle=th.mid;ctx.fillRect(0,110,VW,VH);ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();G.g.P.forEach((p,k)=>k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+  ctx.strokeStyle='#f3e2b3';ctx.lineWidth=16;ctx.stroke();txt('Drawing the map...',VW/2,200,18,'#ffffff','center',false)},
+ chrome(){backBtn();
+  chip(20,66,112,22,{fill:'rgba(43,36,80,.74)'});txt('NEW MAP  ·  test',76,77,12,'#e7dcff','center',false);
+  // the world keys: what each world is, at a glance
+  const nt=WMT.ntab(),TG=6,X0=142,AV=VW-X0-14,tw=Math.min(150,Math.floor((AV-(nt-1)*TG)/nt)),x0=Math.round(X0+(AV-(nt*tw+(nt-1)*TG))/2);
+  for(let w=0;w<nt;w++){const ok=WMT.tabOk(w),on=WMT.tabWd(w)===0,wt=WORLDS[WMT.tabWd(w)];
+   button('tab'+w,x0+w*(tw+TG),10,tw,50,'',{disabled:!ok,bg:on?wt.top:mixh('#ffffff',wt.top,0.2),col:wt.top,acc:ok?wt.acc:null,draw:(bw,bh)=>wmTabDraw(WMT,w,bw,bh)})}
+  this.cardDraw()},
+ // THE CARD for the stop you picked
+ cardDraw(){const C=WM_CARD,i=this.card,d=LEVELS[i],ok=unlocked(i,'story'),th=WORLDS[0],PW=150,px=C.x+C.w-PW-18,L=C.x+WM_PV.w+36,R=px-16;
+  uiPanel(C.x,C.y,C.w,C.h,{r:18,rim:th.acc});
+  const vx=C.x+14,vy=C.y+12;ctx.save();rr(vx,vy,WM_PV.w,WM_PV.h,12);ctx.clip();
+  if(ok)ctx.drawImage(wmPrev(i),vx,vy,WM_PV.w,WM_PV.h);
+  else{const gr=ctx.createLinearGradient(0,vy,0,vy+WM_PV.h);gr.addColorStop(0,'#cfd6ee');gr.addColorStop(1,'#eef1fb');ctx.fillStyle=gr;ctx.fillRect(vx,vy,WM_PV.w,WM_PV.h);
+   const P=wmPack(),im=P&&P.im.fog_c;if(im)ctx.drawImage(im,vx+WM_PV.w/2-90,vy+WM_PV.h/2-42,180,84);uiIcon('lock',vx+WM_PV.w/2,vy+WM_PV.h/2,16)}
+  ctx.restore();ctx.strokeStyle=INK;ctx.lineWidth=3;rr(vx,vy,WM_PV.w,WM_PV.h,12);ctx.stroke();
+  const y1=C.y+30,y2=C.y+66,y3=C.y+100;
+  if(!ok){const pv=prevOf(i);uiIcon('lock',L+11,y1+1,11);txt(lvLabel(i)+'  Locked',L+30,y1,24,'#ffffff','left');
+   txt(pv>=0?'Beat '+lvLabel(pv)+' first.':'Beat the level before it.',L,y2,16,'#d8d5ea','left',false);
+   txt(WM_NAME[i]+' is still under the clouds.',L,y3,14,'#bdb7d9','left',false)}
+  else{const rec=S.lv[i],bs='Best '+fmtT(rec&&rec.t);txt(fitStr(lvTitle(i),R-L-100,24),L,y1,24,'#ffffff','left');txt(bs,R,y1+1,16,'#d8d5ea','right',false);
+   // the three star times: one star under the slowest, three at the target
+   const st=starsOf(i),cu=starCuts(d);let fs=16,x=L;const lab=cu.map(cutTxt);
+   for(let q=0;q<3;q++){for(let s=0;s<=q;s++)star5(x+7+s*13,y2,6.5,st[q]?'#ffd45e':'rgba(255,255,255,.2)',st[q]?INK:null,1.6);
+    const tx=x+(q+1)*13+6;txt(lab[q],tx,y2+1,fs,st[q]?'#ffffff':'#bdb7d9','left',false);x=tx+txtW(lab[q],fs)+20}
+   const gg=(rec&&rec.g)||[];let gn=0;d.g.forEach((_,k)=>{if(gg[k])gn++});
+   gemShape(L+8,y3,7.5,gn>=d.g.length?'#5ff4ff':'rgba(255,255,255,.3)');txt(gn+'/'+d.g.length+' gems',L+22,y3+1,15,gn>=d.g.length?'#ffffff':'#bdb7d9','left',false);
+   txt('Target '+fmtT(d.t),L+112,y3+1,15,'#ffd45e','left',false);
+   if(PIP_AT[i]){const got=!!S.notes[i],nt=got?'Talked to Pip':'Pip is here',x3=L+232;hopPortrait(i,x3+8,y3+8,16,{lx:0.6,mood:got?'happy':'look'});txt(nt,x3+24,y3+1,15,got?'#9df3c4':'#bdb7d9','left',false)}}
+  button('play',px,C.y+24,PW,86,'PLAY',{fs:30,bg:UIC.green,ic:'play',disabled:!ok})}};
+// back from a level that was started here: this map again, not the old one
+SCREENS.levels.enter=(f=>function(a){if(WM.ret&&!(a&&a.hard)&&wmWeb()){WM.ret=0;return go('wmap',{from:'modes'})}WM.ret=0;return f.apply(this,arguments)})(SCREENS.levels.enter);
+// (a stale 'come back here' is forgotten on the menu and on More Modes)
+SCREENS.menu.enter=(f=>function(){WM.ret=0;return f.apply(this,arguments)})(SCREENS.menu.enter);
+SCREENS.modes.enter=(f=>function(){WM.ret=0;return f.apply(this,arguments)})(SCREENS.modes.enter);
+// More Modes: the card (web only, just before NEW LEVEL)
+modeCards=(f=>function(){const a=f.apply(this,arguments);
+ if(wmWeb()){const i=a.findIndex(m=>m.k=='nmap');a.splice(i<0?a.length:i,0,{k:'wmap',ic:'wmap',c:'#3fb0c4',n:'NEW MAP (test)',d:'World 1 as a place you can see.',ok:true,stat:'Not ranked',go:()=>go('wmap',{from:'modes'})})}return a})(modeCards);
+// a little folded map: a winding road and a flag
+modeIcon=(f=>function(k,s,ink,paper){if(k!='wmap')return f.apply(this,arguments);ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+ ctx.fillStyle=paper;ctx.strokeStyle=ink;ctx.lineWidth=s*0.13;rr(-s*0.85,-s*0.7,s*1.7,s*1.4,s*0.14);ctx.fill();ctx.stroke();
+ ctx.beginPath();ctx.moveTo(-s*0.6,s*0.4);ctx.bezierCurveTo(-s*0.2,s*0.55,-s*0.4,-s*0.1,0,-s*0.05);ctx.bezierCurveTo(s*0.3,0,s*0.2,-s*0.4,s*0.45,-s*0.35);ctx.lineWidth=s*0.12;ctx.stroke();
+ ctx.fillStyle=ink;ctx.beginPath();ctx.arc(-s*0.6,s*0.4,s*0.1,0,7);ctx.fill();ctx.beginPath();ctx.moveTo(s*0.48,-s*0.62);ctx.lineTo(s*0.48,-s*0.2);ctx.lineWidth=s*0.09;ctx.stroke();
+ ctx.beginPath();ctx.moveTo(s*0.48,-s*0.62);ctx.lineTo(s*0.8,-s*0.5);ctx.lineTo(s*0.48,-s*0.38);ctx.closePath();ctx.fill();ctx.restore()})(modeIcon);
+//==WMAP-END==
 
 // ================= LOOP =================
 // coming back from a backgrounded tab: the throttled frames it produced are not evidence of a slow device, so the
