@@ -3765,7 +3765,7 @@ function buildLevel(def,opt){opt=opt||{};
   if(m[0]=='chan'){const ln=(m[3]||6)*TS,vd=vf?-1:1;L.movers.push({t:'chan',ax:MX(m[1])*TS+12,ay:MY(m[2])*TS+12,len:ln,vd,
    arc:(mir?-1:1)*(m[4]||0.7),per:m[5]||2.6,ph:m[6]||0,x:MX(m[1])*TS+12,y:MY(m[2])*TS+12+ln*vd,ang:0});continue}
   if(m[0]=='saw')L.movers.push({t:'saw',ax:MX(m[1])*TS+12,ay:MY(m[2])*TS+12,bx:MX(m[3])*TS+12,by:MY(m[4])*TS+12,sp:m[5]*TS,ph:m[6]||0,x:MX(m[1])*TS+12,y:MY(m[2])*TS+12});
-  else L.movers.push({t:'orb',cx:MX(m[1])*TS+12,cy:MY(m[2])*TS+12,r:m[3]*TS,n:m[4],sp:mir?-m[5]:m[5],pts:[]})}
+  else L.movers.push({t:'orb',cx:MX(m[1])*TS+12,cy:MY(m[2])*TS+12,r:m[3]*TS,n:m[4],sp:(mir!=vf)?-m[5]:m[5],pts:[]})} // (a ring turns the other way in a mirror, left-right OR upside down)
  // q[4] = a VENT facing for end b ('U'/'L'/'R'): the pair becomes one-way, a -> b, and b throws you out its way (see
  // portalStep). Mirroring swaps L and R; 'U' means against gravity, so UPSIDE DOWN needs no change.
  (def.pt||[]).forEach((q,k)=>{const a={x:MX(q[0]),y:MY(q[1])},b={x:MX(q[2]),y:MY(q[3])},f=q[4]||'';
@@ -5484,18 +5484,32 @@ function modOK(i,k){const d=LEVELS[i],r=d.r,has=ch=>r.some(q=>q[0]==ch);
  if(k=='moon'||k=='heavy'||k=='chaos')return !tricky;
  return true}
 function comboOK(i,c){return c.every(k=>modOK(i,k))}
-function injectLasers(L,n){const W=L.W,H=L.H;let added=0;
- for(let k=1;k<=n;k++){const x=Math.round(W*k/(n+1));if(x<4||x>W-4)continue;const ch=k%2?'l':'L';
+// STORMS keep clear of the places you start, finish and fetch (owner: levels with "bad errors" in Hard Mode). A laser curtain
+// or a saw's track used to be dropped on a fixed fraction of the level, so on some levels it sat ON the exit, the spawn, a
+// key or a chest (Sawmaster's door inside a curtain, Saw Tower's start and exit in one column, Vault Doors' chest on a saw).
+// (and the coins: a coin inside a laser curtain is a coin the owner would call a bug). A storm that would land there slides to
+// the nearest clear column / row instead, or is left out. smk/hudaudit.js checks it.
+function stormKeep(L){const k=[[L.start.x,L.start.y],[L.exit.x,L.exit.y]];if(L.key)k.push([Math.floor(L.key.x/TS),Math.floor(L.key.y/TS)]);
+ for(const c of L.chests||[])k.push([Math.floor(c.x/TS),Math.floor(c.y/TS)]);for(const c of L.checks||[])k.push([c.x,c.y]);for(const c of L.coins||[])k.push([Math.floor(c.x/TS),Math.floor(c.y/TS)]);return k}
+function injectLasers(L,n){const W=L.W,H=L.H,keep=stormKeep(L),used=[];let added=0;
+ for(let k=1;k<=n;k++){const x0=Math.round(W*k/(n+1));if(x0<4||x0>W-4)continue;const ch=k%2?'l':'L';
+  let x=-1;for(const d of[0,1,-1,2,-2,3,-3,4,-4]){const c=x0+d;if(c<4||c>W-4||used.some(u=>Math.abs(u-c)<3))continue;if(!keep.some(q=>Math.abs(q[0]-c)<=1)){x=c;break}}
+  if(x<0)continue;used.push(x);L.stormCols=used;
   for(let y=1;y<H-1;y++)if(L.g[y][x]=='.'){L.g[y][x]=ch;L.lo[y*W+x]='v';L.dyn.push([x,y,ch]);added++}}
  return added}
-function injectSaws(L,n){const W=L.W,H=L.H;
- for(let k=1;k<=n;k++){const y=Math.round(H*k/(n+1));if(y<3||y>H-3)continue;
-  // longest clear run on this row
-  let best=0,bs=-1,run=0,rs=-1;
-  for(let x=1;x<W;x++){const open=x<W-1&&L.g[y][x]=='.';if(open){if(rs<0)rs=x;run++}else{if(run>best){best=run;bs=rs}run=0;rs=-1}}
-  if(best<9)continue;
-  const a=bs+2,b=bs+best-3;
-  L.movers.push({t:'saw',ax:a*TS+12,ay:y*TS+12,bx:b*TS+12,by:y*TS+12,sp:(4+k*0.6)*TS,ph:k*0.31,x:a*TS+12,y:y*TS+12})}}
+function injectSaws(L,n){const W=L.W,H=L.H,keep=stormKeep(L),used=[];
+ for(let k=1;k<=n;k++){const y0=Math.round(H*k/(n+1));if(y0<3||y0>H-3)continue;
+  // longest clear run on a row (the row it was meant for, else the nearest one whose track misses everything in `keep`)
+  let pick=null;
+  for(const d of[0,1,-1,2,-2]){const y=y0+d;if(y<3||y>H-3||used.some(u=>Math.abs(u-y)<2))continue;
+   let best=0,bs=-1,run=0,rs=-1;
+   for(let x=1;x<W;x++){const open=x<W-1&&L.g[y][x]=='.';if(open){if(rs<0)rs=x;run++}else{if(run>best){best=run;bs=rs}run=0;rs=-1}}
+   if(best<9)continue;
+   const a=bs+2,b=bs+best-3;
+   if(keep.some(q=>Math.abs(q[1]-y)<=1&&q[0]>=a-2&&q[0]<=b+2))continue;
+   pick={y,a,b};break}
+  if(!pick)continue;used.push(pick.y);const y=pick.y,a=pick.a,b=pick.b;
+  L.movers.push({t:'saw',st:1,ax:a*TS+12,ay:y*TS+12,bx:b*TS+12,by:y*TS+12,sp:(4+k*0.6)*TS,ph:k*0.31,x:a*TS+12,y:y*TS+12})}} // st: a storm saw
 // LOADING BEAT (owner: "add a loading screen when you go to a level or mode, just a couple seconds, so it's kinda
 // silent for a second, and the silence will do the blending"). Going INTO a level or a mode from a menu: the menu music
 // fades out, a short quiet loading card, then the level's own song starts clean. A restart from Pause, a respawn and
@@ -7297,6 +7311,50 @@ function drawParts(arr,cull){for(const q of arr){if(cull&&(q.x<cull[0]||q.x>cull
   case'pop':ctx.globalAlpha=a*0.85;ctx.lineWidth=0.6+2.6*a;ctx.beginPath();ctx.arc(q.x,q.y,q.s+(1-a)*24,0,7);ctx.stroke();break;
   case'conf':case'snow':case'leaf':case'note':case'bolt':case'ghost':case'glow':case'shard':case'spark2':case'cog':case'feather':case'paw':case'orbit':case'drop':case'rune':case'ribbon':case'splash':case'umbra':
   case'flag':case'bat':case'die':case'zzz':case'clover':case'moth':case'nebula':case'lotus':case'chain':case'spiral':case'flare':case'jelly':case'cane':trShape(q,q.x,q.y,s,q.ml-q.l);break;default:ctx.fillRect(q.x-s/2,q.y-s/2,s,s)}}ctx.globalAlpha=1}
+// ---- HUD-SAFE FRAMING ----
+// Owner: "a level was upside down and the escape door was hidden behind the pause and restart buttons". UPSIDE DOWN (and
+// MIRRORED, and a few plain levels) put the exit, a key or a chest in a corner the HUD sits on: the pause and restart keys
+// (top right), the HUD row along the top, the Power-Ups pill (Story). The camera stops at the level's top edge, so under
+// the HUD is where the thing stayed. camHead(L) = how many px ABOVE the level's own top the camera may scroll: worked out
+// once per level from where the things you need land on the screen when the square stands at them (the game's own camera,
+// x as it is clamped) - the exit, a key, the chests, the start, flags and gems - against the boxes hopObs keeps Pip's
+// bubble off. A level shorter than the screen may ride up by that much (never down) from its centre; a tall one gets it as
+// extra headroom. An UPSIDE DOWN level always gets CAM_FLIP: everything you play on hugs its top edge. Nothing for
+// Endless (its own tower). smk/hudaudit.js proves, for every level and every modifier, that nothing you need is left under
+// the HUD. The keys themselves are untouched, so they stay as big as they were.
+const CAM_PAD=6,CAM_FLIP=66,CAM_MAX=150,CAM_LOOK=30;
+function camHudBoxes(){const k=[[0,0,VW,HOP_TOP],[RB.x-RB.r-10,PB.y-PB.r-10,PB.x+PB.r+10,PB.y+PB.r+10]];
+ if(G&&G.mode=='story')k.push([CARD_PILL.x,CARD_PILL.y,CARD_PILL.x+CARD_PILL.w,CARD_PILL.y+CARD_PILL.h]);return k}
+function camHead(L){if(L._hr!=null)return L._hr;
+ if(!G||G.mode=='endless'||G.mode=='daily'||(L.rise&&L.rise.endless))return 0;
+ const lw=L.W*TS,lh=L.H*TS,base=lh<=VH?(lh-VH)/2:0,boxes=camHudBoxes();let hr=L.vf?CAM_FLIP:0;
+ const o=[]; // [x,y,w,h], world px, of everything that has to clear the HUD
+ if(L.exit&&L.exit.y>0)o.push([L.exit.x*TS,L.exit.y*TS-12,TS,TS+12]);
+ if(L.key)o.push([L.key.x-14,L.key.y-16,28,32]);
+ for(const c of L.chests||[])o.push([c.x-16,c.y-20,32,34]);
+ for(const c of L.checks||[])o.push([c.x*TS,c.y*TS-14,TS,TS+14]);
+ for(const g of L.gems||[])o.push([g.x-11,g.y-13,22,26]);
+ o.push([L.start.x*TS+4,L.vf?L.start.y*TS:L.start.y*TS+TS-16,16,16]);
+ for(const r of o){const cx=r[0]+r[2]/2,sx=lw<=VW?cx+(VW-lw)/2:cx-clamp(cx-VW/2,0,lw-VW); // across the screen, standing at it
+  for(const b of boxes)if(sx+r[2]/2+CAM_LOOK>b[0]&&sx-r[2]/2-CAM_LOOK<b[2])hr=Math.max(hr,b[3]+CAM_PAD-(r[1]-base))}
+ return L._hr=Math.min(CAM_MAX,Math.max(0,Math.ceil(hr)))}
+// ...and the same thing while you play. The headroom only opens the range: a camera that follows the square up to a door lags
+// behind it (it eases, ~10% a frame), so on the last jump the door could still sit behind the keys for a quarter of a
+// second (smk/hardbeat.js watches every frame of a winning run). So the TARGET itself is lifted whenever the exit, a key you
+// have not taken or a chest you have not opened is on screen under the HUD, by what it takes to clear it - but never below the
+// headroom (lo) and never so far that the square's feet go lower than CAM_FEET px from the bottom.
+const CAM_FEET=70;
+function camLift(L,tx,ty,lo,py){let need=0;const boxes=camHudBoxes(),o=[];
+ // (a door still shut in front of the exit - a key or chests not taken yet - means the exit is not what you are heading for)
+ if(L.exit&&L.exit.y>0&&!((L.key&&!L.key.got)||(L.hasDoor&&!G.keyGot)))o.push([L.exit.x*TS,L.exit.y*TS-12,TS,TS+12]);
+ if(L.key&&!L.key.got)o.push([L.key.x-14,L.key.y-16,28,32]);
+ for(const c of L.chests||[])if(!c.got)o.push([c.x-16,c.y-20,32,34]);
+ let room=1e9; // ...and the lift never pushes another thing you need down into the phone's home bar
+ for(const r of o){const sy=r[1]-ty;if(sy+r[3]>0&&sy<VH)room=Math.min(room,VH-34-(sy+r[3]))}
+ for(const r of o){const sx=r[0]-tx,sy=r[1]-ty;if(sx+r[2]<=0||sx>=VW||sy+r[3]<=0)continue; // off to a side, or still above the top of the screen: not under anything
+  for(const b of boxes)if(sx+r[2]>b[0]&&sx<b[2])need=Math.max(need,b[3]+CAM_PAD-sy)}
+ need=Math.min(need,Math.max(0,room));if(need<=0)return ty;
+ return Math.max(lo,ty-need,Math.min(ty,py+16-(VH-CAM_FEET)))}
 function updCam(dt,snap){const L=G.L,p=G.player;const lw=L.W*TS,lh=L.H*TS;
  // look-ahead follows where the square is actually GOING (its last step's travel), not p.vx: on a moving platform or a
  // belt p.vx is relative, so a rider standing still on a 290px/s ferry got no look-ahead and slid ~44px off-centre.
@@ -7305,8 +7363,11 @@ function updCam(dt,snap){const L=G.L,p=G.player;const lw=L.W*TS,lh=L.H*TS;
  const ia=clamp(G.acc/DT,0,1),ix=p.px!=null?lerp(p.px,p.x,ia):p.x,iy=p.py!=null?lerp(p.py,p.y,ia):p.y; // interpolated, matches drawWorld
  let tx=ix+8-VW/2+G.look,ty=iy+8-VH/2+G.lookY;
  // headroom above the level top when the exit sits near it (e.g. THE TOP), so the door isn't hidden under the HUD
- const hr=(L.exit&&L.exit.y>0&&L.exit.y<6)?72:0;
- tx=lw<=VW?(lw-VW)/2:clamp(tx,0,lw-VW);ty=lh<=VH?(lh-VH)/2:clamp(ty,-hr,lh-VH);
+ const hr=Math.max((L.exit&&L.exit.y>0&&L.exit.y<6)?72:0,camHead(L));
+ // a level shorter than the screen sits centred, but with headroom the camera may ride up (never down) from there, so what
+ // you need can scroll out from under the HUD (see HUD-SAFE FRAMING); with no headroom this is the centre, as always
+ tx=lw<=VW?(lw-VW)/2:clamp(tx,0,lw-VW);ty=lh<=VH?clamp(ty,(lh-VH)/2-hr,(lh-VH)/2):clamp(ty,-hr,lh-VH);
+ if(G.mode!='endless'&&G.mode!='daily'&&!(L.rise&&L.rise.endless))ty=camLift(L,tx,ty,lh<=VH?(lh-VH)/2-hr:-hr,iy);
  if(snap){G.cam.x=tx;G.cam.y=ty}else{const k=1-Math.pow(0.0015,dt);G.cam.x+=(tx-G.cam.x)*k;G.cam.y+=(ty-G.cam.y)*k}}
 
 // ================= PROGRESS =================
