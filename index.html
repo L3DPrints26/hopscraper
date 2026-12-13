@@ -16521,13 +16521,9 @@ SCREENS.wmap={
    button('tab'+w,x0+w*(tw+TG),10,tw,50,'',{disabled:!ok,bg:on?wt.top:mixh('#ffffff',wt.top,0.2),col:wt.top,acc:ok?wt.acc:null,draw:(bw,bh)=>wmTabDraw(WMT,w,bw,bh)})}
   this.cardDraw()},
  // THE CARD for the stop you picked
- cardDraw(){const C=WM_CARD,i=this.card,d=LEVELS[i],ok=unlocked(i,'story'),th=WORLDS[0],PW=150,px=C.x+C.w-PW-18,L=C.x+WM_PV.w+36,R=px-16;
+ cardDraw(){const C=WM_CARD,i=this.card,d=LEVELS[i],ok=unlocked(i,'story'),th=WORLDS[0],PW=150,px=C.x+C.w-PW-18,L=C.x+30,R=px-16;
   uiPanel(C.x,C.y,C.w,C.h,{r:18,rim:th.acc});
-  const vx=C.x+14,vy=C.y+12;ctx.save();rr(vx,vy,WM_PV.w,WM_PV.h,12);ctx.clip();
-  if(ok)ctx.drawImage(wmPrev(i),vx,vy,WM_PV.w,WM_PV.h);
-  else{const gr=ctx.createLinearGradient(0,vy,0,vy+WM_PV.h);gr.addColorStop(0,'#cfd6ee');gr.addColorStop(1,'#eef1fb');ctx.fillStyle=gr;ctx.fillRect(vx,vy,WM_PV.w,WM_PV.h);
-   const P=wmPack(),im=P&&P.im.fog_c;if(im)ctx.drawImage(im,vx+WM_PV.w/2-90,vy+WM_PV.h/2-42,180,84);uiIcon('lock',vx+WM_PV.w/2,vy+WM_PV.h/2,16)}
-  ctx.restore();ctx.strokeStyle=INK;ctx.lineWidth=3;rr(vx,vy,WM_PV.w,WM_PV.h,12);ctx.stroke();
+  // (owner: no level picture on the card, the map itself says where you are)
   const y1=C.y+30,y2=C.y+66,y3=C.y+100;
   if(!ok){const pv=prevOf(i);uiIcon('lock',L+11,y1+1,11);txt(lvLabel(i)+'  Locked',L+30,y1,24,'#ffffff','left');
    txt(pv>=0?'Beat '+lvLabel(pv)+' first.':'Beat the level before it.',L,y2,16,'#d8d5ea','left',false);
