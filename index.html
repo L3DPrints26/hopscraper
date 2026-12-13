@@ -33,7 +33,7 @@ canvas{touch-action:none;-webkit-touch-callout:none;position:absolute;left:50%;t
 <script src="art/art.js"></script>
 <script>
 'use strict';
-const BUILD='20261213-203640'; // change this on every upload so open copies show "Update ready"
+const BUILD='20261213-203945'; // change this on every upload so open copies show "Update ready"
 // Where the Settings > Send Feedback button goes. Leave FEEDBACK_URL empty to email FEEDBACK_EMAIL instead;
 // paste a Google Form link into FEEDBACK_URL and it wins. Either way the build number rides along (see openFeedback).
 // DEV MODE. Ships FALSE. Flip to true during development and the PIN row reappears in Settings (PIN 5852).
@@ -12061,7 +12061,68 @@ function titlePlatSpr(){const sn=HOLI.look,key='titlePlats'+(sn?'S':'');let s=SP
   if(sn)snowLip(g,cx-pw/2-2,cx+pw/2+2,py,12);else{g.fillStyle=shade(th.top,1.1);for(let x=cx-pw/2+6;x<cx+pw/2;x+=13){const hh=5+((x*7)%6);g.beginPath();g.moveTo(x,py);g.lineTo(x+3,py-hh);g.lineTo(x+6,py);g.fill()}}}
  SPR.set(key,cvs);return cvs}
 function titleBaseY(x){const gx=x/VW;let bi=0,bd=1e9;for(let k=0;k<TITLE_TPX.length;k++){const d=Math.abs(gx-TITLE_TPX[k]);if(d<bd){bd=d;bi=k}}return(VH-TITLE_GH)-TITLE_TPH[bi]}
-const TITLE_HOP_DUR=0.62;function titlePP(i,n){const p=2*(n-1);if(p<=0)return 0;i=((i%p)+p)%p;return i<n?i:p-i}
+// ---- THE TITLE SQUARE'S HOP (SCREENS.title) ----
+// One clock, one pure function. titleHop(T) says where the square is, how squashed he is, where his eyes point and how he leans,
+// T seconds after the title opened. Nothing is stepped or remembered from frame to frame, so 30, 60 and 120 fps see the same square
+// at the same moment, and nothing can drift apart: the path, the arcs, the squash, the eyes, the idle breath and the turn are all
+// read off this one timeline (a drawing, so no Math.random). The timeline is one TRIP over the hurdles, rest to rest, then a TURN
+// (breathe, look over his shoulder, swing round); the trip back is the same trip mirrored.
+//  - the arcs are real parabolas (one gravity per hop) with a short stance on every hurdle, so he lands, gives, and pushes off
+//  - horizontal speed is steady in the air and only changes on the ground (it dips while he is planted): no jumps in speed anywhere
+//  - squash and stretch are keys on the same clock: crouch before the push, stretch while rising, flat at the top (the hang),
+//    stretch again falling, squash on landing, a little spring
+//  - at the ends he steps down: a braking landing, one small hop, a landing that settles, then the turn, then the mirror of that going out
+let THOP=null;
+function titleHopBuild(){
+ const S=u=>{u=u<0?0:u>1?1:u;return u*u*(3-2*u)}, // smoothstep: zero slope at both ends, so every join is smooth
+  H=TITLE_TPH,va=72,vb=202,vc=278,AB=27,AE=16,DIP=.7, // flight speeds (px/s): small hops, bigger hops, cruise; AB = how far he clears a hurdle in the cruise, AE = at the ends (the hops get lower as he slows)
+  // [S, secs, height, speed in, speed out, role] on the ground / [F, secs, height from, height to, clearance, speed] in the air (heights above the ground line)
+  seg=[['S',.36,H[0],0,va,'go0'],['F',.30,H[0],H[0],11,va],
+   ['S',.30,H[0],va,vb,'go'],['F',.46,H[0],H[1],AE,vb],
+   ['S',.28,H[1],vb,vc,'go'],['F',.46,H[1],H[2],AB,vc],
+   ['S',.26,H[2],vc,vc,'go'],['F',.46,H[2],H[3],AB,vc],
+   ['S',.28,H[3],vc,vb,'go'],['F',.46,H[3],H[4],AE,vb],
+   ['S',.30,H[4],vb,va,'brake'],['F',.30,H[4],H[4],11,va],
+   ['S',.64,H[4],va,0,'rest']],
+  T0=[];let t=0;for(const s of seg){T0.push(t);t+=s[1]}
+ const TB=t,TR=[.12,.30,.10,.26],TT=TB+TR[0]+TR[1]+TR[2]+TR[3],N=Math.ceil(TB/.002),dt=TB/N,tab=new Float64Array(N+1);
+ // the path: x is the integral of the speed. Flights are straight, stances ease between their two speeds and slow while planted.
+ const vAt=tt=>{let i=0;while(i<seg.length-1&&tt>=T0[i]+seg[i][1])i++;const s=seg[i],u=tt-T0[i];if(s[0]=='F')return s[5];
+  const r=s[5],w=r=='go0'?S((u-.1)/.26):r=='rest'?S(u/.26):S(u/s[1]),dip=r=='go0'||r=='rest'?0:DIP*Math.pow(Math.sin(Math.PI*u/s[1]),2);
+  return lerp(s[3],s[4],w)*(1-dip)};
+ let x=0;for(let i=0;i<=N;i++){tab[i]=x;x+=vAt((i+.5)*dt)*dt}
+ // the keyed tracks: a value at chosen times, smoothstep between them
+ const sy=[],rot=[],ly=[],fl={};
+ seg.forEach((s,i)=>{const t0=T0[i],d=s[1];
+  if(s[0]=='F'){const h0=s[2],h1=s[3],M=Math.max(h0,h1)+s[4],a=Math.sqrt(M-h0),b=Math.sqrt(M-h1),g=2*(a+b)*(a+b)/(d*d),ta=d*a/(a+b),q=clamp(s[4]/AB,.4,1); // a parabola through both ends
+   fl[i]={g,ta,M};sy.push([t0,1+.19*q],[t0+ta,1],[t0+d,1+.11*q]);rot.push([t0,-.085*q],[t0+ta,0],[t0+d,.085*q]);ly.push([t0,-.55*q],[t0+ta,0],[t0+d,.5*q])} // takeoff stretch, flat at the top, stretch again coming down
+  else{const r=s[5],k=(u,y,o,l,e)=>{sy.push([t0+u,y,e]);rot.push([t0+u,o]);ly.push([t0+u,l])},
+    // the landing squash is an ease-OUT sized to how fast he came down: the top of his head keeps its speed through the touch-down
+    // and slows to a stop at the bottom of the squash, instead of stopping dead (the feet stop on the ground, as feet do)
+    pf=fl[i-1],vl=pf?pf.g*(seg[i-1][1]-pf.ta):1,hit=(lo)=>clamp(2*(sy[sy.length-1][1]-lo)*40/vl,.05,r=='go'?.5*d:.15);
+   if(r=='go0'){k(0,1,0,0);k(.2,.72,.05,.3)} // a crouch from standing (the push-off key is the flight's first)
+   else if(r=='rest'){k(hit(.78),.78,-.1,.4,'o');k(.25,1.05,0,.2);k(.40,.985,0,0);k(.52,1.008,0,0);k(d,1,0,0)} // squash, a little spring, settle
+   else if(r=='brake')k(hit(.76),.76,-.11,.1,'o'),k(.2,.97,0,0); // leans back on the skid
+   else k(hit(.74),.74,0,.1,'o'),k(.62*d,.95,0,0),k(.82*d,.87,0,-.1)}}); // land, squash, give, crouch, push
+ const K=(k,tt)=>{if(tt<=k[0][0])return k[0][1];let lo=0,hi=k.length-1;if(tt>=k[hi][0])return k[hi][1];
+  while(hi-lo>1){const m=(lo+hi)>>1;if(k[m][0]<=tt)lo=m;else hi=m}const u=(tt-k[lo][0])/(k[hi][0]-k[lo][0]);return lerp(k[lo][1],k[hi][1],k[hi][2]=='o'?1-(1-u)*(1-u):S(u))};
+ return{S,K,seg,T0,TB,TR,TT,TL:2*TT,fl,sy,rot,ly,tab,N,dt,X0:(VW-tab[N])/2}}
+const TITLE_LEAD=.45;
+// how high the ground is under x: a hurdle's top (a short smooth edge, so a shadow slides off it rather than popping), else 0
+function titleSurf(x){let h=0;for(let i=0;i<TITLE_TPX.length;i++){const w=1-clamp((Math.abs(x-TITLE_TPX[i]*VW)-39)/8,0,1);h=Math.max(h,TITLE_TPH[i]*w*w*(3-2*w))}return h}
+// the pose T seconds after the title opened. rm = Reduce Flashing & Motion: smaller arcs, a third of the squash, no lean.
+function titleHop(T,rm){const B=THOP||(THOP=titleHopBuild()),L=B.TL,lap=((T%L)+L)%L,back=lap>=B.TT,tt=back?lap-B.TT:lap,m=back?-1:1,seg=B.seg;
+ let i=0;while(i<seg.length-1&&tt>=B.T0[i]+seg[i][1])i++;
+ const s=seg[i],u=Math.min(tt-B.T0[i],s[1]);let hgt=s[2],base=s[2],air=s[0]=='F';
+ if(air){const f=B.fl[i];base=lerp(s[2],s[3],u/s[1]);hgt=f.M-.5*f.g*(u-f.ta)*(u-f.ta);if(rm)hgt=base+(hgt-base)*.6}
+ let sy=B.K(B.sy,tt),rot=B.K(B.rot,tt),ly=B.K(B.ly,tt),look=1,face=1,narrow=1;
+ if(tt>=B.TB){ // at rest after the trip: breathe, look over his shoulder (the eyes go first), then swing round
+  const tr0=B.TB+B.TR[0],tr1=tr0+B.TR[1],tr2=tr1+B.TR[2],tr3=tr2+B.TR[3],w=B.S((tt-tr2)/B.TR[3]);
+  look=tt<tr0?1:tt>tr1?-1:1-2*B.S((tt-tr0)/B.TR[1]);face=w<.5?1:-1;narrow=1-.22*Math.sin(Math.PI*w);
+  sy+=.02*Math.sin(6.2832*tt/1.1)*Math.min(1,(tt-B.TB)/.25)*clamp((tr3-tt)/.12,0,1)} // (the breath fades in and out, so it never meets a squash or a hop)
+ if(rm){sy=1+(sy-1)*.35;rot=0;ly=0;narrow=1-(1-narrow)*.35}
+ const f=Math.min(tt,B.TB)/B.dt,j=Math.min(B.N-1,Math.floor(f)),xr=B.X0+lerp(B.tab[j],B.tab[j+1],f-j),sx=Math.pow(sy,-.8)*narrow;
+ return{x:back?VW-xr:xr,y:VH-TITLE_GH-hgt,sx,sy,lx:m*look,ly,face:m*face,rot:m*rot,air}} // (air: only the test reads it)
 const TITLE_PAD=40,TITLE_BY=100;
 function titleWordBase(){let s=SPR.get('titleWordBase');if(s)return s;
  const word='HOPSCRAPER';const mc=document.createElement('canvas').getContext('2d');mc.font=`bold 88px ${DFONT}`;
@@ -12089,9 +12150,9 @@ function drawTitleWord(t,yy){if(window.ART&&ART.logo(t,(yy==null?205:yy)+28,null
  const sg=g.createLinearGradient(sweepX-50,0,sweepX+50,0);sg.addColorStop(0,'rgba(255,255,255,0)');sg.addColorStop(0.5,'rgba(255,255,255,.6)');sg.addColorStop(1,'rgba(255,255,255,0)');
  g.fillStyle=sg;g.fillRect(0,0,W,H);g.restore();
  ctx.drawImage(TITLE_SCRATCH,VW/2-W/2,Y+Math.sin(t*1.6)*6)}
-SCREENS.title={enter(){musicPlay(0);this.t=0;this.pt=gtime;const hp=gtime/TITLE_HOP_DUR;this.hopIdx=Math.floor(hp);this.peaked=(hp-this.hopIdx)>=0.5;this.sx=1;this.sy=1;this.dir=1},
+SCREENS.title={enter(){musicPlay(0);this.t=0;this.t0=gtime+TITLE_LEAD}, // (the hop clock reads -TITLE_LEAD as the screen opens: he is already finishing his turn at the left end, and crouches as it hits 0)
  update(dt){this.t+=dt;if(this.t>0.4&&(pressed.ANY||mouse.click))go('menu')},
- draw(){const t=gtime,fdt=clamp(t-this.pt,0,0.05);this.pt=t;
+ draw(){const t=gtime;
   drawBG(WORLDS[0],t*24,Math.sin(t*0.12)*50,t);
   if(HOLI.look){holiSnow(60,t*24,0,true);xmasTop()} // the holiday look: snow falling on the title (HOLIDAY SEASON), the garland (HOLIDAY DECOR)
   drawTitleWord(t);
@@ -12099,18 +12160,10 @@ SCREENS.title={enter(){musicPlay(0);this.t=0;this.pt=gtime;const hp=gtime/TITLE_
   if(HOLI.look)xmasTitle(); // Christmas along the ground (HOLIDAY DECOR): the ground goes over their feet
   const gs=titleGroundSpr();ctx.drawImage(gs,0,VH-gs.height);
   const ps=titlePlatSpr();ctx.drawImage(ps,0,(VH-TITLE_GH)-ps.height);
-  // continuous hop: one parabolic arc per platform-to-platform trip, ping-ponging across the platform list, x and y driven by the same phase u so they can never fall out of sync
-  const N=TITLE_TPX.length,hp=t/TITLE_HOP_DUR,hopIdx=Math.floor(hp),u=hp-hopIdx,
-   fi=titlePP(hopIdx,N),ti=titlePP(hopIdx+1,N),
-   fx=TITLE_TPX[fi]*VW,txp=TITLE_TPX[ti]*VW,fy=(VH-TITLE_GH)-TITLE_TPH[fi],tyy=(VH-TITLE_GH)-TITLE_TPH[ti],
-   arcH=40,hopUp=arcH*4*u*(1-u),px=lerp(fx,txp,u),groundY=lerp(fy,tyy,u)-hopUp;
-  if(hopIdx!==this.hopIdx){this.hopIdx=hopIdx;this.peaked=false;this.sx=1.3;this.sy=0.74}
-  if(!this.peaked&&u>=0.5){this.peaked=true;this.sx=0.8;this.sy=1.2}
-  this.sx+=(1-this.sx)*Math.min(1,fdt*10);this.sy+=(1-this.sy)*Math.min(1,fdt*10);
-  if(txp!==fx)this.dir=txp>=fx?1:-1;
-  const shFrac=hopUp/arcH;
-  ctx.save();ctx.globalAlpha=0.25*(1-shFrac*0.6);ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(px,lerp(fy,tyy,u)+4,22*(1-shFrac*0.3),7,0,0,7);ctx.fill();ctx.restore();
-  drawSq(px,groundY,40,t,{face:this.dir,lx:this.dir,sy:this.sy,sx:this.sx});
+  // the hop (see THE TITLE SQUARE'S HOP): his place, squash, eyes and lean all come from one function of the clock, so they can never fall out of step
+  const P=titleHop(t-(this.t0||0),RM()),gy=VH-TITLE_GH-titleSurf(P.x),up=clamp((gy-P.y)/48,0,1); // (his shadow is on whatever is under him: the hurdle, or the ground in the gap)
+  ctx.save();ctx.globalAlpha=0.25*(1-up*0.6);ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(P.x,gy+4,22*(1-up*0.3),7,0,0,7);ctx.fill();ctx.restore();
+  drawSq(P.x,P.y-20*P.sx*Math.abs(Math.sin(P.rot)),40,t,{face:P.face,lx:P.lx,ly:P.ly,sx:P.sx,sy:P.sy,rot:P.rot}); // (a leaning box rests on its low corner)
   // (second pass) the prompt pops in a beat after the screen opens, with one overshoot, then pulses as before
   const pulse=0.5+0.5*Math.sin(t*3.2),pi=RM()?1:eob((this.t-0.3)/0.32),pscale=(1+pulse*0.05)*pi;
   if(pi>0){ctx.save();ctx.translate(VW/2,478);ctx.scale(pscale,pscale);chip(-150,-24,300,48,{fill:'rgba(43,36,80,.9)'});
