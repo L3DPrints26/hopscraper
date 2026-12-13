@@ -33,7 +33,7 @@ canvas{touch-action:none;-webkit-touch-callout:none;position:absolute;left:50%;t
 <script src="art/art.js"></script>
 <script>
 'use strict';
-const BUILD='20261213-215954'; // change this on every upload so open copies show "Update ready"
+const BUILD='20261213-223805'; // change this on every upload so open copies show "Update ready"
 // Where the Settings > Send Feedback button goes. Leave FEEDBACK_URL empty to email FEEDBACK_EMAIL instead;
 // paste a Google Form link into FEEDBACK_URL and it wins. Either way the build number rides along (see openFeedback).
 // DEV MODE. Ships FALSE. Flip to true during development and the PIN row reappears in Settings (PIN 5852).
@@ -5130,7 +5130,7 @@ function genEndless(seed,rows,opt){rows=rows||END_OH;const st=endStream(seed,opt
  while(st.y>off+14){const c=endChunk(st,off+14);for(const q of c.r)r.push([q[0],q[1],q[2]-off,q[3],q[4]]);
   for(const q of c.m){const k=q.slice();k[2]-=off;if(k[0]=='saw')k[4]-=off;if(k[2]>0)m.push(k)}
   if(c.x)for(const q of c.x)xs.push([q[0],q[1]-off,q[2],q[3]]);for(const q of c.g)if(q[1]-off>0)g.push([q[0],q[1]-off])}
- const def={wd:0,n:'Endless',W:24,H:rows,r,m,g,s:[11,rows-4],e:[11,-1],rise:{d:3,v:0.8,endless:1},t:0,draws:st.draws};if(st.v==3)def.x=xs;return def}
+ const def={wd:0,n:'Endless',W:24,H:rows,r,m,g,s:[11,rows-4],e:[11,-1],rise:{d:3,v:0.8,endless:1},t:0,draws:st.draws};if(st.v==3){def.x=xs;def.rise.gen=3}return def}
 
 // ================= GENERATOR v2: DESIGNED PIECES =================
 // Owner (2026-11-28): "things are out of place, doesnt seem like its meant too be there, doesnt seem like its getting
@@ -5315,16 +5315,19 @@ function endChunk2(st,yMin){const R=st.R,W=24,H=st.H,r=st.r,m=[],g=[],cand=[];
  st.tail=st.tail.concat(out).filter(q=>q[2]<=st.y+END_SEAM);
  return{r:out,m,g,lo}}
 
-// ================= GENERATOR v3: SEALED ROOMS =================
+// ================= GENERATOR v3: A TOWER OF FLOORS =================
 // Owner (2026-12-12), on Endless: "you can kinda just scale up the walls ... you have some parts that look like levels,
 // but you can easily get past them by scaling up the wall, so why not force the player to go through them and not be
 // able to scale long walls anymore?" v2's pieces stood in an open shaft, so a wall-climber simply went round every one.
-// v3 seals the tower. ALL the rock is solid, and what is left is a stack of LEGS: a room with a floor, side walls and a
-// CEILING one row thick (END_LAY). The only way up out of a leg is its exit GAP in that ceiling, at the far end of whatever the leg
-// is about (a saw lane, a lava bridge, a laser curtain, a bounce pad, a wall-jump chimney ...), and the next leg's floor
-// IS that ceiling, so the climb zig-zags up through one gap after another and there is no wall you can climb round
-// anything on. A PIECE (the 13 v2 ones, now rooms) is one to three legs. Wall bouncing stays the heart of it: the chimney
-// is a bounded shaft with a ceiling on top and its exit round a corner, never a wall the whole tower tall.
+// Then, on the first v3 (rooms of every size carved out of one dark brick mass): "smtg abt it being enclosed looks weird".
+// So v3 is ONE tower, drawn as a building: the shell (the two outer walls) is the same width all the way up, and inside it the
+// tower is a stack of FLOORS. A floor is the whole width of the tower, open air from wall to wall (the world's backdrop shows
+// through all of it), with a slab across the whole width for its ceiling (one row, END_LAY) that is also the next floor's
+// floor, and the way up is a HATCH cut in that slab at the far end of the floor's challenge (a saw lane, a lava bridge, a
+// laser curtain ...). Every challenge fills the floor from slab to slab, so there is nothing to climb round, and a wall you
+// scale is only ever one floor high. The two tall challenges, the wall-jump chimney and the bounce pad, are a TUBE standing
+// on the floor: two pillars up to the ceiling with a door under the near one, the hatch at the top, so the hatch can only
+// be reached through the tube. A PIECE (the 13 v2 ones, now floors) is one to three floors; Wall bouncing stays the heart of it.
 // A leg is built in the same local frame as a v2 piece (entry gap on the left, everything runs right, mir flips it), and
 // everything below is measured in HEIGHTS above the leg's floor surface F (a tile row F-s has its top at height s).
 // Unchanged from v2: the picker and its measured success rates, the lava budget, the vocab rule (Endless builds only what
@@ -5337,116 +5340,146 @@ function endChunk2(st,yMin){const R=st.R,W=24,H=st.H,r=st.r,m=[],g=[],cand=[];
 // update that carries v3 is released: pick the climbWeek() of the first Monday (UTC) by which everybody has had the
 // update, exactly as END_V2_WEEK was picked. The far-future value here means "not yet": nobody's Weekly changes.
 const END_V3_WEEK=999999; // PLACEHOLDER (far future = the Weekly stays on v2). Set when the update with v3 ships; the owner decides.
-const END_LAY=1; // rows of rock between one room's cavity and the next one's floor
+const END_LAY=1; // rows of slab between one floor's air and the next one's floor
+// v3's lava: the same lava as ever (same clock, same height term, same 18-tile leash and the same cap) times this scale, by height.
+// v3's floors climb slower than v2's pieces (every floor ends in a hatch to jump up through, and a fall lands on the floor below, not in
+// the lava), so above ~600 m v2's lava made a v3 tower much harder: the human bot finished about half as many 1000+ m stretches. The
+// scale is 1 up to 300 m, then these values by metre (measured with smk/hbot.js bands, each band set so a 50 m stretch is finished about as
+// often as in v2: it is not a smooth curve because the rooms the picker likes differ from band to band). The Weekly (v2) and every
+// other mode never read it (L.rise.gen is only set on a v3 tower).
+const END3_LK=[[0,1],[300,1],[600,0.78],[800,0.74],[1000,0.84],[1500,0.76],[2500,0.74]];
+function endLavaK3(h){const A=END3_LK;if(!(h>0))return A[0][1];for(let i=1;i<A.length;i++)if(h<A[i][0]){const a=A[i-1],b=A[i];return a[1]+(b[1]-a[1])*(h-a[0])/(b[0]-a[0])}return A[A.length-1][1]}
+// v3's TARGET: the success of one room (the human bot, by metres) the picker aims at. v2's END_TGT is for v2's pieces (about
+// 5 to a 50 m stretch, each ending in a drop onto the next); v3's rooms are fewer and taller and the bot got through a v3 tower
+// far more often at 600 to 1500 m than a v2 one, so from 600 m this curve sits lower (tuned so a 50 m stretch is finished about
+// as often as in v2: see smk/hbot.js bands).
+const END_TGT3=[[0,.995],[100,.975],[300,.905],[600,.865],[1000,.76],[1500,.73],[2500,.72],[5000,.68]];
+function endTarget3(h){const A=END_TGT3;if(!(h>0))return A[0][1];for(let i=1;i<A.length;i++)if(h<A[i][0]){const a=A[i-1],b=A[i];return a[1]+(b[1]-a[1])*(h-a[0])/(b[0]-a[0])}return A[A.length-1][1]}
 function endTurn(ge,R){const m=(ge[0]+ge[1])/2;return m>11.5?true:m<11.5?false:R()<0.5}
 // A leg's context. st.F = the floor surface row, st.eg = the entry gap (global columns [a,b]); everything the pieces draw
 // is in LOCAL columns with the entry gap on the left (mir flips it on the way out). legs/xits record what was built.
-function endRc(st,R,r,m,cand,mir,cl,t){
+function endRc(st,R,r,m,cand,mir,cl,t,nm){
  const fl=ch=>!mir?ch:ch=='C'?'c':ch=='c'?'C':ch=='<'?'>':ch=='>'?'<':ch,gx=x=>mir?23-x:x;
  const c={R,t,cl,F:st.F,ge:st.eg.slice(),legs:[],xits:[],cg:[],ri:(a,b)=>a+Math.floor(R()*(b-a+1))};
- const setE=()=>{c.e0=mir?23-c.ge[1]:c.ge[0];c.e1=mir?23-c.ge[0]:c.ge[1];c.A=c.e1+1;c.X0=Math.max(1,c.e0-1)};setE();
+ const setE=()=>{c.e0=mir?23-c.ge[1]:c.ge[0];c.e1=mir?23-c.ge[0]:c.ge[1];c.A=c.e1+1;c.X0=1};setE();
  c.turn=()=>{mir=endTurn(c.ge,R);setE()};
- c.rect=(ch,x,y,w,h)=>{h=h||1;if(x<1){w+=x-1;x=1}if(x+w>23)w=23-x;if(w>0&&h>0)r.push([fl(ch),mir?24-x-w:x,y,w,h])};
+ c.wdv=nm?END_P3[nm].wd(t):null; // (columns right of the entry gap the piece needs: a flush hatch may only shift the contents as far as the wall)
+ c.sh=0; // columns the floor's contents are shifted right so its hatch ends flush against the wall (see leg)
+ c.rect=(ch,x,y,w,h)=>{h=h||1;x+=c.sh;if(x<1){w+=x-1;x=1}if(x+w>23)w=23-x;if(w>0&&h>0)r.push([fl(ch),mir?24-x-w:x,y,w,h])};
  c.air=(x,w,h0,h1)=>c.rect('.',x,c.F-h1,w,h1-h0);                  // carve air over heights h0..h1
  c.blk=(x,w,h0,h1,ch)=>c.rect(ch||'#',x,c.F-h1,w,h1-h0);            // solid over heights h0..h1
  c.pl=(x,w,s,ch)=>c.rect(ch||'=',x,c.F-s,w,1);                      // a one-row platform whose top is at height s
  c.hz=(ch,x,w,s,n)=>c.rect(ch,x,c.F-s-(n||1),w,n||1);               // hazard tiles standing on height s
- c.gem=(x,s)=>cand.push([gx(x),c.F-s-1]);
- c.saw=(ax,bx,s,sp)=>m.push(['saw',gx(ax),c.F-s-1,gx(bx),c.F-s-1,sp,R()]);
- c.orb=(cx,row,rr,n,sp)=>m.push(['orb',gx(cx),row,rr,n,mir?-sp:sp]);
- c.gate=(xa,xb,h0,h1,soft)=>c.cg.push([xa,xb,h0,h1,soft?1:0]);       // the part of the leg that IS its challenge (smk/cheese.js); soft = held by the physics (spiked walls, a no-jump zone), not by the rock
- // one leg: fill the band with rock, carve the cavity, draw the contents, cut the exit gap in the ceiling. o: x1 (right end
- // of the cavity), h (rows of air), gx/gw (the gap), optional x0, cav() (an odd-shaped cavity), body() (the contents)
- c.leg=o=>{const F=c.F,h=o.h,x0=o.x0==null?c.X0:o.x0;c.cg=[];
-  c.rect('#',1,F-h-END_LAY,22,h+END_LAY);
-  if(o.cav)o.cav();else c.rect('.',x0,F-h,o.x1-x0+1,h);
-  if(o.body)o.body();
-  c.rect('.',o.gx,F-h-END_LAY,o.gw,END_LAY);
-  const gl=(a,b)=>mir?[23-b,23-a]:[a,b],g2=gl(o.gx,o.gx+o.gw-1);
-  c.legs.push({F,h,mir,e:gl(c.e0,c.e1),x:gl(x0,o.x1),g:g2,gates:c.cg.map(q=>{const k=gl(q[0],q[1]);return[k[0],k[1],q[2],q[3],q[4]]})});
+ c.gem=(x,s)=>cand.push([gx(x+c.sh),c.F-s-1]);
+ c.saw=(ax,bx,s,sp)=>m.push(['saw',gx(ax+c.sh),c.F-s-1,gx(bx+c.sh),c.F-s-1,sp,R()]);
+ c.orb=(cx,row,rr,n,sp)=>m.push(['orb',gx(cx+c.sh),row,rr,n,mir?-sp:sp]);
+ c.gate=(xa,xb,h0,h1,soft)=>c.cg.push([xa+c.sh,xb+c.sh,h0,h1,soft?1:0]);       // the part of the leg that IS its challenge (smk/cheese.js); soft = held by the physics (spiked walls, a no-jump zone), not by the rock
+ // one leg = one FLOOR of the tower: the whole width is open air (the world's backdrop shows through all of it), the ceiling is a
+ // slab across the whole width (it is also the next floor's floor), and the exit is a hatch cut in that slab. o: h (rows of air),
+ // gx/gw (the hatch), body() (what is on the floor)
+ // (a hatch that would leave a strip of 1-6 columns of floor between it and the wall - a dead end - is pushed flush against the wall, and
+ // everything on the floor goes with it)
+ c.leg=o=>{const F=c.F,h=o.h,r1=o.gx+o.gw-1,cap=c.wdv==null?99:22-(c.e1+c.wdv),sh=r1>=16&&r1<22?Math.max(0,Math.min(22-r1,cap)):0;c.cg=[];c.sh=0;
+  c.rect('#',1,F-h-END_LAY,22,END_LAY);
+  c.sh=sh;if(o.body)o.body();c.sh=0;
+  c.rect('.',o.gx+sh,F-h-END_LAY,o.gw,END_LAY);
+  const gl=(a,b)=>mir?[23-b,23-a]:[a,b],g2=gl(o.gx+sh,o.gx+sh+o.gw-1);
+  c.legs.push({F,h,mir,e:gl(c.e0,c.e1),x:[1,22],g:g2,gates:c.cg.map(q=>{const k=gl(q[0],q[1]);return[k[0],k[1],q[2],q[3],q[4]]})});
   c.xits.push([g2[0],F-h-END_LAY,o.gw,END_LAY]);c.F=F-h-END_LAY;c.ge=g2;setE()};
  return c}
-// THE PIECES. Same names, tiers and vocab as v2's. wd(t) = how many columns right of the entry gap it needs (the picker
-// only offers what fits); every leg ends with its exit gap in a ceiling END_LAY row thick, reached from the floor by one
-// double jump (rise h+1 <= 5) or from a ledge / bank under it, so no single jump is more than ~5 tiles. f(c,t) builds tier t.
+// THE PIECES. Same names, tiers and vocab as v2's. wd(t) = how many columns right of the entry gap the contents need (the picker
+// only offers what fits); every floor ends with its hatch in a ceiling END_LAY row thick, reached from the floor by one double
+// jump (rise h+1 <= 5..7) or from a ledge / bank under it. A floor's CHALLENGE (its gate) always spans the floor from slab to slab,
+// so nothing can be gone round; the tall rooms (chimney, pad) put the way up inside a tube of pillars that is shut at the top
+// except for the hatch. f(c,t) builds tier t.
 const END_P3={
- // the very first room: the whole width, you start in the middle, the exit is at one end
- start:{min:0,need:[],wd:()=>0,f(c){c.leg({x0:1,x1:22,h:5,gx:19,gw:4,body(){c.pl(6,5,2);c.gem(8,2);c.gate(12,15,0,5)}})}},
+ // the very first floor: you start in the middle, the hatch is at one end
+ start:{min:0,need:[],wd:()=>0,f(c){c.leg({h:5,gx:19,gw:4,body(){c.pl(6,5,2);c.gem(8,2);c.gate(12,15,0,5)}})}},
  // a bench with a gem, a ledge, then up: a breath
  rest:{min:0,need:['thin'],wd:()=>8,f(c){const A=c.A,X1=c.e1+8,gw=4,gx=X1-gw+1;
-  c.leg({x1:X1,h:4,gx,gw,body(){c.pl(A,3,2);c.gem(A+1,2);c.pl(gx-1,gw+1,2);c.gate(A,A+2,0,4)}})}},
- // a gap to jump up through: 2-3 little rooms, narrower gaps and taller hops per tier
+  c.leg({h:4,gx,gw,body(){c.pl(A,3,2);c.gem(A+1,2);c.pl(gx-1,gw+1,2);c.gate(A,A+2,0,4)}})}},
+ // a hatch to jump up through: 2-3 little floors, narrower hatches and taller hops per tier
  stairs:{min:0,need:['thin'],wd:t=>[6,6,6,7][t],f(c,t){const n=c.ri(2,3),gi=c.ri(0,n-1),gw=[4,4,3,3][t],h=[5,6,7,7][t];
   for(let i=0;i<n;i++){if(i)c.turn();const X1=Math.min(22,c.e1+[6,6,6,7][t]),gx=X1-gw+1;
-   c.leg({x1:X1,h,gx,gw,body(){if(i==gi)c.gem(gx-2,1);c.gate(c.X0,X1,h-1,h)}})}}},
- // a strip of spikes on the floor, then a step up onto a block under the gap: hop the spikes, land on the block (from tier 2
+   c.leg({h,gx,gw,body(){if(i==gi)c.gem(gx-2,1);const sh=c.sh;c.sh=0;c.gate(1,22,h-1,h);c.sh=sh}})}}},
+ // a strip of spikes on the floor, then a step up onto a block under the hatch: hop the spikes, land on the block (from tier 2
  // spikes hang from the ceiling over the strip too, so the hop has to be low; tier 3 has a wide strip)
  spikes:{min:0,need:['spike','thin'],wd:t=>4+[2,2,3,4][t]+[4,4,3,3][t],f(c,t){const A=c.A,sw=[2,2,3,4][t],gw=[4,4,3,3][t],h=[7,7,8,8][t],bx=A+3+sw,gx=bx+1,X1=gx+gw-1;
-  c.leg({x1:X1,h,gx,gw,body(){c.hz('^',A+3,sw,0);if(t>=2)c.hz('v',A+3,sw,h-1);c.gem(A+3+(sw>>1),1);c.blk(bx,X1-bx+1,0,2);c.gate(A+3,A+2+sw,0,h)}})}},
- // a blade running back and forth along the floor between you and the gap; faster per tier, and from tier 2 a second one coming the other way
- sawrun:{min:25,need:['saw','thin'],wd:t=>[6,7,8,8][t]+[4,4,3,3][t]+3,f(c,t){const A=c.A,L=[6,7,8,8][t],gw=[4,4,3,3][t],xa=A+2,xb=xa+L-1,gx=xb+2,X1=gx+gw-1;
-  c.leg({x1:X1,h:[7,7,7,6][t],gx,gw,body(){c.saw(xa,xb,0,[3.4,4.2,5,5.6][t]);if(t>=2)c.saw(xb,xa,0,[3.4,4.2,5,5.6][t]);c.gem(xa+(L>>1),2);c.blk(gx,gw,0,2);c.gate(xa,xb,0,[7,7,7,6][t])}})}},
+  c.leg({h,gx,gw,body(){c.hz('^',A+3,sw,0);if(t>=2)c.hz('v',A+3,sw,h-1);c.gem(A+3+(sw>>1),1);c.blk(bx,X1-bx+1,0,2);c.gate(A+3,A+2+sw,0,h)}})}},
+ // a blade running back and forth along the floor between you and the hatch; faster per tier, and from tier 2 a second one coming the other way
+ sawrun:{min:25,need:['saw','thin'],wd:t=>[6,7,8,8][t]+[4,4,3,3][t]+3,f(c,t){const A=c.A,L=[6,7,8,8][t],gw=[4,4,3,3][t],xa=A+2,xb=xa+L-1,gx=xb+2;
+  c.leg({h:[7,7,7,6][t],gx,gw,body(){c.saw(xa,xb,0,[3.4,4.2,5,5.6][t]);if(t>=2)c.saw(xb,xa,0,[3.4,4.2,5,5.6][t]);c.gem(xa+(L>>1),2);c.blk(gx,gw,0,2);c.gate(xa,xb,0,[7,7,7,6][t])}})}},
  // a belt carries you to a pit, then the jump; from tier 2 the belt runs against you and the pit has spikes
- belt:{min:30,need:['belt','thin'],wd:t=>[5,6,6,6][t]+[3,4,4,6][t]+[4,4,3,3][t]+2,f(c,t){const A=c.A,Lb=[5,6,6,6][t],g=[3,4,4,6][t],lw=[4,4,3,3][t],dr=[0,1,1,1][t],h=[7,8,8,8][t],bx=A+2,tx=bx+Lb,lx=tx+g,X1=lx+lw-1;
-  c.leg({x1:X1,h,gx:lx,gw:lw,body(){c.blk(bx,Lb,0,1);c.rect(t>=2?'c':'C',bx,c.F-2,Lb,1);if(t>=2)c.hz('^',tx,g,0);c.blk(lx,lw,0,2+dr);c.gem(tx+(g>>1),3);c.gate(tx,tx+g-1,0,h)}})}},
- // a bridge of crumbling blocks over a lava pool, under a low roof; tier 2 has cracks in it, tier 3 wider ones
- crumble:{min:60,need:['crumble','lava','thin'],wd:t=>[6,8,10,12][t]+[4,3,3,3][t]+3,f(c,t){const A=c.A,Lq=[6,8,10,12][t],hw=[0,0,1,2][t],gw=[4,3,3,3][t],px=A+3,gx=px+Lq,X1=gx+gw-1;
-  c.leg({x1:X1,h:8,gx,gw,body(){c.blk(A+1,2,0,2);c.rect('~',px,c.F-1,Lq,1);
+ belt:{min:30,need:['belt','thin'],wd:t=>[5,6,6,6][t]+[3,4,4,6][t]+[4,4,3,3][t]+2,f(c,t){const A=c.A,Lb=[5,6,6,6][t],g=[3,4,4,6][t],lw=[4,4,3,3][t],dr=[0,1,1,1][t],h=[7,8,8,8][t],bx=A+2,tx=bx+Lb,lx=tx+g;
+  c.leg({h,gx:lx,gw:lw,body(){c.blk(bx,Lb,0,1);c.rect(t>=2?'c':'C',bx,c.F-2,Lb,1);if(t>=2)c.hz('^',tx,g,0);c.blk(lx,lw,0,2+dr);c.gem(tx+(g>>1),3);c.gate(tx,tx+g-1,0,h)}})}},
+ // a bridge of crumbling blocks over a lava pool; tier 2 has cracks in it, tier 3 wider ones
+ crumble:{min:60,need:['crumble','lava','thin'],wd:t=>[6,8,10,12][t]+[4,3,3,3][t]+3,f(c,t){const A=c.A,Lq=[6,8,10,12][t],hw=[0,0,1,2][t],gw=[4,3,3,3][t],px=A+3,gx=px+Lq;
+  c.leg({h:8,gx,gw,body(){c.blk(A+1,2,0,2);c.rect('~',px,c.F-1,Lq,1);
    for(let i=0;i<Lq;){if(hw&&i%4==2){i+=hw;continue}let j=i;while(j<Lq&&!(hw&&j%4==2))j++;c.rect('X',px+i,c.F-2,j-i,1);i=j}
    c.blk(gx,gw,0,2);c.gem(px+(Lq>>1),3);c.gate(px,px+Lq-1,0,8)}})}},
- // steps through laser curtains that run wall to wall; tier 2 a second curtain out of step, tier 3 a split one
- lasers:{min:70,need:['laser','thin'],wd:t=>t<2?10:9,f(c,t){const A=c.A,gw=[4,4,3,3][t],two=t>=2,h=two?13:9,l1=c.R()<0.5?'l':'L',l2=l1=='l'?'L':'l',gx=two?A+1:A+6,X1=two?A+8:gx+gw-1,X0=c.X0;
-  c.leg({x1:X1,h,gx,gw,body(){c.pl(A+1,4,3);c.gem(A+2,3);c.rect(l1,X0,c.F-6,X1-X0+1,1);
-   if(t>=3){const sx=c.ri(X0+3,X1-3);if(c.R()<0.5)c.rect(l2,X0,c.F-6,sx-X0,1);else c.rect(l2,sx,c.F-6,X1-sx+1,1)}
-   c.gate(X0,X1,5,6);
-   if(two){c.pl(A+5,4,7);c.rect(l2,X0,c.F-10,X1-X0+1,1);c.pl(gx-1,gw+1,11);c.gate(X0,X1,9,10)}else c.pl(gx-1,gw+1,7)}})}},
+ // laser curtains that run wall to wall with a ledge either side; tier 2 a second curtain out of step, tier 3 a split one
+ lasers:{min:70,need:['laser','thin'],wd:t=>t<2?10:9,f(c,t){const A=c.A,gw=[4,4,3,3][t],two=t>=2,h=two?13:9,l1=c.R()<0.5?'l':'L',l2=l1=='l'?'L':'l',gx=two?A+1:A+6;
+  c.leg({h,gx,gw,body(){const sh=c.sh;c.pl(A+1,4,3);c.gem(A+2,3);
+   c.sh=0; // (the curtains and their gates run wall to wall: they do not move with the floor's contents)
+   c.rect(l1,1,c.F-6,22,1);
+   if(t>=3){const sx=c.ri(5,18);if(c.R()<0.5)c.rect(l2,1,c.F-6,sx-1,1);else c.rect(l2,sx,c.F-6,23-sx,1)}
+   c.gate(1,22,5,6);
+   if(two){c.rect(l2,1,c.F-10,22,1);c.gate(1,22,9,10)}
+   c.sh=sh;
+   if(two){c.pl(A+5,4,7);c.pl(gx-1,gw+1,11)}else c.pl(gx-1,gw+1,7)}})}},
  // islands in a lava pool, banks either side
- lavahop:{min:150,need:['lava','thin'],wd:t=>2*[3,2,2,2][t]+3*[2,2,3,3][t]+[4,4,3,3][t]+4,f(c,t){const A=c.A,iw=[3,2,2,2][t],g=[2,2,3,3][t],gw=[4,4,3,3][t],Lp=2*iw+3*g,px=A+4,gx=px+Lp,X1=gx+gw-1;
-  c.leg({x1:X1,h:8,gx,gw,body(){c.blk(A+1,3,0,2);c.blk(px,Lp,0,1);c.rect('~',px,c.F-2,Lp,1);
+ lavahop:{min:150,need:['lava','thin'],wd:t=>2*[3,2,2,2][t]+3*[2,2,3,3][t]+[4,4,3,3][t]+4,f(c,t){const A=c.A,iw=[3,2,2,2][t],g=[2,2,3,3][t],gw=[4,4,3,3][t],Lp=2*iw+3*g,px=A+4,gx=px+Lp;
+  c.leg({h:8,gx,gw,body(){c.blk(A+1,3,0,2);c.blk(px,Lp,0,1);c.rect('~',px,c.F-2,Lp,1);
    for(let i=0;i<2;i++){const ix=px+g+i*(iw+g);c.rect('#',ix,c.F-2,iw,1);if(i==0)c.gem(ix+(iw>>1),3)}
    c.blk(gx,gw,0,2);c.gate(px,px+Lp-1,0,8)}})}},
- // a gap in the ceiling with a blade sliding back and forth inside it: go when it is at the far end
- sawgate:{min:110,need:['saw','thin'],wd:t=>6+[5,4,4,3][t],f(c,t){const A=c.A,gw=[5,4,4,3][t],h=7,gx=A+6,X1=gx+gw-1;
-  c.leg({x1:X1,h,gx,gw,body(){c.pl(gx-1,gw+1,2);if(t>=2&&gx-4>=A+1)c.hz('v',A+1,gx-4-A,h-1);
+ // a hatch with a blade sliding back and forth inside it: go when it is at the far end
+ sawgate:{min:110,need:['saw','thin'],wd:t=>6+[5,4,4,3][t],f(c,t){const A=c.A,gw=[5,4,4,3][t],h=7,gx=A+6;
+  c.leg({h,gx,gw,body(){c.pl(gx-1,gw+1,2);if(t>=2&&gx-4>=A+1)c.hz('v',A+1,gx-4-A,h-1);
    if(t>=1)c.saw(gx,gx+gw-1,h,[0,1.6,2,2.4][t]);c.gem(gx+(gw>>1),h+1);c.gate(A+2,A+3,0,h)}})}},
- // a bounce pad (on a low block, spikes before it from tier 2) under the gap in a tall chamber whose walls are lined with spikes
- // from 3 rows up: nothing in there can be scaled and a wall kick + two air jumps tops out ~13 rows, short of the gap (the
- // pad's flight and an air jump reach it), so the pad is the only way. Ride it up through the gap and steer onto the floor above
- pad:{min:140,need:['pad','thin'],wd:t=>t>=2?9:7,f(c,t){const A=c.A,px=A+(t>=2?5:3),gw=4,gx=px-1,X1=gx+gw-1,X0=c.X0,h=[15,15,16,16][t];
-  c.leg({x1:X1,h,gx,gw,body(){if(t>=2)c.hz('^',A+1,2,0);c.blk(px-1,3,0,2);c.hz('B',px,1,2);c.gem(px+1,Math.floor(h/2));
-   c.rect('>',X0,c.F-(h-1),1,h-4);c.rect('<',X1,c.F-(h-1),1,h-4);c.gate(px,px,0,3,1)}})}},
- // a narrow chimney to wall-jump up (notches on alternate walls; from tier 2 wall spikes), capped by the ceiling: the exit is
- // round the corner at the top, over a low passage
- shaft:{min:180,need:['thin'],wd:t=>[9,9,8,8][t],f(c,t){const A=c.A,iw=[4,4,3,3][t],h=[11,13,14,16][t],nsp=[3,3,4,4][t],nw=t<2?2:1,cs=A+1,ce=cs+iw-1,X1=ce+4,gw=3,gx=X1-gw+1,F=c.F,mid=Math.floor(h/2);
-  c.leg({x1:X1,h,gx,gw,cav(){c.air(c.X0,ce-c.X0+1,0,3);c.air(cs,iw,0,h);c.air(ce+1,X1-ce,h-3,h)},body(){
-   let side=0;for(let s=4;s<=h-4;s+=nsp){if(side==0)c.pl(cs,nw,s,'#');else c.pl(ce-nw+1,nw,s,'#');
-    if((t>=3||(t==2&&side==0))&&s+2<=h-3)c.rect(side==0?'<':'>',side==0?ce:cs,F-s-2,1,1);side^=1}
+ // a bounce pad (on a low block) at the foot of a TUBE: a pillar floor to ceiling on the far side and one on the near side with a door under it (3 rows), spikes down their inner faces, the
+ // hatch at the top of the tube. Nothing in there can be scaled, and the rest of the floor can't get to the hatch (the tube is
+ // shut but for its foot), so the pad is the way: ride it up the middle and through the hatch (narrower hatch, a little higher, per tier)
+ pad:{min:140,need:['pad','thin'],wd:()=>13,f(c,t){const A=c.A,tx=A+2,px=tx+4,gw=4,gx=px-1,h=[14,15,15,15][t],mid=Math.floor(h/2);
+  c.leg({h,gx,gw,body(){c.blk(tx-1,1,3,h);c.blk(tx+10,1,0,h);c.rect('>',tx,c.F-(h-1),1,h-3);c.rect('<',tx+9,c.F-(h-1),1,h-3);
+   c.blk(px-1,3,0,2);c.hz('B',px,1,2);c.gem(px+1,mid);c.gate(tx,tx+9,mid-1,mid+1);c.gate(px,px,0,3,1)}})}},
+ // a narrow chimney to wall-jump up (notches on alternate walls; at tier 3 wall spikes, on every fourth notch: tier 2 had them too, and tier 3 on every other one, and the
+ // human bot at either skill lost about a third of its climbs there to them, more than in any other room): a TUBE of two pillars, a door under the near one, up to the
+ // ceiling with the hatch at its top, so the way up is the chimney and nothing else
+ shaft:{min:180,need:['thin'],wd:t=>3+[4,4,3,4][t],f(c,t){const A=c.A,iw=[4,4,3,4][t],h=[11,13,14,16][t],nsp=[3,3,4,4][t],nw=t<2?2:1,cs=A+2,ce=cs+iw-1,F=c.F,mid=Math.floor(h/2);
+  c.leg({h,gx:cs,gw:iw,body(){c.blk(cs-1,1,3,h);c.blk(ce+1,1,0,h);
+   let side=0,sk=0;for(let s=4;s<=h-4;s+=nsp){if(side==0)c.pl(cs,nw,s,'#');else c.pl(ce-nw+1,nw,s,'#');
+    if(side==0)sk++;
+    if(t>=3&&side==0&&sk%2==1&&s+2<=h-3)c.rect(side==0?'<':'>',side==0?ce:cs,F-s-2,1,1);side^=1}
    c.gem(cs+(iw>>1),mid);c.gate(cs,ce,mid-1,mid+1)}})}},
- // a saw ring spinning across the corridor (only once you've met one)
- orb:{min:250,need:['orb','thin'],wd:t=>2*[2,2,2,3][t]+[4,4,3,3][t]+6,f(c,t){const A=c.A,rr=[2,2,2,3][t],gw=[4,4,3,3][t],h=t<3?6:8,cx=A+3+rr,gx=cx+rr+3,X1=gx+gw-1;
-  c.leg({x1:X1,h,gx,gw,body(){c.orb(cx,c.F-Math.ceil(h/2),rr,[2,2,3,3][t],[1,1.25,1.5,1.8][t]*(c.R()<0.5?-1:1));c.gem(gx+(gw>>1),2);c.pl(gx-1,gw+1,3);c.gate(cx-rr,cx+rr,0,h)}})}},
- // a no-jump zone over the floor with a pad in it (the zone is taller than a ground jump, and air and wall jumps do not work in it):
- // only the pad gets you out, up through the gap above it, and nothing in there can be climbed
- nojump:{min:350,need:['nojump','pad','thin'],wd:t=>7,f(c,t){const A=c.A,px=A+2+c.ri(0,1),nh=[5,5,5,6][t],gw=[4,4,3,3][t],h=[11,12,13,14][t],gx=px-1,X1=gx+gw-1;
-  c.leg({x1:X1,h,gx,gw,body(){c.rect('N',c.X0,c.F-nh,X1-c.X0+1,nh);c.hz('B',px,1,0);c.gem(px+1,Math.floor(h/2));c.gate(px,px,0,1,1)}})}}};
+ // a saw ring spinning across the floor (only once you've met one)
+ orb:{min:250,need:['orb','thin'],wd:t=>2*[2,2,2,3][t]+[4,4,3,3][t]+6,f(c,t){const A=c.A,rr=[2,2,2,3][t],gw=[4,4,3,3][t],h=t<3?6:8,cx=A+3+rr,gx=cx+rr+3;
+  c.leg({h,gx,gw,body(){c.orb(cx,c.F-Math.ceil(h/2),rr,[2,2,3,3][t],[1,1.25,1.5,1.8][t]*(c.R()<0.5?-1:1));c.gem(gx+(gw>>1),2);c.pl(gx-1,gw+1,3);c.gate(cx-rr,cx+rr,0,h)}})}},
+ // a no-jump zone across the whole floor, taller than a ground jump (air and wall jumps do not work in it), with a pad in it: only the
+ // pad gets you out, up to the hatch above it. Its first two rows are clear: the jump that brings you up through the hatch below finishes
+ // there (with the zone right on the slab, the last air jump of that climb was refused and the climb could not be made reliably)
+ nojump:{min:350,need:['nojump','pad','thin'],wd:()=>7,f(c,t){const A=c.A,px=A+2+c.ri(0,1),nh=[5,5,5,6][t],gw=4,h=[11,12,12,13][t],gx=px-1;
+  c.leg({h,gx,gw,body(){c.rect('N',1,c.F-nh-2,22,nh);c.hz('B',px,1,0);c.gem(px+1,Math.floor(h/2));c.gate(px,px,0,1,1)}})}}};
 const END_PN3=Object.keys(END_P3).filter(k=>k!='start');
-// the v3 measured tables, made the way v2's were: `HB_LAT2=1 HB_GEN=3 node smk/hbot.js pat 6 2` at 300 m and again with HB_H=1200
-// (24 attempts per cell), success halved between the two heights, capped .99 and made non-increasing along the tiers; PRATE
-// is the climb rate at 1200 m (m/s), PRISE the rows a room usually climbs. Rooms are bigger than v2's pieces (a ceiling to get
-// through at the end of each), so these are NOT v2's numbers: every v3 room is slower per row than its v2 piece.
-const END3_PSR={rest:[0.99,0.99,0.989,0.989],stairs:[0.99,0.989,0.989,0.987],spikes:[0.816,0.705,0.705,0.705],sawrun:[0.99,0.933,0.923,0.6],belt:[0.949,0.917,0.917,0.7],crumble:[0.958,0.958,0.667,0.667],lasers:[0.896,0.757,0.478,0.458],lavahop:[0.99,0.714,0.714,0.714],sawgate:[0.99,0.85,0.85,0.583],pad:[0.8,0.8,0.78,0.75],shaft:[0.99,0.99,0.689,0.689],orb:[0.667,0.583,0.583,0.417],nojump:[0.99,0.99,0.896,0.896]};
-const END3_PRATE={rest:[1.8,1.6,1.8,1.8],stairs:[2.3,2.7,3.1,3.2],spikes:[1.9,1.9,2.2,2.2],sawrun:[2.2,2.1,1.8,2.2],belt:[2.4,1.9,1.8,1.6],crumble:[2.2,2.1,1.9,2.2],lasers:[1.9,1.9,2.3,2.1],lavahop:[2.1,1.8,1.7,1.6],sawgate:[2.5,2.1,2.1,2.4],pad:[4.1,3.9,3.9,4.3],shaft:[2.5,2.6,2.5,2.3],orb:[1.5,1.6,2,2.1],nojump:[3.8,4.2,4.1,4.4]};
-const END3_PRISE={rest:[5,5,5,5],stairs:[14,16,20,21],spikes:[8,8,9,9],sawrun:[8,8,8,7],belt:[8,9,9,9],crumble:[9,9,9,9],lasers:[10,10,14,14],lavahop:[9,9,9,9],sawgate:[8,8,8,8],pad:[16,16,17,17],shaft:[12,14,15,17],orb:[7,7,7,9],nojump:[12,13,14,15]};
+// the v3 measured tables: `HB_LAT2=1 HB_GEN=3 node smk/hbot.js insitu <towers> <metres>` plays every room of real towers from the state a climber
+// arrives in (HB_MIN=1000 keeps only the rooms above 1000 m). PRATE is the climb rate in m/s and PRISE the rows a room usually climbs. Rooms are
+// bigger than v2's pieces (a ceiling to get through at the end of each), so these are NOT v2's numbers: every v3 room is slower per row than its v2 piece.
+// END3_PSR: the human bot's success per room in towers up to about 800 m; END3_PSRH: the same from 1000 m up (real towers, lava and all;
+// no value = not enough rooms of that kind were picked up there, so END3_PSR stands). endPsr3 blends the two from 500 to 1200 m.
+const END3_PSR={rest:[0.98,0.98,0.98,0.98],stairs:[0.99,0.99,0.99,0.989],spikes:[0.804,0.75,0.75,0.705],sawrun:[0.928,0.928,0.78,0.6],belt:[0.99,0.99,0.99,0.7],crumble:[0.99,0.99,0.667,0.667],lasers:[0.933,0.875,0.478,0.458],lavahop:[0.99,0.714,0.714,0.714],sawgate:[0.99,0.787,0.777,0.583],pad:[0.861,0.889,0.75,0.75],shaft:[0.99,0.99,0.97,0.88],orb:[0.667,0.583,0.583,0.417],nojump:[0.99,0.99,0.99,0.949]};
+const END3_PSRH={rest:[0.99,null,null,null],stairs:[0.986,0.99,0.99,0.99],spikes:[0.94,0.881,0.99,0.847],sawrun:[0.99,0.99,0.907,null],belt:[0.905,0.95,0.952,0.958],crumble:[null,null,null,0.667],lasers:[0.92,0.85,null,null],lavahop:[null,0.825,null,null],sawgate:[0.982,0.608,0.595,null],pad:[0.861,0.889,0.667,0.75],shaft:[0.99,0.99,0.97,0.88],orb:[null,null,null,null],nojump:[0.99,0.99,0.99,0.877]};
+const END3_PRATE={rest:[2.1,1.6,1.8,2.1],stairs:[2.5,2.5,3.2,3.1],spikes:[2.1,2.2,2.4,2.1],sawrun:[2.2,1.7,1.6,2.2],belt:[2.1,1.8,1.6,1.6],crumble:[2.1,2.2,1.9,2.2],lasers:[1.7,1.8,2.3,2.1],lavahop:[2.1,1.6,1.7,1.6],sawgate:[2.3,2.1,2,2.4],pad:[3.1,3.3,3.4,3.3],shaft:[2.9,2.7,2.4,2.7],orb:[1.5,1.6,2,2.1],nojump:[3.6,3.8,4.2,4]};
+const END3_PRISE={rest:[5,5,5,5],stairs:[15,16,19,20],spikes:[8,8,9,9],sawrun:[8,8,8,7],belt:[8,9,9,9],crumble:[9,9,9,9],lasers:[10,10,14,14],lavahop:[9,9,9,9],sawgate:[8,8,8,8],pad:[15,16,16,16],shaft:[12,14,15,17],orb:[7,7,7,9],nojump:[12,13,13,14]};
+const endPsr3=(nm,t,cl)=>{const a=END3_PSR[nm][t],b=END3_PSRH[nm][t];if(b==null)return a;return a+(b-a)*Math.max(0,Math.min(1,(cl-500)/700))};
 const endKeep3=(st,nm,t,vl)=>{const r=END3_PRISE[nm][t];return Math.min(18,st.lb+r-vl*r/(0.85*END3_PRATE[nm][t]))},endPace3=b=>b<6?0.02:b<11?0.2:b<14?0.5:1; // (v2's endPace, a little stricter: the rooms climb slower, so the lava budget is spent faster)
 // v2's picker, over the rooms, and only what fits in the columns left of the entry gap
 // (the pace weight: quick rooms common, slow ones the occasional long one - and from 500 m, where the lava is quick, much more so)
-function endPick3(st,R,cl,e1){const vl=endLavaV(cl),fits=(nm,t)=>e1+END_P3[nm].wd(t)<=22,
+function endPick3(st,R,cl,e1){const vl=endLavaV(cl)*endLavaK3(cl),fits=(nm,t)=>e1+END_P3[nm].wd(t)<=22,
  can=nm=>{const P=END_P3[nm];if(cl<P.min)return 0;for(const k of P.need)if(!st.voc.has(k))return 0;return 1};
- if(st.k>=st.nextRest&&cl>40){st.nextRest=st.k+6+Math.floor(R()*5);const b=R()<0.6?'rest':'stairs';if(endKeep3(st,b,0,vl)>=9&&fits(b,0))return[b,0];
-  let best=fits('stairs',0)?'stairs':'rest',bk=endKeep3(st,best,0,vl);for(const nm of['pad','shaft'])if(can(nm)&&fits(nm,0)&&endKeep3(st,nm,0,vl)>bk){best=nm;bk=endKeep3(st,nm,0,vl)}return[best,0]}
- const T=endTarget(cl),o=[];let tot=0;
+ if(st.k>=st.nextRest&&cl>40){st.nextRest=st.k+6+Math.floor(R()*5);const b=R()<(cl<500?0.25:0.6)?'rest':'stairs';if(endKeep3(st,b,0,vl)>=9&&fits(b,0))return[b,0];
+  let best=fits('stairs',0)?'stairs':'rest',bk=endKeep3(st,best,0,vl);for(const nm of['pad','shaft'])if(can(nm)&&fits(nm,0)&&endPsr3(nm,0,cl)>=0.9&&endKeep3(st,nm,0,vl)>bk){best=nm;bk=endKeep3(st,nm,0,vl)}return[best,0]}
+ const T=endTarget3(cl),o=[];let tot=0;
  for(const nm of END_PN3){if(!can(nm))continue;
-  for(let t=0;t<4;t++){if(!fits(nm,t))continue;const sr=END3_PSR[nm][t];if(sr<T-0.08)continue;let w=Math.exp(-Math.abs(sr-T)/0.03)*endPace3(endKeep3(st,nm,t,vl))*Math.min(cl>=500?2.6:2.4,Math.max(cl>=500?0.1:0.2,Math.pow(END3_PRATE[nm][t]/2.4,cl>=500?2.5:2.2)));if(nm==st.last)w*=0.04;else if(nm==st.last2)w*=0.3;if(nm=='rest')w*=0.15;o.push(nm,t,w);tot+=w}}
+  for(let t=0;t<4;t++){if(!fits(nm,t))continue;const sr=endPsr3(nm,t,cl);if(sr<T-0.08)continue;let w=Math.exp(-Math.abs(sr-T)/0.05)*endPace3(endKeep3(st,nm,t,vl))*Math.min(cl>=500?2.6:3.5,Math.max(cl>=500?0.1:0.05,Math.pow(END3_PRATE[nm][t]/2.4,cl>=500?2.5:4.5)));if(nm==st.last)w*=0.04;else if(nm==st.last2)w*=0.3;if(nm=='rest')w*=0.15;if(nm=='pad')w*=0.05;o.push(nm,t,w);tot+=w}}
  if(!o.length)return[fits('stairs',0)?'stairs':'rest',0];
  let u=R()*tot;for(let i=0;i<o.length;i+=3){u-=o[i+2];if(u<=0)return[o[i],o[i+1]]}return[o[o.length-3],o[o.length-2]]}
 // v2's fairness sweep and gem pass, unchanged, over what the rooms drew
@@ -5471,8 +5504,8 @@ function endChunk3(st,yMin){const R=st.R,H=st.H,r=st.r,m=[],g=[],cand=[],xs=[];
  const y0=st.y;let y=st.y;const yEnd=Math.max(y-END_CHUNK,yMin==null?-Infinity:yMin);
  while(y>yEnd){const cl=H-4-y;let mir,pk;
   if(st.k==0){mir=R()<0.5;pk=['start',0]}else{mir=endTurn(st.eg,R);pk=endPick3(st,R,cl,mir?23-st.eg[0]:st.eg[1])}
-  const c=endRc(st,R,r,m,cand,mir,cl,pk[1]);END_P3[pk[0]].f(c,pk[1]);
-  const rise=st.F-c.F,vl=endLavaV(cl);
+  const c=endRc(st,R,r,m,cand,mir,cl,pk[1],pk[0]);END_P3[pk[0]].f(c,pk[1]);
+  const rise=st.F-c.F,vl=endLavaV(cl)*endLavaK3(cl);
   if(pk[0]!='start')st.lb=Math.min(18,st.lb+rise-vl*Math.max(0,rise)/(0.85*END3_PRATE[pk[0]][pk[1]])); // the lava budget this piece spent (see PACE)
   st.F=c.F;st.eg=c.ge;st.calm=0;st.last2=st.last;st.last=pk[0];st.k++;if(st.log)st.log.push([pk[0],pk[1],cl,y,rise]);
   for(const q of c.xits)xs.push(q);
@@ -5487,7 +5520,7 @@ function endChunk3(st,yMin){const R=st.R,H=st.H,r=st.r,m=[],g=[],cand=[],xs=[];
 // that has not yet scrolled out below it, and the gems already picked up (by tower position, so a rebuild can't
 // bring one back). endBuildWin turns the rows top..top+END_WIN-1 into an ordinary level with buildLevel - every
 // structure the rest of the game reads (L.g, L.cr, L.lo, L.dyn, movers, gems) comes out exactly as for any level.
-function endLevel(seed,opt){const st=endStream(seed,opt),es={st,top:END_GB-END_WIN,rects:[],m:[],g:[],x:[],got:new Set(),start:END_GB-4,shifts:0,rise:{d:3,v:0.8,endless:1}};
+function endLevel(seed,opt){const st=endStream(seed,opt),es={st,top:END_GB-END_WIN,rects:[],m:[],g:[],x:[],got:new Set(),start:END_GB-4,shifts:0,rise:{d:3,v:0.8,endless:1}};if(st.v==3)es.rise.gen=3;
  while(st.y>es.top-END_AHEAD)endPull(es);
  return endBuildWin(es,null,0)}
 function endPull(es){const c=endChunk(es.st);if(c.x)for(const q of c.x)es.x.push(q);for(const q of c.r)es.rects.push(q);for(const q of c.m)es.m.push(q);for(const q of c.g)es.g.push(q)}
@@ -6648,7 +6681,7 @@ function updCrumble(L,dt){for(const c of L.crl){if(c.s==1){c.t-=dt;if(c.t<=0){c.
 function updLava(dt){const L=G.L,p=G.player;if(!L.rise||G.won||!G.moved)return;G.riseT+=dt;if(G.riseT<L.rise.d)return;
  // endless: time on the clock ramps it as before, PLUS the height term (same d curve as every other hazard), both
  // under the one hard cap. See LAVA_MAX/LAVA_HGAIN.
- let v=L.rise.v*G.riseMul;if(L.rise.endless)v=Math.min(LAVA_MAX,L.rise.v+(G.riseT-L.rise.d)*0.013+endDiff(G.height)*LAVA_HGAIN);G.lavaY-=v*TS*dt;
+ let v=L.rise.v*G.riseMul;if(L.rise.endless){v=Math.min(LAVA_MAX,L.rise.v+(G.riseT-L.rise.d)*0.013+endDiff(G.height)*LAVA_HGAIN);if(L.rise.gen==3)v*=endLavaK3(G.height)}G.lavaY-=v*TS*dt;
  if(L.rise.endless&&p&&!p.dead){const cap=p.y+18*TS;if(G.lavaY>cap)G.lavaY=cap;if(G.god&&G.lavaY<p.y+16+4*TS)G.lavaY=p.y+16+4*TS}} // (DEV god mode: never closer than 4 tiles)
 
 function colX(L,p){const y0=Math.floor(p.y/TS),y1=Math.floor((p.y+p.h-0.01)/TS);
@@ -10054,6 +10087,41 @@ function drawExits(L,t){const X=L.xits;if(!X||!X.length)return;const y0=G.cam.y-
   for(let k=0;k<3;k++){const f=rm?(k+0.4)/3:((t*0.8+k/3)%1),cy=py+h+2.7*TS-f*(2.7*TS+h+4),a=Math.sin(Math.PI*Math.min(1,f))*0.95;ctx.globalAlpha=a;
    for(const m of[[7,'rgba(25,12,35,0.8)'],[4,'#ffffff']]){ctx.lineWidth=m[0];ctx.strokeStyle=m[1];ctx.beginPath();ctx.moveTo(cx-10,cy+6);ctx.lineTo(cx,cy-5);ctx.lineTo(cx+10,cy+6);ctx.stroke()}}
   ctx.restore()}}
+// v3's tower, drawn as a building: the shell (the two outer walls, the same width all the way up) gets a clear inner edge, and
+// every floor slab (the rows L.xits are cut in) gets a girder / deck look so the floors read as structure. Drawn over the
+// world's own blocks, never read by physics. END3_STYLE picks the look: 0 steel girders, 1 trim over the world's blocks, 2 concrete decks.
+let END3_STYLE=0;
+function drawTowerFrame(L,t){const X=L.xits;if(!X||!X.length)return;const st=window.END3_STYLE!=null?window.END3_STYLE:END3_STYLE,W=L.W*TS,y0=G.cam.y-2*TS,y1=G.cam.y+VH+2*TS,ya=Math.max(TS,y0),yb=Math.min((L.H-1)*TS,y1);
+ ctx.save();
+ // ---- the shell: a clear inner edge down both sides
+ for(const side of[0,1]){const ex=side?W-TS:TS,d=side?1:-1; // d: which way is "into the wall"
+  let gr=ctx.createLinearGradient(ex,0,ex-d*22,0);gr.addColorStop(0,'rgba(6,4,14,0)');gr.addColorStop(1,'rgba(6,4,14,0)');
+  gr=ctx.createLinearGradient(ex,0,ex-d*(-1)*22,0);gr.addColorStop(0,'rgba(6,4,14,0.42)');gr.addColorStop(1,'rgba(6,4,14,0)');ctx.fillStyle=gr;ctx.fillRect(side?ex-22:ex,ya,22,yb-ya); // shade falling off into the room
+  const sx=side?ex:ex-(st==0?9:st==2?11:4),sw=st==0?9:st==2?11:4;
+  if(st==0){const g2=ctx.createLinearGradient(sx,0,sx+sw,0);g2.addColorStop(0,side?'#aab4c8':'#2c3242');g2.addColorStop(1,side?'#2c3242':'#aab4c8');ctx.fillStyle=g2;ctx.fillRect(sx,ya,sw,yb-ya);
+   ctx.fillStyle='#161a26';for(let y=Math.ceil(ya/48)*48+12;y<yb;y+=48){ctx.beginPath();ctx.arc(sx+sw/2,y,1.7,0,7);ctx.fill()}
+   ctx.fillStyle='rgba(235,240,255,.8)';ctx.fillRect(side?ex:ex-2,ya,2,yb-ya)}
+  else if(st==2){const g2=ctx.createLinearGradient(sx,0,sx+sw,0);g2.addColorStop(0,side?'#9a9184':'#5d564c');g2.addColorStop(1,side?'#5d564c':'#9a9184');ctx.fillStyle=g2;ctx.fillRect(sx,ya,sw,yb-ya);
+   ctx.fillStyle='rgba(20,16,12,.5)';for(let y=Math.ceil(ya/72)*72;y<yb;y+=72)ctx.fillRect(sx,y,sw,2)}
+  else{ctx.fillStyle='rgba(255,255,255,.4)';ctx.fillRect(side?ex:ex-2,ya,2,yb-ya);ctx.fillStyle='rgba(8,5,16,.55)';ctx.fillRect(side?ex+2:ex-5,ya,3,yb-ya)}}
+ // ---- pillars (a 1-wide wall standing free) as steel columns
+ if(st==0){const free=(x,y)=>{const c=tAt(L,x,y);return c!='#'&&c!='c'&&c!='C'};for(let y=Math.max(1,Math.floor(ya/TS));y<Math.min(L.H-1,Math.ceil(yb/TS));y++)for(let x=2;x<L.W-2;x++){if(tAt(L,x,y)!='#'||!free(x-1,y)||!free(x+1,y))continue;const px=x*TS,py=y*TS,g=ctx.createLinearGradient(px,0,px+TS,0);g.addColorStop(0,'#2e3445');g.addColorStop(0.3,'#8590a8');g.addColorStop(0.5,'#a9b4ca');g.addColorStop(1,'#2b3142');ctx.fillStyle=g;ctx.fillRect(px,py,TS,TS);ctx.fillStyle='#171b28';ctx.beginPath();ctx.arc(px+TS/2,py+TS/2,1.6,0,7);ctx.fill()}}
+ // ---- the floor slabs
+ for(const q of X){const py=q[1]*TS;if(py<y0||py>y1||q[1]<2)continue;const hx0=q[0]*TS,hx1=(q[0]+q[2])*TS;
+  for(const seg of[[TS,hx0],[hx1,W-TS]]){const a=seg[0],b=seg[1],w=b-a;if(w<=0)continue;
+   if(st==0){const g=ctx.createLinearGradient(0,py,0,py+TS);g.addColorStop(0,'#b7c1d6');g.addColorStop(0.14,'#7d899f');g.addColorStop(0.5,'#4c566b');g.addColorStop(1,'#2b3142');ctx.fillStyle=g;ctx.fillRect(a,py,w,TS);
+    ctx.fillStyle='rgba(18,22,34,.55)';ctx.fillRect(a,py+TS-3,w,3);ctx.fillStyle='rgba(255,255,255,.55)';ctx.fillRect(a,py,w,2);
+    ctx.fillStyle='#171b28';ctx.strokeStyle='rgba(210,220,240,.35)';ctx.lineWidth=1;for(let x=Math.ceil(a/TS)*TS+12;x<b;x+=TS){ctx.beginPath();ctx.arc(x,py+TS*0.56,1.9,0,7);ctx.fill()}
+    ctx.strokeStyle='rgba(15,18,28,.5)';ctx.lineWidth=1.4;ctx.beginPath();for(let x=Math.ceil(a/(TS*4))*TS*4;x<b;x+=TS*4){ctx.moveTo(x,py+3);ctx.lineTo(x,py+TS-3)}ctx.stroke()}
+   else if(st==2){const g=ctx.createLinearGradient(0,py,0,py+TS);g.addColorStop(0,'#a39a8c');g.addColorStop(0.2,'#898072');g.addColorStop(1,'#5e574c');ctx.fillStyle=g;ctx.fillRect(a,py,w,TS);
+    ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(a,py,w,2);ctx.fillStyle='rgba(25,20,14,.5)';for(let x=Math.ceil(a/(TS*3))*TS*3;x<b;x+=TS*3)ctx.fillRect(x,py+2,2,TS-2)}
+   else{ctx.fillStyle='rgba(255,255,255,.5)';ctx.fillRect(a,py,w,2);ctx.fillStyle='rgba(10,6,18,.6)';ctx.fillRect(a,py+TS-3,w,3);
+    ctx.fillStyle='rgba(10,6,18,.4)';for(let x=Math.ceil(a/(TS*4))*TS*4+TS;x<b-TS;x+=TS*4){ctx.beginPath();ctx.moveTo(x-9,py+TS);ctx.lineTo(x+9,py+TS);ctx.lineTo(x,py+TS+9);ctx.fill()}}
+   // the shadow the slab throws on the floor below
+   const gs=ctx.createLinearGradient(0,py+TS,0,py+TS+14);gs.addColorStop(0,'rgba(6,4,14,.4)');gs.addColorStop(1,'rgba(6,4,14,0)');ctx.fillStyle=gs;ctx.fillRect(a,py+TS,w,14)}
+  // hazard stripe along the hatch's edges (styles 0 and 2)
+  if(st!=1){ctx.save();ctx.beginPath();ctx.rect(Math.max(TS,hx0-TS*0.75),py,hx0-Math.max(TS,hx0-TS*0.75),5);ctx.rect(hx1,py,Math.min(W-TS,hx1+TS*0.75)-hx1,5);ctx.clip();ctx.fillStyle='#f2c230';ctx.fillRect(hx0-TS,py,hx1-hx0+2*TS,5);ctx.fillStyle='#2a2418';for(let x=hx0-TS;x<hx1+TS;x+=10){ctx.beginPath();ctx.moveTo(x,py+5);ctx.lineTo(x+5,py+5);ctx.lineTo(x+10,py);ctx.lineTo(x+5,py);ctx.fill()}ctx.restore()}}
+ ctx.restore()}
 function drawCraterRims(L,th){if(!L.dips||!L.dips.length||th.deco!=6)return;
  for(const d of L.dips){const px0=d.x0*TS,px1=(d.x1+1)*TS,py=d.y*TS;if(px1<G.cam.x-40||px0>G.cam.x+VW+40)continue;
   const bank=x=>{let k=0;while(k<3&&tAt(L,x,d.y-1-k)=='#')k++;return k?py-k*TS:null},lb=bank(d.x0-1),rb=bank(d.x1+1); // each bank's top, if there is one
@@ -10151,7 +10219,7 @@ function drawWorld(){const L=G.L,th=themeOf(),t=G.t,ti=Math.max(0,WORLDS.indexOf
  if(gA>0.02&&QUAL){ctx.save();wzGoldClip(gY,1);drawGoldGlints(L,gtime,x0,x1,y0,y1,Math.round((L.vy0||0)/TS));if(!RM())wzGleam(L,x0,x1,y0,y1,gA);ctx.restore()}
  if(wzo&&WZ.h>WZ_STOPS[3])wzTiles(L,x0,x1,y0,y1); // a glitch's wrong-world blocks, the wireframes
  xmasWalls(); // Endless's outer walls, low down: wreaths and stockings (HOLIDAY DECOR)
- drawCraterRims(L,th);if(L.xits&&L.xits.length)drawExits(L,t);
+ drawCraterRims(L,th);if(L.xits&&L.xits.length){drawTowerFrame(L,t);drawExits(L,t)}
  if(th.deco==6){drawW6Field(L,t);if(QUAL)drawMoonDust(t)} // World 6: vent plumes + well swirls + levitating regolith
  if(QUAL&&th.deco==7){drawGoldGlints(L,t,x0,x1,y0,y1);drawGoldMotes(t)}
  ctx.strokeStyle='rgba(0,0,0,0.18)';ctx.lineWidth=4;ctx.lineCap='round';
