@@ -88,7 +88,7 @@ window.ART = (() => {
   // scene never shows half rendered props next to half code-drawn ones. A.under is the game's hook for the props that
   // stand between World 1's middle and near hills under the snow (see A.bg).
   const XMN = ['ginger', 'tree', 'cane', 'snowman', 'gifts', 'lamp', 'wreath', 'stocking', 'garland', 'bow', 'holly',
-    'orn_r', 'orn_g', 'orn_b', 'bulb_r', 'bulb_y', 'bulb_g', 'bulb_b'];
+    'orn_r', 'orn_g', 'orn_b', 'bulb_r', 'bulb_y', 'bulb_g', 'bulb_b', 'tree2', 'ladder', 'adv', 'ginger2', 'bits'];
   const xmasPack = () => A.on ? pack('xmas', XMN) : null;
   A.xmas = n => { const p = xmasPack(), im = p && p.im[n]; return ok(im) ? im : null; };
   A.xmasReady = () => !!xmasPack();

@@ -266,8 +266,8 @@ function holiSeason(){return HOLI_FORCE!=null?!!HOLI_FORCE:holiDate(new Date())}
 // (forward-only, like the daily rewards: a clock set back opens nothing new), dn = how many today, lv = the Story
 // levels whose present is already open today; nw = holiday items unlocked but not yet seen on the event screen.
 // Anything missing or junk (every save from before the season) repairs to "nothing yet".
-function holiFix(h){const d={n:0,day:0,dn:0,lv:{},nw:{}};if(!h||typeof h!='object'||Array.isArray(h))return d;
- for(const k of['n','day','dn'])d[k]=(typeof h[k]=='number'&&isFinite(h[k])&&h[k]>0)?Math.floor(h[k]):0;
+function holiFix(h){const d={n:0,day:0,dn:0,ad:0,lv:{},nw:{}};if(!h||typeof h!='object'||Array.isArray(h))return d;
+ for(const k of['n','day','dn','ad'])d[k]=(typeof h[k]=='number'&&isFinite(h[k])&&h[k]>0)?Math.floor(h[k]):0;
  if(h.lv&&typeof h.lv=='object')for(const k in h.lv)if(h.lv[k]&&/^\d+$/.test(k))d.lv[k]=1;
  if(h.nw&&typeof h.nw=='object')for(const k in h.nw)if(h.nw[k]&&HOL_ITEMS.some(q=>q[0]==k))d.nw[k]=1;
  return d}
@@ -3006,6 +3006,10 @@ holiReset();
 // drawn before the blocks, so every block, hazard, pickup and the square go over them; only Endless's wall wreaths are
 // drawn over blocks, and those are on the wall outside the tower, where nothing is played.
 const XMD={bow:{w:200,h:146,a:[100,46]},bulb_b:{w:39,h:64,a:[20,2]},bulb_g:{w:39,h:64,a:[20,2]},bulb_r:{w:39,h:64,a:[20,2]},bulb_y:{w:39,h:64,a:[20,2]},cane:{w:192,h:400,a:[124,366]},garland:{w:720,h:319,a:[0,112],pinL:[0,112],pinR:[720,112],pts:[[72,198,0],[216,252,2],[360,270,4],[504,252,1],[648,198,3]]},gifts:{w:420,h:302,a:[210,241]},ginger:{w:560,h:512,a:[280,420]},holly:{w:200,h:77,a:[97,56]},lamp:{w:186,h:560,a:[93,521],glow:[93,116]},orn_b:{w:98,h:120,a:[49,5]},orn_g:{w:98,h:120,a:[49,5]},orn_r:{w:98,h:120,a:[49,5]},snowman:{w:369,h:480,a:[187,433]},stocking:{w:190,h:280,a:[27,12]},tree:{w:434,h:560,a:[217,510],star:[217,59],pts:[[354,446,0],[121,381,3],[107,389,4],[178,388,0],[252,380,1],[311,366,2],[341,349,3],[112,298,1],[160,297,2],[216,292,3],[267,282,4],[299,268,0],[138,208,3],[163,207,4],[198,202,0],[234,195,1],[260,184,2],[273,173,3]]},wreath:{w:323,h:360,a:[161,10]}};
+// THE SECOND ART PACK (art/xmas/xmas2.py -> xmas2.json): the big menu tree (tree2: a = its foot, star, pts, slots = the 25 hooks of the
+// Advent ornaments in day order, lean = where the ladder rests), its ladder (rungs), the 25 ornaments in one atlas (adv), the gingerbread
+// house (ginger2: door and win are real holes, parts = where its pieces come from) and the crumble pieces (bits)
+Object.assign(XMD,{"adv":{"w":640,"h":640,"cell":128,"cols":5,"hook":[64,6],"names":["bauble_r","star","cane","bell","ginger","flake","bauble_b","present","wreath","heart","pinecone","icicle","mint","mitten","drum","stocking","drop","angel","cardinal","snowman","reindeer","lantern","santahat","minifir","glassball"]},"bits":{"w":800,"h":300,"spr":{"tile0":[12,22,73,54,50,50],"tile1":[115,23,72,53,150,50],"tile2":[212,21,73,55,250,50],"chunk0":[308,13,86,77,350,50],"chunk1":[413,18,70,66,450,50],"chunk2":[507,13,83,77,550,50],"chunk3":[616,18,71,66,650,50],"gum_r":[27,128,46,45,50,150],"gum_g":[127,128,46,45,150,150],"gum_y":[227,128,46,45,250,150],"gum_o":[327,128,46,45,350,150],"pep":[424,123,52,54,450,150],"ice0":[525,137,49,29,550,150],"ice1":[633,122,35,49,650,150],"ice2":[25,236,47,33,50,250],"cane_a":[130,214,40,72,150,250],"cane_b":[233,234,60,52,250,250],"crumb0":[335,236,28,25,350,250],"crumb1":[440,237,19,27,450,250],"hcane":[721,83,58,136,770,128.3]}},"ginger2":{"w":592,"h":524,"a":[296,502.6],"door":[244,347,104,151],"win":[86,312,91,84],"roof":[17,72,575,263],"wall":[36,235,556,498],"parts":{"tiles":[[136.8,206.5],[327.8,206.5],[128.4,177.6],[396.6,177.6],[260.2,148.7],[166.2,119.8],[425.8,119.8]],"chunks":[[75.5,442.1],[197.2,437],[400,435],[509.2,435],[202.4,295.7],[400,293.7]],"gums":[[155.6,59.9,0],[212.8,59.9,1],[379.2,59.9,0],[436.4,59.9,1],[296,34.7,0],[67.2,477.3,1],[114,477.3,2],[160.8,477.3,3],[194.1,477.3,0],[397.9,477.3,3],[431.2,477.3,0],[478,477.3,1],[524.8,477.3,2]],"canes":[[223.2,399.7,0],[368.8,399.7,0],[33.9,369.9,0],[558.1,369.9,0]],"ice":[[52.2,261.5],[109.6,271.1],[166.9,264.1],[224.3,265.8],[281.7,273.7],[339,260.7],[396.4,269.7],[453.8,272.2]]}},"ladder":{"w":235,"h":887,"a":[157.4,872.3],"top":[95.8,25.1],"rungs":[[151.2,786.6,49.8],[145.7,710.3,49.8],[140.1,634.1,49.8],[134.6,557.8,49.8],[129,481.6,49.8],[123.5,405.3,49.8],[117.9,329.1,49.8],[112.4,252.8,49.8],[106.8,176.6,49.8],[101.3,100.4,49.8]]},"tree2":{"w":988,"h":1283,"a":[500.7,1208.4],"pts":[[725.8,1113.5,0],[782.8,1106.9,1],[808.2,1096.6,2],[824.9,1083.6,3],[871.8,1073.8,4],[867.9,1060.9,0],[143.3,967.9,0],[140.4,974.3,1],[186.1,977,2],[235.6,979.2,3],[257.8,984.9,4],[318,982.9,0],[372.9,981.7,1],[418.7,983.6,2],[478.1,976.2,3],[535.4,972.1,4],[585.3,967,0],[631.4,956.3,1],[689,950.3,2],[717.2,936.9,3],[754.5,924.2,4],[780.3,912.1,0],[786.6,897.3,1],[224.5,805.7,3],[257.9,809.3,4],[289.9,812,0],[343.7,811.2,1],[389.2,811.8,2],[447.2,806.3,3],[501.9,803.3,4],[555.9,792.7,0],[611.6,784.2,1],[647.7,770.2,2],[697.8,760,3],[754.5,759.5,4],[801,750.1,0],[800.5,735.5,1],[247.6,644.9,3],[271.3,648.6,4],[297.2,651.8,0],[351.1,650.5,1],[401.4,649.6,2],[456.9,646.4,3],[513.1,637.4,4],[573.7,630.2,0],[616.3,617.5,1],[656.7,603.2,2],[684.6,587.1,3],[356.4,482.4,2],[361.5,484.1,3],[395.9,484.2,4],[451.3,478.9,0],[510,469.1,1],[567.1,457.7,2],[601.4,441,3],[633.2,422,4],[415.4,320.1,3],[458.6,310.9,4],[514,293.4,0]],"star":[500.7,89.7],"lean":[691,555],"slots":[[570,529,95],[850,1014,112],[510,954,110],[812,896,101],[505,229,83],[445,379,89],[656,464,104],[575,694,101],[595,359,88],[620,956,96],[524,608,97],[590,844,106],[585,1069,114],[380,390,92],[520,434,91],[440,284,112],[536,776,108],[380,1069,114],[596,620,108],[590,430,100],[520,324,87],[560,272,108],[480,1069,114],[608,764,113],[512,872,105]]}});
 const XMC={n:0}; // props drawn (the test counts them: Low graphics draws fewer)
 // the picture for prop n: the render once the pack is in, else the stand-in
 function xmasPic(n){const im=window.ART&&ART.xmas&&ART.xmas(n);return im?{im,art:1}:{im:xmasFb(n),art:0}}
@@ -3102,7 +3106,7 @@ function xmasGarland(P,y,sc){const D=XMD.garland,pw=D.pinR[0]-D.pinL[0];
 // ---- THE MENU, THE TITLE, THE MAP, THE SCREENS ----
 // the menu's scene along the snowbank (foot y 524: the bank is drawn over it) - clear of every key, the wheel and the
 // present pile: the left keys end at x 220, More Modes at y 378, the pile starts at x 700
-const XM_MENU=[[292,'tree',196],[404,'gifts',58,0,1],[562,'ginger',92],[654,'snowman',106,1]];
+const XM_MENU=[[238,'gifts',50,0,1],[654,'snowman',106,1]]; // (the big tree, its ladder and Pip: MENU SCENE; the gingerbread house: GINGERBREAD HOUSE)
 function xmasMenu(){for(let i=0;i<XM_MENU.length;i++){const q=XM_MENU[i];if(!QUAL&&q[4])continue;xmasDraw(q[1],q[0],524,q[2],{flip:q[3],k:i*7})}}
 const XM_PINS=[-20,150,320,490,660,830,1000];
 function xmasTop(){xmasGarland(XM_PINS,-2,0.9)}
@@ -3118,6 +3122,823 @@ function xmasEvent(){xmasDraw('tree',76,548,168,{k:3});xmasDraw('gifts',138,540,
  xmasGarland([-30,135,300],-2,0.85);xmasGarland([660,825,990],-2,0.85)}
 // holly either side of a title at (cx, y), w apart
 function xmasHolly(cx,y,w,H){xmasDraw('holly',cx-w/2,y,H||24,{rot:-0.18});xmasDraw('holly',cx+w/2,y,H||24,{flip:1,rot:0.18})}
+
+// ================= GINGERBREAD HOUSE =================
+// THE GINGERBREAD HOUSE (holiday look, the menu only): Pip's house stands in the snowbank at (GBH.x, GBH.y), 150 px tall. Tap it
+// and it cracks a little more each time; the 5th tap (after a short tremble) crumbles it into light sugar pieces that fall,
+// bump each other and pile up; Pip then rebuilds it with a candy cane over 25-40 s (his walking and swinging are MENU SCENE's).
+//   GBH.st    'whole' | 'crumble' | 'rubble' | 'rebuild'        GBH.crack  0..5 (the stage on show)
+//   GBH.door / GBH.win  the two holes as [x,y,w,h] screen px this frame (null unless the house stands); gbClip('door'|'win') clips to
+//             the real shapes (the door is an arch); a warm lit room is drawn behind them here, Pip is drawn over it by the caller
+//   GBH.pile  [x0,y0,x1,y1] of the rubble (rubble, rebuild) with pileL / pileR = where Pip may stand beside it (his feet at y GBH.y-4)
+//   GBH.rb    during 'rebuild': {p 0..1, n landed, total, px,py (where the next piece lands), hit (+1 per landing)}
+//   callbacks GBH.onCrumble(x,y) when the crumble starts (x,y = the doorstep), GBH.onRebuilt() when whole again
+// COST: every piece is a sprite baked once at its shown size (SPR), one drawImage each. The physics is a few circles: High graphics
+// 40 pieces with a 24 px grid for piece-to-piece pushes, Low graphics ~20 pieces with no piece-to-piece code at all (a column
+// height map instead). A piece that has been still for 0.4 s sleeps; with everything asleep the update returns at once and the
+// pile is ONE cached drawImage. Nothing allocates per frame, nothing is a shadow, filter or gradient at draw time.
+// Reduce Motion: no falling, no puffs, no squash - the house cross-fades to a fixed pile and back. NEVER Math.random: two
+// seeded generators (mulberry) only; nothing here touches a run, the physics of play, or the save.
+const GBH={on:false,st:'whole',x:468,y:524,door:null,win:null,crack:0,pipIn:false,onCrumble:null,onRebuilt:null,
+ pile:null,pileL:0,pileR:0,rb:null};
+const GB_H=150,GB_L=-125,GB_R=125,GB_G=340,GB_DRAG=1.5,GB_E=0.25,GB_CELL=24,GB_GW=13,GB_GH=8,GB_TREM=0.45,GB_CRT=1.5,GB_CF=0.16,GB_NB=5;
+const GB_LAY={hi:[[15,28.8,-22.5,-0.14],[17,6.3,-26.5,-0.14],[13,-62,-22.9,-0.19],[16,77,-38.5,-0.1],[14,-47.9,-30.1,-0.15],[5,-51.1,-19,-0.23],[6,76.9,-26.9,0.12],[4,-14.7,-18.5,-0.09],[38,-0.7,-15.2,-0.08],[3,56.2,-28.5,-0.02],[2,-83.5,-15.4,-0.2],[0,-70.7,-15.2,-0.13],[1,10.9,-6.2,0.11],[35,11.2,-18.2,0.04],[30,-120.8,-4.2,-0.01],[34,-6.4,-4.2,0.14],[37,80.1,-16.7,0.17],[33,-23.4,-24.8,-0.08],[11,-36,-23.7,0.07],[32,-59.9,-12.9,0.13],[36,36.5,-35.9,0.1],[12,42.1,-24.5,-0.13],[31,-84.9,-4.2,-0.14],[29,114.5,-6.1,1.3],[28,-110.5,-6.1,1.36],[39,65.5,-14.6,0.19],[9,40.4,-8.1,0.04],[27,21,-14.1,-1.58],[26,-16.7,-6.1,1.55],[8,-41.3,-8.1,-0.13],[10,89.9,-8.5,-0.1],[7,-96.1,-8.1,0.1],[21,-28.1,-5,0.23],[19,-65.1,-5,0.17],[20,-54.4,-5,0.01],[22,27.5,-5,-0.04],[18,-75.5,-5,-0.01],[23,53.3,-5,-0.22],[25,103.1,-5,0.07],[24,77.1,-5,0.22]],lo:[[17,21.4,-10.5,0.22],[15,50.2,-25,-0.15],[13,-87.9,-18.4,0.14],[6,58.2,-12.7,-0.1],[38,-2.2,-7.8,0.19],[4,-18.9,-20.6,-0.19],[2,-64.3,-16.7,-0.05],[0,-60.2,-24.8,-0.16],[36,49.7,-18.8,-0.09],[34,17.2,-4.2,0.15],[30,-93.6,-12.1,-0.1],[32,-47.4,-29.2,-0.11],[11,-36,-22.5,0.04],[28,-98,-6.1,1.23],[26,-24.4,-12.6,1.67],[7,-78.7,-8.1,0.07],[9,33.6,-14.6,-0.21],[21,-30.1,-5,-0.09],[23,42.3,-5,-0.11],[25,71.8,-5,0.03],[19,-56,-5,-0.13]]};
+const GB={rf:mulberry(0xC0FFEE),rp:mulberry(0x6A09),rr:mulberry(0x51ED),cyc:0,cat:null,P:[],A:[],O:[],D:[],low:false,rmM:false,
+ sqT:9,tm:0,ox:0,sx:1,sy:1,ha:1,pa:1,mode:1,ct:0,ri:0,rest:true,aw:0,ps:0,ff:false,pairs:0,cc:0,
+ fz:0,rt:0,rd:0,front:0,ftg:0,rowN:[],rowTop:[],cp:0,cf:9,
+ pf:[],pt:[],pfN:0,ptN:0,hd:new Int16Array(GB_GW*GB_GH),nx:new Int16Array(48),hm:new Float32Array(27),
+ ly:new Float32Array(12),lt:new Float32Array(12),nb:0,dr:[0,0,0,0],wn:[0,0,0,0],cks:[null,null,null,null,null,null],cko:[null,null,null,null,null,null],cksFor:null,fr:0,intCv:null,
+ ka:-1,kk:0,key:''};
+for(let i=0;i<14;i++)GB.pf.push({on:0,x:0,y:0,vx:0,vy:0,r0:0,r1:0,a:0,age:0,life:1});
+for(let i=0;i<48;i++)GB.pt.push({on:0,x:0,y:0,vx:0,vy:0,rot:0,vr:0,age:0,life:1,sp:'speck',sz:1});
+const gbSpring=t=>Math.exp(-t*9)*Math.cos(t*24); // 1 at t=0, a soft overshoot, gone by 0.6 s
+
+// ---- the pieces: where each one comes from (XMD.ginger2.parts, in sprite px) scaled to the drawn house, relative to its foot
+// [sprite, hx, hy, scale, collision radius, kept on Low graphics]
+function gbCat(){if(GB.cat)return GB.cat;const D=XMD.ginger2,s=GB_H/D.h,a=D.a,pt=D.parts,L=[],add=(nm,p,sc,r,lo)=>L.push({nm,hx:(p[0]-a[0])*s,hy:(p[1]-a[1])*s,sc,r:r*sc,lo});
+ pt.tiles.forEach((p,i)=>add('tile'+i%3,p,1,6.2,i%2==0));
+ pt.chunks.forEach((p,i)=>add('chunk'+i%4,p,1,8.1,i%2==0));
+ pt.gums.forEach((p,i)=>add(['gum_r','gum_g','gum_y','gum_o'][p[2]&3],p,1,5,i%2==0));
+ pt.canes.forEach((p,i)=>add(p[0]<100||p[0]>500?'cane_a':'cane_b',p,1,6.1,i%2==0));
+ pt.ice.forEach((p,i)=>add('ice'+i%3,p,1,4.2,i%2==0));
+ add('pep',[293,142],1.35,5.8,true);add('pep',[463,347],1.75,5.8,false);
+ return GB.cat=L}
+function gbMk(){if(GB.P.length)return;let i=0;for(const c of gbCat())GB.P.push({i:i++,nm:c.nm,hx:c.hx,hy:c.hy,sc:c.sc,r:c.r,lo:c.lo,x:0,y:0,vx:0,vy:0,rot:0,vr:0,ra:0,st:0,sl:0,still:0,cn:0,fc:0,cc:0,
+  tR:0,t0:0,t1:0,fx:0,fy:0,fr:0,sq:9,fade:1,ord:0,m:c.r*c.r,roll:0,row:0,bit:Math.pow(2,i-1)})}
+// piece st: 0 in the house (not out yet), 1 loose (falling, or asleep when sl), 2 flying home (rebuild), 3 landed home, 4 gone
+
+// ---- the pictures, each baked once at the size it is shown (k = canvas px per game px): crumble pieces from the atlas in
+// the art pack (bits), else drawn in code; the house itself goes through xmasSpr (its stand-in is gbFbHouse, hooked in below)
+function gbArt(){return window.ART&&ART.xmas&&ART.xmas('bits')?1:0}
+function gbSpr(){const a=gbArt(),k=Math.min(3,KS||1);if(a!==GB.ka||k!==GB.kk){GB.ka=a;GB.kk=k;GB.key='gbs'+a+'|'+k}
+ let t=SPR.get(GB.key);if(!t){t=gbBake(a,k);SPR.set(GB.key,t)}return t}
+function gbShrink(im,sx,sy,sw,sh,dw,dh){let c=document.createElement('canvas');c.width=sw;c.height=sh;c.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,sw,sh);
+ while(c.width/2>=dw&&c.height/2>=dh){const n=document.createElement('canvas');n.width=Math.ceil(c.width/2);n.height=Math.ceil(c.height/2);const g=n.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(c,0,0,n.width,n.height);c=n}
+ const f=document.createElement('canvas');f.width=dw;f.height=dh;const g=f.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(c,0,0,dw,dh);return f}
+// (the pieces are baked a few per frame by gbUpd, or on the spot if one is wanted first: opening the menu never stalls on them)
+function gbBake(art,k){const T={q:[],art,k,im:art?ART.xmas('bits'):null};for(const nm in XMD.bits.spr)if(nm!='hcane')T.q.push(nm);
+ // a soft sugar puff and a speck, shared by every particle
+ let c=document.createElement('canvas');c.width=c.height=64;let g=c.getContext('2d'),gr=g.createRadialGradient(32,32,0,32,32,32);
+ gr.addColorStop(0,'rgba(255,243,222,.95)');gr.addColorStop(0.5,'rgba(255,240,214,.45)');gr.addColorStop(1,'rgba(255,240,214,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);T.puff={c,w:1,h:1,ox:0,oy:0};
+ c=document.createElement('canvas');c.width=c.height=8;g=c.getContext('2d');gr=g.createRadialGradient(4,4,0,4,4,4);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(0.55,'rgba(255,250,242,.9)');gr.addColorStop(1,'rgba(255,250,242,0)');
+ g.fillStyle=gr;g.fillRect(0,0,8,8);T.speck={c,w:1,h:1,ox:0,oy:0};
+ return T}
+function gbBakeOne(T,nm){const B=XMD.bits,q=B.spr[nm],s=GB_H/XMD.ginger2.h,k=T.k,w=q[2]*s,h=q[3]*s,cw=Math.max(1,Math.round(w*k)),ch=Math.max(1,Math.round(h*k));let c;
+ if(T.im)c=gbShrink(T.im,q[0],q[1],q[2],q[3],cw,ch);else{c=document.createElement('canvas');c.width=cw;c.height=ch;const g=c.getContext('2d');g.scale(cw/w,ch/h);gbFbPiece(g,nm,w,h)}
+ const i=T.q.indexOf(nm);if(i>=0)T.q.splice(i,1);return T[nm]={c,w,h,ox:(q[0]+q[2]/2-q[4])*s,oy:(q[1]+q[3]/2-q[5])*s}}
+const gbE=(T,nm)=>T[nm]||gbBakeOne(T,nm);
+// the stand-ins for the pieces (a build without the art pack), w x h game px
+function gbFbPiece(g,nm,w,h){const cx=w/2,cy=h/2;g.lineJoin='round';g.lineCap='round';
+ if(nm[0]=='t'){g.fillStyle='#f2b861';g.strokeStyle='#fbfbf6';g.lineWidth=1.4;g.beginPath();g.moveTo(1,1.5);g.lineTo(w-1,1.5);g.quadraticCurveTo(w-1,h-1,cx,h-1);g.quadraticCurveTo(1,h-1,1,1.5);g.fill();g.stroke()}
+ else if(nm[0]=='c'&&nm[1]=='h'){g.fillStyle='#b8692f';g.beginPath();g.moveTo(1,h-1);g.lineTo(1,h*0.3);g.lineTo(w*0.22,h*0.05);g.lineTo(w*0.4,h*0.28);g.lineTo(w*0.62,h*0.02);g.lineTo(w*0.8,h*0.25);g.lineTo(w-1,h*0.15);g.lineTo(w-1,h-1);g.closePath();g.fill();
+  g.strokeStyle='#fbfbf6';g.lineWidth=1.6;g.beginPath();g.moveTo(3,h*0.58);g.quadraticCurveTo(w*0.3,h*0.4,w*0.5,h*0.6);g.quadraticCurveTo(w*0.7,h*0.78,w-3,h*0.55);g.stroke()}
+ else if(nm.slice(0,3)=='gum'){const col={r:'#e23440',g:'#2fae52',y:'#ffc933',o:'#f08a2c'}[nm[4]];g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(cx,h*0.78,w*0.42,h*0.18,0,0,7);g.fill();
+  g.fillStyle=col;g.beginPath();g.moveTo(1.5,h*0.78);g.quadraticCurveTo(1,h*0.1,cx,h*0.1);g.quadraticCurveTo(w-1,h*0.1,w-1.5,h*0.78);g.closePath();g.fill();g.fillStyle='rgba(255,255,255,.5)';g.beginPath();g.ellipse(w*0.36,h*0.34,w*0.12,h*0.09,-0.5,0,7);g.fill()}
+ else if(nm.slice(0,4)=='cane'){g.save();g.beginPath();g.rect(0,0,w,h);g.clip();g.fillStyle='#fbfbf8';g.fillRect(w*0.2,0,w*0.6,h);g.strokeStyle='#e01b3a';g.lineWidth=w*0.22;for(let y=-h;y<h*2;y+=h*0.34){g.beginPath();g.moveTo(w*0.1,y+h*0.4);g.lineTo(w*0.9,y);g.stroke()}g.restore()}
+ else if(nm.slice(0,3)=='ice'){g.fillStyle='#fbfbfd';g.strokeStyle='rgba(120,150,190,.45)';g.lineWidth=0.8;g.beginPath();g.ellipse(cx,cy,w*0.46,h*0.42,0,0,7);g.fill();g.stroke()}
+ else if(nm=='pep'){gbFbPep(g,cx,cy,Math.min(w,h)*0.48)}
+ else{g.fillStyle='#b8692f';g.beginPath();g.ellipse(cx,cy,w*0.4,h*0.4,0.4,0,7);g.fill()}}
+function gbFbPep(g,cx,cy,r){g.fillStyle='#fbfbf8';g.beginPath();g.arc(cx,cy,r,0,7);g.fill();g.fillStyle='#e23440';for(let i=0;i<8;i++){const a=i*Math.PI/4;g.beginPath();g.moveTo(cx,cy);g.arc(cx,cy,r,a,a+Math.PI/8);g.closePath();g.fill()}
+ g.strokeStyle='#fbfbf8';g.lineWidth=r*0.14;g.beginPath();g.arc(cx,cy,r*0.96,0,7);g.stroke()}
+// the house's own stand-in (hooked into XFN the first time the house is drawn: that table is built after this block). Drawn on the
+// render's frame, 592x524, the door and the window cut out as REAL holes so the room behind shows through, as in the art.
+function gbFbHouse(g,D){g.lineJoin='round';g.lineCap='round';
+ g.fillStyle='#f3f7fc';for(const x of[52,540]){g.beginPath();g.ellipse(x,497,66,22,0,0,7);g.fill()}
+ g.fillStyle='#b8692f';g.fillRect(36,235,520,263);g.fillStyle='rgba(70,30,10,.2)';g.fillRect(36,252,520,18);
+ for(const x of[34,558]){g.strokeStyle='#fbfbf8';g.lineWidth=24;g.beginPath();g.moveTo(x,262);g.lineTo(x,498);g.stroke();g.strokeStyle='#e01b3a';g.lineWidth=17;g.setLineDash([16,19]);g.stroke();g.setLineDash([])}
+ g.fillStyle='#f0b25a';g.beginPath();g.moveTo(17,336);g.lineTo(575,336);g.lineTo(520,100);g.lineTo(72,100);g.closePath();g.fill();
+ g.strokeStyle='#fbfbf6';g.lineWidth=9;for(let y=150;y<=320;y+=58)for(let x=54+((y/58|0)%2)*34;x<560;x+=68){g.beginPath();g.arc(x,y,32,0.15,Math.PI-0.15);g.stroke()}
+ g.fillStyle='#b8692f';g.beginPath();g.moveTo(222,176);g.lineTo(296,62);g.lineTo(372,176);g.closePath();g.fill();g.strokeStyle='#fbfbf6';g.lineWidth=11;g.beginPath();g.moveTo(214,182);g.lineTo(296,50);g.lineTo(380,182);g.stroke();
+ gbFbPep(g,296,142,30);g.fillStyle='#fbfbf6';g.fillRect(8,318,576,26);for(let x=20;x<580;x+=34){g.beginPath();g.ellipse(x,346,9,15,0,0,7);g.fill()}
+ for(const [x,y,c] of[[155,60,'#e23440'],[212,60,'#2fae52'],[379,60,'#e23440'],[436,60,'#2fae52'],[296,35,'#e23440']]){g.fillStyle=c;g.beginPath();g.arc(x,y,13,Math.PI,0);g.fill();g.fillRect(x-13,y,26,6)}
+ gbFbPep(g,463,347,50);
+ g.fillStyle='#fbfbf6';g.beginPath();g.moveTo(236,498);g.lineTo(236,397);g.arc(296,397,60,Math.PI,0);g.lineTo(356,498);g.closePath();g.fill();
+ g.fillStyle='#fbfbf6';g.fillRect(78,304,106,100);g.fillStyle='#e23440';g.fillRect(56,306,22,96);g.fillRect(184,306,22,96);
+ for(const [x,c] of[[70,'#e23440'],[118,'#ffc933'],[160,'#f08a2c'],[196,'#e23440'],[400,'#f08a2c'],[432,'#e23440'],[478,'#2fae52'],[524,'#ffc933']]){g.fillStyle=c;g.beginPath();g.arc(x,484,11,Math.PI,0);g.fill()}
+ g.globalCompositeOperation='destination-out';g.beginPath();g.moveTo(246,498);g.lineTo(246,397);g.arc(296,397,50,Math.PI,0);g.lineTo(346,498);g.closePath();g.fill();
+ g.beginPath();g.moveTo(89,312);g.lineTo(174,312);g.lineTo(176,324);g.lineTo(176,384);g.lineTo(174,396);g.lineTo(89,396);g.lineTo(86,384);g.lineTo(86,324);g.closePath();g.fill();
+ g.globalCompositeOperation='source-over'}
+
+// ---- the room behind the door and the window: warm and lit, with a bit of furniture (baked once on the house's own frame)
+function gbPaintRoom(g){const arch=()=>{g.beginPath();g.moveTo(243,499);g.lineTo(243,397);g.arc(296,397,53,Math.PI,0);g.lineTo(349,499);g.closePath()};
+ g.save();arch();g.clip();let gr=g.createLinearGradient(0,344,0,499);gr.addColorStop(0,'#6b3318');gr.addColorStop(0.45,'#c9722c');gr.addColorStop(1,'#e8923c');g.fillStyle=gr;g.fillRect(240,340,112,162);
+ gr=g.createRadialGradient(300,430,4,300,430,78);gr.addColorStop(0,'rgba(255,226,150,.85)');gr.addColorStop(1,'rgba(255,200,110,0)');g.fillStyle=gr;g.fillRect(240,340,112,162);
+ g.fillStyle='rgba(60,26,10,.55)';g.fillRect(240,468,112,32);g.fillStyle='rgba(255,210,130,.28)';for(let x=246;x<350;x+=17){g.fillRect(x,468,2,32)}
+ g.fillStyle='#8a3d2a';g.beginPath();g.ellipse(296,492,38,8,0,0,7);g.fill();           // a rug
+ g.fillStyle='#4a2210';g.fillRect(258,458,6,36);g.fillRect(256,444,32,6);g.fillRect(256,444,5,50);g.fillRect(282,450,5,44);   // a chair
+ g.fillRect(318,452,26,5);g.fillRect(322,457,4,38);g.fillRect(336,457,4,38);                                                   // a table
+ g.fillStyle='#ffe9a8';g.beginPath();g.arc(331,444,5,0,7);g.fill();g.fillStyle='#4a2210';g.fillRect(329,447,4,5);              // its lamp
+ g.fillStyle='#d9a45a';g.fillRect(272,382,40,30);g.fillStyle='#7a4a24';g.fillRect(276,386,32,22);g.fillStyle='#e8c070';g.fillRect(282,392,20,10);  // a picture on the wall
+ gr=g.createLinearGradient(0,340,0,392);gr.addColorStop(0,'rgba(30,12,4,.5)');gr.addColorStop(1,'rgba(30,12,4,0)');g.fillStyle=gr;g.fillRect(240,340,112,56);
+ g.restore();
+ g.save();g.beginPath();g.rect(83,309,97,90);g.clip();gr=g.createLinearGradient(0,309,0,399);gr.addColorStop(0,'#c9722c');gr.addColorStop(1,'#f0a244');g.fillStyle=gr;g.fillRect(80,306,104,96);
+ gr=g.createRadialGradient(132,350,3,132,350,56);gr.addColorStop(0,'rgba(255,232,160,.9)');gr.addColorStop(1,'rgba(255,200,110,0)');g.fillStyle=gr;g.fillRect(80,306,104,96);
+ g.strokeStyle='#4a2210';g.lineWidth=3;g.beginPath();g.moveTo(132,309);g.lineTo(132,334);g.stroke();g.fillStyle='#4a2210';g.beginPath();g.moveTo(118,352);g.lineTo(146,352);g.lineTo(140,334);g.lineTo(124,334);g.closePath();g.fill();
+ g.fillStyle='#ffe9a8';g.beginPath();g.ellipse(132,354,8,4,0,0,7);g.fill();
+ g.fillStyle='#4a2210';g.fillRect(100,384,22,15);g.beginPath();g.moveTo(104,384);g.quadraticCurveTo(96,366,108,360);g.quadraticCurveTo(110,372,112,384);g.fill();g.beginPath();g.moveTo(114,384);g.quadraticCurveTo(122,364,134,364);g.quadraticCurveTo(128,376,122,384);g.fill();
+ g.fillStyle='#b8383e';g.beginPath();g.moveTo(83,309);g.lineTo(104,309);g.quadraticCurveTo(94,340,98,399);g.lineTo(83,399);g.closePath();g.fill();
+ g.beginPath();g.moveTo(180,309);g.lineTo(160,309);g.quadraticCurveTo(168,340,164,399);g.lineTo(180,399);g.closePath();g.fill();
+ gr=g.createLinearGradient(0,309,0,340);gr.addColorStop(0,'rgba(30,12,4,.45)');gr.addColorStop(1,'rgba(30,12,4,0)');g.fillStyle=gr;g.fillRect(83,309,97,31);g.restore()}
+
+// ---- the cracks: zig-zag lines laid down once (seeded), longer and wider each stage; stage n is the picture of everything up to n
+function gbJag(r,x,y,a,len,seg){const P=[[x,y]],st=len/seg;for(let i=0;i<seg;i++){const q=a+(i%2?1:-1)*(0.22+0.5*r());x+=Math.cos(q)*st;y+=Math.sin(q)*st;P.push([x,y])}return P}
+function gbCracks(){if(GB.cd)return GB.cd;const r=mulberry(20261225),L=[],M=[ // x, y, angle, length, first stage, stages to full length
+  [330,268,1.72,88,1,3],[112,118,1.0,128,1,3],[140,402,1.6,78,2,2],[468,116,2.1,118,2,3],[456,402,1.55,72,3,2],[300,196,1.8,78,3,2],
+  [72,266,1.5,44,3,2],[205,498,-1.6,96,4,2],[60,196,0.5,86,4,2],[398,300,3.05,118,4,2],[296,96,1.5,62,5,1],[470,150,1.4,70,5,1],[420,470,-2.2,60,5,1]];
+ for(const m of M){const P=gbJag(r,m[0],m[1],m[2],m[3],8);L.push({p:P,s:m[4],g:m[5],w:5.4,m:1});
+  if(m[4]<5)L.push({p:gbJag(r,P[3][0],P[3][1],m[2]+(r()<0.5?-0.9:0.9),m[3]*0.5,5),s:m[4]+1,g:2,w:4.2,m:0})}
+ L.chips=[[34,240,20,3],[566,246,18,3],[548,497,16,4],[58,496,16,4],[300,92,20,5],[118,222,16,4],[476,214,15,5],[232,334,12,5],[96,452,14,5]];
+ return GB.cd=L}
+function gbPaintCracks(g,n){const L=gbCracks();g.lineCap='round';g.lineJoin='round';
+ const seg=(P,f,w,col,dx,dy)=>{const m=P.length-1,e=f*m;g.strokeStyle=col;for(let i=0;i<m&&i<e;i++){const t=Math.min(1,e-i),a=P[i],b=P[i+1];g.lineWidth=Math.max(1.2,w*(1-0.55*i/m));
+   g.beginPath();g.moveTo(a[0]+dx,a[1]+dy);g.lineTo(a[0]+(b[0]-a[0])*t+dx,a[1]+(b[1]-a[1])*t+dy);g.stroke()}};
+ for(const c of L){if(c.s>n)continue;const f=Math.min(1,(n-c.s+1)/c.g),w=c.w*(1+0.3*(n-c.s));
+  seg(c.p,f,w+3.5,'rgba(255,236,196,.42)',1.8,1.8);seg(c.p,f,w,'rgba(46,19,6,.96)',0,0)}
+ // chips: a dark gap where a crack has opened, with a flake or two of lighter biscuit beside it (from stage 2), and a few at the edges
+ const chip=(x,y,sz,k)=>{const pl=(cx,cy,q,rot,col,ln)=>{g.fillStyle=col;g.strokeStyle='rgba(46,19,6,.95)';g.lineWidth=ln;g.beginPath();for(let i=0;i<5;i++){const a=i*1.2566+rot,z=q*(0.6+0.4*((i*7+k*3)%5)/4);g[i?'lineTo':'moveTo'](cx+Math.cos(a)*z,cy+Math.sin(a)*z*0.85)}g.closePath();g.fill();if(ln)g.stroke()};
+  pl(x,y,sz,k*0.9,'#3a1a08',2);pl(x+sz*0.15,y-sz*0.12,sz*0.55,k*0.9+0.3,'#7a3f1a',0);
+  pl(x+sz*1.25,y+sz*0.5,sz*0.42,k*1.7,'#f3cd92',1.6);pl(x-sz*1.1,y+sz*0.8,sz*0.3,k*2.3,'#f3cd92',1.4)};
+ let k=0;if(n>=2)for(const c of L){if(!c.m||c.s>=n)continue;const P=c.p,i=Math.min(P.length-1,4);chip(P[i][0],P[i][1],6+2.2*(n-c.s),k++)}
+ for(const q of L.chips)if(q[3]<=n)chip(q[0],q[1],q[2]*0.62*(0.8+0.1*(n-q[3])),k++)}
+function gbFor(hs){if(GB.cksFor!==hs){GB.cksFor=hs;GB.cks.fill(null);GB.cko.fill(null);GB.intCv=null}}
+function gbCrk(hs,n){let c=GB.cko[n];if(c)return c;const D=XMD.ginger2;c=document.createElement('canvas');c.width=hs.width;c.height=hs.height;const g=c.getContext('2d');
+ g.scale(hs.width/D.w,hs.height/D.h);gbPaintCracks(g,n);g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='destination-in';g.drawImage(hs,0,0);g.globalCompositeOperation='source-over';return GB.cko[n]=c}
+function gbInt(hs){if(GB.intCv)return GB.intCv;const D=XMD.ginger2,c=document.createElement('canvas');c.width=hs.width;c.height=hs.height;const g=c.getContext('2d');g.scale(hs.width/D.w,hs.height/D.h);gbPaintRoom(g);return GB.intCv=c}
+// the house at crack stage n (0 = whole): its room, its front and its cracks in ONE canvas, so a frame of the standing house is one drawImage
+function gbComp(hs,n){let c=GB.cks[n];if(c)return c;c=document.createElement('canvas');c.width=hs.width;c.height=hs.height;const g=c.getContext('2d');g.drawImage(gbInt(hs),0,0);g.drawImage(hs,0,0);if(n>0){g.drawImage(gbCrk(hs,n),0,0);GB.cko[n]=null}return GB.cks[n]=c}
+function gbHouseSpr(){return xmasSpr('ginger2',GB_H)}
+function gbInit(){if(!XFN.ginger2)XFN.ginger2=gbFbHouse;gbMk()}
+
+// ---- DRAWING
+// the house in its own frame (foot at 0,0), plain at alpha GB.ha; a new crack stage fades in over the one before
+function gbDrawPlain(hs,x0,y0,w,h){const cn=GBH.crack;
+ if(GB.cf<GB_CF&&GB.cp!=cn){ctx.globalAlpha=GB.ha;ctx.drawImage(gbComp(hs,GB.cp),x0,y0,w,h);ctx.globalAlpha=GB.ha*GB.cf/GB_CF}else ctx.globalAlpha=GB.ha;
+ ctx.drawImage(gbComp(hs,cn),x0,y0,w,h);ctx.globalAlpha=1}
+// ... fading by height (the crumble): layers from the top down, layer j covering everything below ly[j] and nothing above it, so the
+// alpha of the part under it is lt[j] (rising downwards); no seams, because every layer sits on the whole picture below it
+function gbLayered(c,x0,y0,w,h){let pt=0;const iw=c.width,ih=c.height;for(let j=0;j<GB.nb;j++){const t=GB.lt[j];if(t<=pt+0.003)continue;
+  const ys=GB.ly[j]<y0?y0:GB.ly[j],f=(ys-y0)/h;if(f>=1)break;const sy=f*ih;ctx.globalAlpha=(t-pt)/(1-pt);ctx.drawImage(c,0,sy,iw,ih-sy,x0,ys,w,h*(1-f));pt=t;if(pt>=0.999)break}
+ ctx.globalAlpha=1}
+// ... showing from the bottom up (the rebuild): everything under the edge GB.fr, with a soft edge of three thin bands - a frame costs about one picture
+function gbReveal(c,x0,y0,w,h){const fr=GB.fr,iw=c.width,ih=c.height,band=(ya,yb,a)=>{if(ya<y0)ya=y0;if(yb>y0+h)yb=y0+h;if(yb<=ya)return;const f0=(ya-y0)/h,f1=(yb-y0)/h;ctx.globalAlpha=a;ctx.drawImage(c,0,f0*ih,iw,(f1-f0)*ih,x0,ya,w,yb-ya)};
+ band(fr,fr+2,0.22);band(fr+2,fr+4,0.55);band(fr+4,fr+6,0.85);band(fr+6,y0+h,1);ctx.globalAlpha=1}
+function gbHouseDraw(){const D=XMD.ginger2,s=GB_H/D.h,hs=gbHouseSpr();gbFor(hs);const x0=-D.a[0]*s,y0=-D.a[1]*s,w=D.w*s;
+ ctx.save();ctx.translate(GBH.x+GB.ox,GBH.y);ctx.scale(GB.sx,GB.sy);
+ if(GB.mode==1)gbDrawPlain(hs,x0,y0,w,GB_H);else{const c=gbComp(hs,GBH.crack);if(GB.mode==2)gbLayered(c,x0,y0,w,GB_H);else gbReveal(c,x0,y0,w,GB_H)}
+ ctx.restore()}
+// one piece: its sprite at (x,y), turned, scaled (sc and the landing squash), at alpha al
+function gbPieceDraw(T,p,al){const q=gbE(T,p.nm);let sx=p.sc,sy=p.sc;if(p.sq<0.6){const f=gbSpring(p.sq)*0.2;sx*=1+f;sy*=1-f}
+ ctx.globalAlpha=al;ctx.save();ctx.translate(p.x,p.y);if(p.rot)ctx.rotate(p.rot);if(sx!=1||sy!=1)ctx.scale(sx,sy);ctx.drawImage(q.c,-q.w/2+q.ox,-q.h/2+q.oy,q.w,q.h);ctx.restore()}
+// the pieces lying still are ONE picture (rebaked when the set of sleepers changes, the bakes were dropped or the resolution changed)
+function gbPileSpr(T,sig){const k=GB.kk;let c=SPR.get('gbpile');if(c&&c.gbk===GB.key&&c.gbX===GBH.x&&c.gbY===GBH.y&&c.gbv===sig)return c;
+ const W=2*(-GB_L+16),H=96,x0=GBH.x+GB_L-16,y0=GBH.y-4-H+10;c=document.createElement('canvas');c.width=Math.ceil(W*k);c.height=Math.ceil(H*k);const g=c.getContext('2d');g.scale(k,k);
+ const o=ctx;ctx=g;gbSortD();try{for(const p of GB.D){if(p.st!=1||!p.sl)continue;const x=p.x,y=p.y;p.x-=x0;p.y-=y0;gbPieceDraw(T,p,1);p.x=x;p.y=y}}finally{ctx=o}
+ c.gbx=x0;c.gby=y0;c.gbw=W;c.gbh=H;c.gbk=GB.key;c.gbX=GBH.x;c.gbY=GBH.y;c.gbv=sig;SPR.set('gbpile',c);return c}
+// pieces are painted lowest first (the ones higher in the heap lie on top of the ones below)
+function gbSortD(){const D=GB.D;for(let i=1;i<D.length;i++){const p=D[i];let j=i-1;while(j>=0&&D[j].y<p.y){D[j+1]=D[j];j--}D[j+1]=p}}
+function gbPiles(T){const D=GB.D,n=D.length;if(!n)return;const st=GBH.st;let cached=false;
+ // asleep in the heap: one drawImage for all of them (in the rubble, and while Pip builds, until a piece wakes)
+ if(GB.pa>=1&&(st=='rubble'&&GB.rest||st=='rebuild'&&!GB.rmM&&GB.aw==0)){let sig=0;for(let i=0;i<n;i++){const p=D[i];if(p.st==1&&p.sl)sig+=p.bit}
+  if(sig){const c=gbPileSpr(T,sig);ctx.globalAlpha=1;ctx.drawImage(c,c.gbx,c.gby,c.gbw,c.gbh);cached=true;if(st=='rubble')return}}
+ gbSortD();for(let i=0;i<n;i++){const p=D[i];if(p.st==0||p.st==4||p.st==2||(cached&&p.st==1&&p.sl))continue;gbPieceDraw(T,p,GB.pa*p.fade)}
+ for(let i=0;i<n;i++){const p=D[i];if(p.st==2)gbPieceDraw(T,p,GB.pa)}
+ ctx.globalAlpha=1}
+function gbFxDraw(T){const f=GB.pf,q=GB.pt;if(GB.pfN){const c=T.puff.c;for(let i=0;i<f.length;i++){const p=f[i];if(!p.on)continue;const u=p.age/p.life,r=p.r0+(p.r1-p.r0)*(1-(1-u)*(1-u));ctx.globalAlpha=p.a*(1-u)*(u<0.15?u/0.15:1);ctx.drawImage(c,p.x-r,p.y-r,r*2,r*2)}}
+ if(GB.ptN){for(let i=0;i<q.length;i++){const p=q[i];if(!p.on)continue;const e=gbE(T,p.sp);ctx.globalAlpha=Math.min(1,(1-p.age/p.life)*1.6);
+  if(p.sp=='speck'){ctx.drawImage(e.c,p.x-p.sz/2,p.y-p.sz/2,p.sz,p.sz)}else{ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.drawImage(e.c,-e.w/2*p.sz,-e.h/2*p.sz,e.w*p.sz,e.h*p.sz);ctx.restore()}}}
+ ctx.globalAlpha=1}
+function gbDraw(){gbInit();const st=GBH.st,T=gbSpr();
+ if(st=='whole'){gbRects();GB.mode=1;GB.ha=1;gbHouseDraw()}
+ else if((st=='crumble'||st=='rebuild')&&GB.mode&&(GB.mode>1?GB.nb>0:GB.ha>0.002))gbHouseDraw();
+ ctx.save();gbPiles(T);gbFxDraw(T);ctx.restore()}
+// clip to the door ('door': an arch) or the window ('win') as they are this frame, for whoever draws Pip over them
+function gbClip(which){const r=which=='win'?GBH.win:GBH.door;if(!r)return false;ctx.beginPath();
+ if(which=='win'){ctx.rect(r[0],r[1],r[2],r[3])}else{const rr=r[2]/2;ctx.moveTo(r[0],r[1]+r[3]+8);ctx.lineTo(r[0],r[1]+rr);ctx.arc(r[0]+rr,r[1]+rr,rr,Math.PI,0);ctx.lineTo(r[0]+r[2],r[1]+r[3]+8);ctx.closePath()}
+ ctx.clip();return true}
+function gbRects(){if(GBH.st!='whole'){GBH.door=GBH.win=null;return}const D=XMD.ginger2,s=GB_H/D.h,a=D.a,X=GBH.x+GB.ox,Y=GBH.y,sx=GB.sx*s,sy=GB.sy*s,d=D.door,w=D.win,dr=GB.dr,wn=GB.wn;
+ dr[0]=X+(d[0]-a[0])*sx;dr[1]=Y+(d[1]-a[1])*sy;dr[2]=d[2]*sx;dr[3]=d[3]*sy;wn[0]=X+(w[0]-a[0])*sx;wn[1]=Y+(w[1]-a[1])*sy;wn[2]=w[2]*sx;wn[3]=w[3]*sy;GBH.door=dr;GBH.win=wn}
+
+// ---- PARTICLES (taps and landings: a few crumbs and specks; crumbles: soft powder-sugar puffs). Pools, nothing allocated.
+function gbPuff(x,y,r0,r1,life,a){const f=GB.pf;for(let i=0;i<f.length;i++){const p=f[i];if(p.on)continue;p.on=1;p.x=x;p.y=y;p.vx=(GB.rf()-0.5)*14;p.vy=-6-GB.rf()*8;p.r0=r0;p.r1=r1;p.age=0;p.life=life;p.a=a;GB.pfN++;return}}
+function gbCrumb(x,y,vx,vy,sp,sz,life){const q=GB.pt;for(let i=0;i<q.length;i++){const p=q[i];if(p.on)continue;p.on=1;p.x=x;p.y=y;p.vx=vx;p.vy=vy;p.rot=GB.rf()*6.28;p.vr=(GB.rf()-0.5)*9;p.age=0;p.life=life;p.sp=sp;p.sz=sz;GB.ptN++;return}}
+function gbFx(dt){const fl=GBH.y-4;
+ if(GB.pfN)for(const p of GB.pf){if(!p.on)continue;p.age+=dt;if(p.age>=p.life){p.on=0;GB.pfN--;continue}p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=0.985}
+ if(GB.ptN)for(const p of GB.pt){if(!p.on)continue;p.age+=dt;if(p.age>=p.life){p.on=0;GB.ptN--;continue}p.vy+=380*dt;p.vx*=1-1.6*dt;p.vy*=1-1.2*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.rot+=p.vr*dt;if(p.y>fl){p.y=fl;p.vy=0;p.vx*=0.7}}}
+function gbTapPuff(x,y){const n=4+(GB.rf()*4|0);for(let i=0;i<n;i++){const sp=GB.rf()<0.55?(GB.rf()<0.5?'crumb0':'crumb1'):'speck';
+  gbCrumb(x+(GB.rf()-0.5)*8,y+(GB.rf()-0.5)*6,(GB.rf()-0.5)*100,-22-GB.rf()*58,sp,sp=='speck'?2+GB.rf()*2.4:0.62+GB.rf()*0.24,0.42+GB.rf()*0.18)}}
+
+// ---- THE PHYSICS (light: sugar, not stone). Circles with soft pushes; asleep when still for 0.4 s.
+// Low graphics: no piece meets another; a column height map (10 px) is the ground a piece lands on and the pile builds up on.
+function gbSurf(x,r){const hm=GB.hm,x0=GBH.x+GB_L,c0=Math.max(0,Math.floor((x-r*0.7-x0)/10)),c1=Math.min(25,Math.floor((x+r*0.7-x0)/10));let m=0;for(let c=c0;c<=c1;c++)if(hm[c]>m)m=hm[c];return GBH.y-4-m}
+function gbHmAdd(p){const hm=GB.hm,x0=GBH.x+GB_L,c0=Math.max(0,Math.floor((p.x-p.r*0.7-x0)/10)),c1=Math.min(25,Math.floor((p.x+p.r*0.7-x0)/10)),v=GBH.y-4-p.y+0.3*p.r;for(let c=c0;c<=c1;c++)if(hm[c]<v)hm[c]=v}
+function gbHmBuild(){GB.hm.fill(0);for(const p of GB.A)if(p.st==1&&p.sl)gbHmAdd(p)}
+function gbWake(q){q.sl=0;q.still=0;GB.aw++}
+function gbPair(a,b){const dx=b.x-a.x,dy=b.y-a.y,rr=a.r+b.r+0.4;if(dx*dx+dy*dy>=rr*rr)return;if(a.sl&&b.sl)return;GB.pairs++;
+ let d=Math.sqrt(dx*dx+dy*dy),nx=0,ny=-1;if(d>1e-4){nx=dx/d;ny=dy/d}else d=0;
+ const ia=a.sl?0:1/a.m,ib=b.sl?0:1/b.m,is=ia+ib,cor=(rr-d)*0.8/is;a.x-=nx*cor*ia;a.y-=ny*cor*ia;b.x+=nx*cor*ib;b.y+=ny*cor*ib;
+ const rvx=b.vx-a.vx,rvy=b.vy-a.vy,vn=rvx*nx+rvy*ny;
+ if(vn<0){if(-vn>35){if(a.sl)gbWake(a);if(b.sl)gbWake(b)}
+  const jn=-1.1*vn/is;a.vx-=jn*nx*ia;a.vy-=jn*ny*ia;b.vx+=jn*nx*ib;b.vy+=jn*ny*ib;
+  const tx=-ny,ty=nx,vt=rvx*tx+rvy*ty;let jt=-vt/is;const mx=0.45*jn;jt=jt>mx?mx:jt<-mx?-mx:jt;a.vx-=jt*tx*ia;a.vy-=jt*ty*ia;b.vx+=jt*tx*ib;b.vy+=jt*ty*ib}
+ if(ny>0.3)a.cn=a.fc=1;else if(ny<-0.3)b.cn=b.fc=1;if(vn<0||d<rr-0.45){a.fc=b.fc=1}}
+function gbCollide(){GB.cc++;const A=GB.A,n=A.length,hd=GB.hd,nx=GB.nx,x0=GBH.x+GB_L-12,y0=GBH.y-4-GB_CELL*GB_GH+GB_CELL;hd.fill(-1);
+ for(let i=0;i<n;i++){const p=A[i];if(p.st!=1)continue;let cx=((p.x-x0)/GB_CELL)|0,cy=((p.y-y0)/GB_CELL)|0;cx=cx<0?0:cx>=GB_GW?GB_GW-1:cx;cy=cy<0?0:cy>=GB_GH?GB_GH-1:cy;p.cc=cx+cy*GB_GW;nx[i]=hd[p.cc];hd[p.cc]=i}
+ for(let i=0;i<n;i++){const p=A[i];if(p.st!=1)continue;const cx=p.cc%GB_GW,cy=(p.cc/GB_GW)|0;
+  for(let yy=cy-1;yy<=cy+1;yy++){if(yy<0||yy>=GB_GH)continue;for(let xx=cx-1;xx<=cx+1;xx++){if(xx<0||xx>=GB_GW)continue;for(let j=hd[xx+yy*GB_GW];j>=0;j=nx[j])if(j>i)gbPair(p,A[j])}}}}
+function gbStep(h){const A=GB.A,n=A.length,lo=GB.low,xl=GBH.x+GB_L,xr=GBH.x+GB_R,fl=GBH.y-4,k=1-GB_DRAG*h;
+ for(let i=0;i<n;i++){const p=A[i];if(p.st!=1||p.sl)continue;p.cn=0;p.vy+=GB_G*h;p.vx*=k;p.vy*=k;p.x+=p.vx*h;p.y+=p.vy*h;p.rot+=p.vr*h;
+  if(p.x<xl+p.r){p.x=xl+p.r;if(p.vx<0)p.vx*=-0.3}else if(p.x>xr-p.r){p.x=xr-p.r;if(p.vx>0)p.vx*=-0.3}
+  const f=(lo?gbSurf(p.x,p.r):fl)-p.r;
+  if(p.y>=f-0.4){if(p.y>f)p.y=f;if(p.vy>0)p.vy=p.vy>60?-p.vy*GB_E:0;p.vx*=Math.max(0,1-9*h);p.cn=p.fc=1}}
+ if(!lo)gbCollide();
+ for(let i=0;i<n;i++){const p=A[i];if(p.st!=1||p.sl)continue;const f=(lo?gbSurf(p.x,p.r):fl)-p.r;if(p.y>f)p.y=f;if(p.x<xl+p.r)p.x=xl+p.r;else if(p.x>xr-p.r)p.x=xr-p.r;if(!p.cn)continue;p.vr*=Math.max(0,1-7*h);const t=p.ra+6.2832*Math.round((p.rot-p.ra)/6.2832);p.rot+=(t-p.rot)*Math.min(1,5*h)}}
+// a step that is a whole frame: sub-steps of at most 1/90 s; returns how many pieces are still awake
+function gbPhys(dt){const n=Math.ceil(dt*90),h=dt/n;for(let i=0;i<n;i++)gbStep(h);if(!GB.ff)GB.ps+=n;
+ const A=GB.A;let aw=0;for(let i=0;i<A.length;i++){const p=A[i];if(p.st!=1||p.sl)continue;
+  const fc=p.fc;p.fc=0;if(fc&&p.vx*p.vx+p.vy*p.vy<196&&Math.abs(p.vr)<2){p.still+=dt;
+   if(p.still>=0.4){if(GB.low&&p.roll<3){const a=gbSurf(p.x-p.r*1.5,p.r),b=gbSurf(p.x+p.r*1.5,p.r),c=gbSurf(p.x,p.r),m=Math.max(a,b);
+     if(m-c>1.1*p.r){p.roll++;p.vx=(a>b?-1:1)*(50+p.roll*12);p.still=0;aw++;continue}}
+    p.sl=1;p.vx=p.vy=p.vr=0;if(GB.low)gbHmAdd(p);continue}}else p.still=0;aw++}
+ GB.aw=aw;return aw}
+
+// ---- CRUMBLE
+function gbPileCalc(){let x0=1e9,x1=-1e9,y0=1e9;for(const p of GB.A){if(p.st!=1)continue;if(p.x-p.r<x0)x0=p.x-p.r;if(p.x+p.r>x1)x1=p.x+p.r;if(p.y-p.r<y0)y0=p.y-p.r}
+ if(x0>x1){GBH.pile=null;return}GBH.pile=[x0,y0,x1,GBH.y-4];GBH.pileL=Math.max(24,x0-22);GBH.pileR=Math.min(VW-24,x1+22)}
+function gbRelease(p){const r=GB.rp;p.st=1;p.x=GBH.x+p.hx;p.y=GBH.y+p.hy;p.vx=p.hx*(GB.low?0.9:1.2)+(r()-0.5)*34;p.vy=-10+(r()-0.5)*30;p.vr=(r()-0.5)*5;p.sl=0;p.still=0;p.cn=0;p.roll=0;
+ p.ra=p.nm[0]=='c'&&p.nm[1]=='a'?(r()<0.5?-1:1)*(1.5708+(r()-0.5)*0.6):(r()-0.5)*0.5}
+// one tick of the crumble clock: pieces come out top to bottom, then the physics (also what the Reduce Motion pile is settled with)
+function gbCrumbleTick(dt){GB.ct+=dt;const A=GB.A,low=GB.low,every=low?7:4;
+ for(;GB.ri<A.length&&A[GB.ri].tR<=GB.ct;GB.ri++){const p=A[GB.ri];gbRelease(p);
+  if(!GB.ff){if(GB.ri%every==0)gbPuff(p.x,p.y,10,24+GB.rp()*16,0.9+GB.rp()*0.5,0.55);
+   if(GB.ri%3==0)for(let i=0;i<(low?1:2);i++)gbCrumb(p.x,p.y,(GB.rf()-0.5)*80,-10-GB.rf()*40,GB.rf()<0.5?'crumb0':'crumb1',0.55+GB.rf()*0.3,0.7+GB.rf()*0.5)}}
+ return gbPhys(dt)}
+// the pieces of one crumble: the right set for the graphics level, home spots restored, release times top to bottom, seeds
+function gbSpawn(rm,live,low){const A=GB.A,cat=gbCat();A.length=0;GB.D.length=0;GB.low=low;GB.rp=mulberry(rm?0x6A09:0x6A09+GB.cyc*7919);
+ for(const p of GB.P){const c=cat[p.i];p.hx=c.hx;p.hy=c.hy;p.sc=c.sc;p.r=c.r;p.m=c.r*c.r;p.st=0;p.sl=0;p.fade=1;p.sq=9;p.vx=p.vy=p.vr=0;p.rot=0;p.still=0;if(!low||p.lo){A.push(p);if(live)GB.D.push(p)}}
+ let a=1e9,b=-1e9;for(const p of A){if(p.hy<a)a=p.hy;if(p.hy>b)b=p.hy}
+ for(const p of A)p.tR=0.5*(p.hy-a)/(b-a+1e-6)+(GB.rp()-0.5)*0.05;
+ A.sort((p,q)=>p.tR-q.tR);GB.ri=0;GB.ct=0;GB.fz=0;GB.aw=A.length;GB.hm.fill(0)}
+// the Reduce Motion pile is a FIXED layout (GB_LAY: x from the house, y from the floor, turn) - this is what it was made with, run once with the
+// RM seeds; smk/house.js checks the table against it and `node smk/house.js layout` prints a new one after a change to the pieces or the physics
+function gbSim(low){GB.ff=true;gbSpawn(true,false,low);for(let i=0;i<1500&&(GB.ri<GB.A.length||GB.aw>0);i++)gbCrumbleTick(1/60);GB.ff=false;
+ const out=GB.A.map(p=>[p.i,+(p.x-GBH.x).toFixed(1),+(p.y-(GBH.y-4)).toFixed(1),+p.rot.toFixed(2)]);GB.A.length=0;for(const p of GB.P){p.st=0;p.sl=0}return out}
+function gbCrumble(){gbInit();GBH.st='crumble';GB.cyc++;const rm=RM(),A=GB.A;GB.rmM=rm;GB.rr=mulberry(0x51ED+GB.cyc*131);gbSpawn(rm,true,!QUAL);
+ GB.rest=false;GB.ox=0;GB.tm=0;GB.sqT=9;GBH.door=GBH.win=null;GBH.pile=null;GBH.rb=null;SPR.delete('gbpile');
+ if(rm){ // the pile is already there, asleep; the picture only cross-fades to it
+  for(const e of GB_LAY[GB.low?'lo':'hi']){const p=GB.P[e[0]];p.st=1;p.sl=1;p.x=GBH.x+e[1];p.y=GBH.y-4+e[2];p.rot=e[3]}
+  GB.ri=A.length;GB.aw=0;GB.mode=1;GB.ha=1;GB.pa=0;gbPileCalc()}
+ else{GB.mode=2;GB.ha=1;GB.pa=1;GB.sx=1;GB.sy=1}
+ try{if(GBH.onCrumble)GBH.onCrumble(GBH.x,GBH.y-3)}catch(e){console.error(e)}}
+function sfxGb(n){try{sfx(n)}catch(e){}}
+
+// ---- REBUILD
+function gbBeginRebuild(){if(GBH.st!='rubble')return;const A=GB.A,n=A.length,rm=RM();GB.rmM=rm;GBH.st='rebuild';GB.rt=0;GB.nb=0;GB.sx=GB.sy=1;GB.ox=0;SPR.delete('gbpile');gbPileCalc();
+ const sl=[];for(const p of A)sl.push({nm:p.nm,hx:p.hx,hy:p.hy,sc:p.sc,r:p.r,p:null});sl.sort((a,b)=>b.hy-a.hy||a.hx-b.hx);
+ // each home (bottom of the house first) takes the piece of its own kind lying highest in the pile
+ for(const q of sl){let best=null;for(const p of A)if(p.nm==q.nm&&!p.used&&(!best||p.y<best.y))best=p;best.used=1;q.p=best;best.hx=q.hx;best.hy=q.hy;best.sc=q.sc;best.r=q.r}
+ for(const p of A)p.used=0;
+ GB.O.length=0;let row=0;GB.rowN.length=0;GB.rowTop.length=0;
+ for(let i=0;i<n;i++){const q=sl[i],p=q.p;if(i&&sl[i-1].hy-q.hy>4.5)row++;if(GB.rowN[row]===undefined){GB.rowN[row]=0;GB.rowTop[row]=1e9}
+  p.row=row;GB.rowN[row]++;const t=GBH.y+q.hy-q.r;if(t<GB.rowTop[row])GB.rowTop[row]=t;p.ord=i;GB.O.push(p)}
+ GBH.rb={p:0,n:0,total:n,px:GBH.x+GB.O[0].hx,py:GBH.y+GB.O[0].hy,hit:0};
+ if(rm){GB.rd=0.5;GB.mode=1;GB.ha=0;GB.pa=1;return}
+ const D=25+15*GB.rr(),lead=1.6,tail=1.0,span=(D-lead-tail)/n;GB.rd=D;GB.mode=3;GB.ha=1;GB.pa=1;
+ for(let i=0;i<n;i++){const p=GB.O[i];p.t1=lead+(i+0.5)*span;p.t0=Math.max(0.1,p.t1-(1.0+0.3*GB.rr()));p.fade=1;p.sq=9}
+ GB.front=GBH.y+14;GB.ftg=GB.front}
+function gbRebuildTick(dt){const A=GB.A,n=A.length,rb=GBH.rb;GB.rt+=dt;
+ for(let i=0;i<n;i++){const p=GB.O[i];
+  if(p.st==1&&GB.rt>=p.t0){ // lift off the pile (the ones resting on it are let go)
+   p.st=2;p.sl=0;p.fx=p.x;p.fy=p.y;p.fr=p.rot-6.2832*Math.round(p.rot/6.2832);
+   if(GB.low){gbHmBuild()}
+   for(let pass=0;pass<3;pass++)for(const q of A)if(q.st==1&&q.sl&&q.y<p.fy+1&&Math.abs(q.x-p.fx)<q.r+p.r+3){q.sl=0;q.still=0;GB.aw++}
+   if(GB.low)gbHmBuild()}
+  if(p.st==2){let u=(GB.rt-p.t0)/(p.t1-p.t0);
+   if(u>=1){p.st=3;p.x=GBH.x+p.hx;p.y=GBH.y+p.hy;p.rot=0;p.sq=0;rb.n++;rb.hit++;rb.p=rb.n/rb.total;
+    gbPuff(p.x,p.y+3,6,15,0.5,0.45);for(let j=0;j<3;j++)gbCrumb(p.x,p.y,(GB.rf()-0.5)*70,-18-GB.rf()*34,j?'speck':'crumb1',j?2+GB.rf()*2:0.5,0.4+GB.rf()*0.2);
+    if(--GB.rowN[p.row]==0)GB.ftg=GB.rowTop[p.row]-3;
+    if(rb.n>=rb.total)GB.ftg=GBH.y-GB_H-40;
+    const nx=GB.O[rb.n];if(nx){rb.px=GBH.x+nx.hx;rb.py=GBH.y+nx.hy}}
+   else{const e=u*u*(3-2*u),x1=GBH.x+p.hx,y1=GBH.y+p.hy,cx=(p.fx+x1)/2+(x1-p.fx)*0.12,cy=Math.min(p.fy,y1)-46-(p.hy<-60?0:10),m=1-e;
+    p.x=m*m*p.fx+2*m*e*cx+e*e*x1;p.y=m*m*p.fy+2*m*e*cy+e*e*y1;p.rot=p.fr*m*m;p.sq=0.6}}
+  else if(p.st==3){if(p.sq<0.6)p.sq+=dt;if(GB.front<p.y-p.r*0.8){p.fade-=dt*3;if(p.fade<=0){p.fade=0;p.st=4}}}}
+ if(GB.aw>0)gbPhys(dt);
+ GB.front+=(GB.ftg-GB.front)*(1-Math.exp(-6*dt));
+ if(GB.rt>=GB.rd)gbFinish()}
+// (a piece that will not settle is put to sleep after 6 s: the pile is always done in bounded time)
+function gbForceSleep(){for(const p of GB.A)if(p.st==1&&!p.sl){p.sl=1;p.vx=p.vy=p.vr=0;if(GB.low)gbHmAdd(p)}GB.aw=0}
+function gbFinish(){const rm=GB.rmM;GB.A.length=0;GB.D.length=0;for(const p of GB.P){p.st=0;p.sl=0;p.fade=1}GBH.st='whole';GBH.crack=0;GB.cp=0;GB.cf=9;GBH.rb=null;GBH.pile=null;GB.rest=true;GB.mode=1;GB.ha=1;GB.pa=1;GB.sx=1;GB.sy=1;GB.ox=0;GB.sqT=rm?9:0;gbRects();
+ try{if(GBH.onRebuilt)GBH.onRebuilt()}catch(e){console.error(e)}}
+
+// ---- THE API
+function gbReset(){gbInit();GBH.st='whole';GBH.crack=0;GBH.door=GBH.win=null;GBH.pile=null;GBH.rb=null;GBH.pileL=GBH.pileR=0;GB.A.length=0;GB.O.length=0;GB.D.length=0;
+ for(const p of GB.P){p.st=0;p.sl=0;p.fade=1;p.sq=9}for(const p of GB.pf)p.on=0;for(const p of GB.pt)p.on=0;GB.pfN=GB.ptN=0;
+ GB.rf=mulberry(0xC0FFEE);GB.rp=mulberry(0x6A09);GB.rr=mulberry(0x51ED);GB.cyc=0;GB.sqT=9;GB.tm=0;GB.ox=0;GB.sx=1;GB.sy=1;GB.ha=1;GB.pa=1;GB.mode=1;GB.cp=0;GB.cf=9;GB.rest=true;GB.aw=0;
+ GB.ps=0;GB.pairs=0;GB.cc=0;GB.hm.fill(0);gbRects()}
+// (a tap on a control that sent you to another screen is still on its way here in the same update - go() empties UI.prev - so it
+// only counts while the menu really is the screen)
+function gbTap(x,y){if(GBH.st!='whole'||SCR!==SCREENS.menu)return false;const D=XMD.ginger2,s=GB_H/D.h,bx=GBH.x-D.a[0]*s-6,by=GBH.y-D.a[1]*s-6;
+ if(x<bx||x>bx+D.w*s+12||y<by||y>by+GB_H+12)return false;
+ if(GBH.crack>=5)return true; // (it is shaking already)
+ const rm=RM();GB.cp=GBH.crack;GBH.crack++;GB.cf=rm?9:0;
+ if(!rm){GB.sqT=0;gbTapPuff(x,y)}
+ sfxGb('tick');
+ if(GBH.crack>=5){if(rm)gbCrumble();else GB.tm=GB_TREM}
+ return true}
+function gbUpd(dt){GBH.on=true;gbInit();const st=GBH.st;
+ {const T=gbSpr();for(let n=0;n<3&&T.q.length;n++)gbBakeOne(T,T.q[T.q.length-1])}
+ if(GB.pfN||GB.ptN)gbFx(dt);
+ if(GB.cf<GB_CF)GB.cf+=dt;
+ if(st=='whole'){
+  if(GB.sqT<0.7){GB.sqT+=dt;const f=GB.sqT<0.7?gbSpring(GB.sqT):0;GB.sy=1-0.07*f;GB.sx=1+0.04*f;if(GB.sqT>=0.7){GB.sx=GB.sy=1}}
+  if(GB.tm>0){GB.tm-=dt;const e=GB_TREM-GB.tm;GB.ox=Math.sin(e*95)*(0.5+2.2*Math.min(1,e/0.3))*(GB.tm>0.06?1:GB.tm/0.06);if(GB.tm<=0){GB.tm=0;GB.ox=0;gbCrumble();return}}
+  // (the next crack stage's picture is made while nothing is happening, so a tap never waits for it)
+  if(GB.cksFor&&GBH.crack<5&&GB.tm<=0&&!GB.cks[GBH.crack+1]){const hs=gbHouseSpr();gbFor(hs);gbComp(hs,GBH.crack+1)}
+  gbRects();return}
+ if(st=='crumble'){
+  if(GB.rmM){GB.ct+=dt;const u=Math.min(1,Math.max(0,(GB.ct-0.2)/0.3));GB.ha=1-u;GB.pa=u;GB.mode=1;if(GB.ct>=0.5){GBH.st='rubble';GBH.crack=0;GB.cp=0;GB.rest=true;GB.ha=0;GB.pa=1}return}
+  gbCrumbleTick(dt);const ct=GB.ct,u=Math.min(1,ct/1.3),e=u*u*(3-2*u);GB.sy=1-0.26*e;GB.sx=1+0.06*e;
+  const D=XMD.ginger2,s=GB_H/D.h,y0=-D.a[1]*s,h=GB_H;let m=0;GB.nb=GB_NB;
+  for(let j=0;j<GB_NB;j++){const f=(j+0.5)/GB_NB,t=Math.min(1,Math.max(0,1-(ct-(0.1+0.6*f))/0.7));if(t>m)m=t;GB.lt[j]=m;GB.ly[j]=y0+j*h/GB_NB}
+  GB.ly[0]=y0-8;
+  if(ct>=GB_CRT){GBH.st='rubble';GBH.crack=0;GB.cp=0;GB.ha=0;GB.mode=0;GB.sx=GB.sy=1;gbPileCalc()}
+  return}
+ if(st=='rubble'){if(!GB.rest){const aw=gbPhys(dt);GB.fz+=dt;if(!aw||GB.fz>6){if(aw)gbForceSleep();GB.rest=true}gbPileCalc()}return}
+ if(st=='rebuild'){
+  if(GB.rmM){GB.rt+=dt;const u=Math.min(1,GB.rt/0.5);GB.ha=u;GB.pa=1-u;GB.mode=1;GBH.rb.p=u;if(GB.rt>=0.5)gbFinish();return}
+  gbRebuildTick(dt);
+  // the house shows from the bottom up, through a soft edge (gbReveal)
+  const fr=GB.front-GBH.y,y0=-XMD.ginger2.a[1]*GB_H/XMD.ginger2.h;GB.fr=fr;
+  if(fr<=y0-10){GB.mode=1;GB.ha=1}else{GB.mode=3;GB.nb=fr>6?0:1}}}
+// ================= /GINGERBREAD HOUSE =================
+
+// ================= MENU SCENE =================
+// Owner: "on the left, instead of that small tree, we make a bigger, better, more detailed one with a ladder or smtg, and
+// each day there is smtg new, and pip is always up there tryna like put a new thing on ... at night, the background will
+// turn night, and the tree will light up, and by night, lets do 6, for everyone ... and it makes sure, in case you are
+// traveling and are in another time zone, then it updates to that." The menu's holiday scene (HOLI.look) is, back to front:
+//   the sky and village (drawBG) / gifts + snowman / THE BIG TREE (XMD.tree2) with its Advent ornaments / the snowbank /
+//   the ladder / the gingerbread house (GINGERBREAD HOUSE) / NIGHT (a blue multiply, stars, the moon) / the lights glowing /
+//   snow falling / the garland / Pip (PIP) - and then the owner's square and every control, over all of it.
+// NIGHT is 6 PM to 6 AM on THE DEVICE'S OWN CLOCK, read afresh every frame from new Date() (nothing about the zone is ever
+// cached, so a trip across a border, or a clock changed in Settings, is followed at once); the sky fades over the minute
+// after 6 PM and after 6 AM if the menu is open (nightLevelAt), and follows a changed clock smoothly (SKY.v). It is the
+// menu scene's, all year; the tree and the rest stay in the season. S.dev only: skyDev({night,date}) forces the sky and
+// the date for screenshots (menuNow).
+// THE ADVENT TREE: from Dec 1 one more of 25 ornaments (adv.png, hung at XMD.tree2.slots in order) every day, the count
+// is just the date (advCountAt: Dec 1 = 1 ... Dec 25 and after, through Jan 6, = 25; Nov 25-30 none): no save field makes
+// the tree. The ONE save field is hol.ad, the last day Pip hung one in front of you (the first menu visit of a day
+// plays it; leave early and that day's ornament is simply there next time).
+let SKY_DEV=null;
+const SKY={v:0,sn:-1};
+function skyDev(o){if(!S.dev)return false;SKY_DEV=o||null;return true}
+function menuNow(){const o=S.dev&&SKY_DEV;return o&&o.date?new Date(o.date.getTime()):new Date()}
+function isNightAt(d){const h=d.getHours();return h>=18||h<6}
+function nightLevelAt(d){const s=d.getHours()*3600+d.getMinutes()*60+d.getSeconds()+d.getMilliseconds()/1000,sm=u=>u*u*(3-2*u);
+ if(s>=64800)return sm(clamp((s-64800)/60,0,1));if(s<21600)return 1;if(s<21660)return 1-sm((s-21600)/60);return 0}
+function skyTarget(){const o=S.dev&&SKY_DEV;if(o&&o.night!=null)return o.night?1:0;return nightLevelAt(menuNow())}
+function advCountAt(d){const m=d.getMonth()+1,day=d.getDate();return m==12?Math.min(25,day):m==1&&day<=6?25:0}
+function advDayNum(d){return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()}
+// ADV: n = ornaments on the tree now; due = today's is still to be hung (Pip's job: he hangs ADV.k, sets ADV.hang while it
+// travels {k,x,y,rot,sc,vis}, and calls advDone() when it is on its hook); day = today's number
+const ADV={n:0,k:-1,day:0,due:false,hang:null,ck:-1};
+function advEnter(){const d=menuNow(),c=advCountAt(d),dn=advDayNum(d),h=S.hol;ADV.day=dn;ADV.hang=null;ADV.k=-1;ADV.n=c;ADV.due=false;
+ if(HOLI.look&&d.getMonth()==11&&d.getDate()<=25&&c>0&&(h.ad|0)<dn){h.ad=dn;save();ADV.n=c-1;ADV.k=c-1;ADV.due=true}}
+function advDone(){ADV.n=Math.max(ADV.n,ADV.k+1);ADV.due=false;ADV.hang=null}
+// ---- the tree, its ladder, the ornaments ----
+const TREE={x:222,y:526,H:372},LAD_FOOT=536;
+function treeK(){return TREE.H/XMD.tree2.h}
+function treeAt(px,py){const D=XMD.tree2,k=treeK();return{x:TREE.x+(px-D.a[0])*k,y:TREE.y+(py-D.a[1])*k}}
+function treeSlot(i){const q=XMD.tree2.slots[i],p=treeAt(q[0],q[1]);return{x:p.x,y:p.y,w:q[2]*treeK()}} // an ornament's hook (game px) and its width
+// the ladder leans on the tree's right flank with its top on the tree's `lean` point, its feet on the snow in front
+let LADG=null;
+function ladGeo(){if(LADG)return LADG;const T=XMD.tree2,L=XMD.ladder,top=treeAt(T.lean[0],T.lean[1]),sy=(LAD_FOOT-top.y)/(L.a[1]-L.top[1]),sx=treeK()*0.96;
+ return LADG={top,sx,sy,x:top.x+(L.a[0]-L.top[0])*sx,y:LAD_FOOT,rungs:L.rungs.map(r=>({x:top.x+(r[0]-L.top[0])*sx,y:top.y+(r[1]-L.top[1])*sy,hw:r[2]*sx}))}}
+function treeDraw(){const D=XMD.tree2;xmasDraw('tree2',TREE.x,TREE.y,TREE.H,{lit:false});
+ const n=ADV.n,k=treeK(),rm=RM();
+ for(let i=0;i<n;i++)advHang(i,treeSlot(i),rm?0:Math.sin(gtime*1.3+i*1.7)*0.035);
+ const q=ADV.hang;if(q&&q.vis){const s=treeSlot(q.k);advHang(q.k,{x:q.x,y:q.y,w:s.w*(q.sc||1)},q.rot||0)}}
+function advHang(i,s,rot){const c=advSpr(i,s.w),w=s.w,hk=6/128*w;ctx.save();ctx.translate(s.x,s.y);if(rot)ctx.rotate(rot);ctx.drawImage(c,-w/2,-hk,w,w);ctx.restore()}
+function ladDraw(){const G2=ladGeo(),L=XMD.ladder,c=xmasSpr('ladder',L.h*G2.sy);XMC.n++;
+ ctx.drawImage(c,G2.top.x-L.top[0]*G2.sx,G2.top.y-L.top[1]*G2.sy,L.w*G2.sx,L.h*G2.sy)}
+function advSpr(i,w){const A=window.ART&&ART.xmas&&ART.xmas('adv'),k=Math.min(3,KS||1),pw=Math.max(8,Math.round(w*k)),key='adv'+i+(A?'a':'f')+'|'+pw;let c=SPR.get(key);if(c)return c;
+ c=document.createElement('canvas');c.width=c.height=pw;const g=c.getContext('2d');
+ if(A){const D=XMD.adv;let s=document.createElement('canvas');s.width=s.height=D.cell;s.getContext('2d').drawImage(A,(i%D.cols)*D.cell,Math.floor(i/D.cols)*D.cell,D.cell,D.cell,0,0,D.cell,D.cell);let sw=D.cell;
+  while(sw/2>=pw){const t=document.createElement('canvas');t.width=t.height=sw/2;const tg=t.getContext('2d');tg.imageSmoothingQuality='high';tg.drawImage(s,0,0,sw/2,sw/2);s=t;sw/=2}
+  g.imageSmoothingQuality='high';g.drawImage(s,0,0,pw,pw)}
+ else advFb(g,i,pw);SPR.set(key,c);return c}
+// the plain code stand-in for an ornament (no art pack): a hook and a bauble, star or drop in the day's own colours
+const ADV_C=['#e23440','#ffc933','#3b6fd6','#2fbf5a','#f4f4f8','#b04bff','#ff8a3d','#35c7c7'];
+function advFb(g,i,pw){const s=pw/128,col=ADV_C[i%ADV_C.length],cx=64*s,cy=74*s,r=40*s;g.lineWidth=Math.max(1,3*s);g.strokeStyle='#d9a83a';g.beginPath();g.arc(cx,9*s,6*s,0,7);g.stroke();
+ g.fillStyle=col;g.beginPath();if(i%3==1)for(let j=0;j<10;j++){const a=-Math.PI/2+j*Math.PI/5,q=j%2?r*0.45:r*1.05;g.lineTo(cx+Math.cos(a)*q,cy+Math.sin(a)*q)}else if(i%3==2){g.moveTo(cx,16*s);g.quadraticCurveTo(cx+r*1.1,cy,cx,cy+r);g.quadraticCurveTo(cx-r*1.1,cy,cx,16*s)}else g.arc(cx,cy,r,0,7);
+ g.closePath();g.fill();g.fillStyle='rgba(255,255,255,.4)';g.beginPath();g.arc(cx-r*0.35,cy-r*0.35,r*0.22,0,7);g.fill()}
+// the string lights and the star topper glowing (a soft dot per bulb; at night brighter and wider)
+function treeLights(n){const D=XMD.tree2,k=treeK(),t=gtime,P=D.pts,st=QUAL?1:2,r=30*k*(1+0.5*n),b=0.5+0.3*n;ctx.save();
+ for(let i=0;i<P.length;i+=st){const p=P[i],q=treeAt(p[0],p[1]);ctx.globalAlpha=b*holiBulb(i*2,t);glowDot(HOL_LIGHT_C[p[2]],q.x,q.y,r)}
+ const s=treeAt(D.star[0],D.star[1]);ctx.globalAlpha=(RM()?0.55:0.45+0.12*Math.sin(t*1.6))*(0.6+0.5*n);glowDot('#ffe27a',s.x,s.y,95*k*(1+n));
+ if(n>0.02){const f=treeAt(D.a[0],D.a[1]);ctx.globalAlpha=0.2*n;ctx.save();ctx.translate(f.x+30,f.y-2);ctx.scale(1,0.22);glowDot('#ffd98a',0,0,230);ctx.restore()} // a warm pool on the snow
+ ctx.restore()}
+// ---- night: a blue multiply over the whole scene, stars and a moon in the sky, the house's windows lit ----
+const NSTARS=[];{const R=mulberry(2024);for(let i=0;i<96;i++)NSTARS.push([R()*VW,8+R()*170,1+R()*1.7,R()*6.28])}
+const MOON={x:812,y:150,r:25};
+function nightDraw(n){
+ ctx.save();const g=ctx.createLinearGradient(0,0,0,VH);g.addColorStop(0,'#33447d');g.addColorStop(0.45,'#6073b4');g.addColorStop(1,'#a2afdb');
+ ctx.globalCompositeOperation='multiply';ctx.globalAlpha=n;ctx.fillStyle=g;ctx.fillRect(0,0,VW,VH);ctx.restore();
+ ctx.save();ctx.fillStyle='#ffffff';const cnt=QUAL?NSTARS.length:40,rm=RM();
+ for(let i=0;i<cnt;i++){const s=NSTARS[i],f=Math.pow(1-s[1]/190,0.8);if(Math.abs(s[0]-TREE.x)<34&&s[1]>110)continue;
+  ctx.globalAlpha=n*f*(rm?0.8:0.55+0.45*Math.sin(gtime*(1.1+s[2])+s[3]));ctx.fillRect(s[0],s[1],s[2],s[2])}
+ ctx.globalAlpha=n;glowDot('#cfdcff',MOON.x,MOON.y,MOON.r*3.2);
+ const m=ctx.createRadialGradient(MOON.x-7,MOON.y-7,2,MOON.x,MOON.y,MOON.r);m.addColorStop(0,'#fffdf0');m.addColorStop(1,'#dfe6f6');ctx.fillStyle=m;ctx.beginPath();ctx.arc(MOON.x,MOON.y,MOON.r,0,7);ctx.fill();
+ ctx.fillStyle='rgba(150,165,205,.28)';for(const c of[[6,-8,5],[-9,5,6.5],[8,9,3.6],[-2,-13,3]]){ctx.beginPath();ctx.arc(MOON.x+c[0],MOON.y+c[1],c[2],0,7);ctx.fill()}
+ ctx.restore()}
+// the lit windows of the house, warm over the night tint
+function houseGlow(n){if(GBH.st!='whole')return;ctx.save();ctx.globalAlpha=0.6*n;for(const r of[GBH.win,GBH.door])if(r)glowDot('#ffcf70',r[0]+r[2]/2,r[1]+r[3]/2,Math.max(r[2],r[3])*1.1);ctx.restore()}
+// ---- the scene ----
+function menuTapOK(x,y){const p={x,y};return !UI.prev.some(q=>inR(p,q))&&!(REM.cur&&remOn()&&remA()>=0.5&&inR(p,remRect()))&&!(toasts.length&&toasts[0].v&&inR(p,REM_R))}
+function menuSceneUpd(dt){
+ if(SKY.sn!==MBG.n){SKY.sn=MBG.n;SKY.v=skyTarget();advEnter();pipEnter()} // a fresh visit: the sky is as it is, no fade
+ SKY.v+=(skyTarget()-SKY.v)*Math.min(1,dt*1.1);
+ if(!HOLI.look)return;
+ if(Math.floor(gtime)!==ADV.ck){ADV.ck=Math.floor(gtime);if(advDayNum(menuNow())!==ADV.day)advEnter()} // midnight with the menu open: the next ornament
+ gbUpd(dt);pipUpd(dt);if(mouse.click&&menuTapOK(mouse.x,mouse.y)&&gbTap(mouse.x,mouse.y))mouse.click=false}
+function menuScene(){const n=SKY.v;
+ if(HOLI.look){xmasMenu();treeDraw();const d=holiDriftSpr();ctx.drawImage(d,0,VH-d.height+8);ladDraw();gbDraw()}
+ if(n>0.003)nightDraw(n);
+ if(HOLI.look){treeLights(n);if(n>0.003)houseGlow(n);holiSnow(74,MBG.ox+gtime*38,0,true);xmasTop();pipDraw()}}
+// ---- the minimal Pip of the menu (the stub: PIP, below, replaces it) ----
+// ================= /MENU SCENE =================
+
+// ================= PIP (MENU) =================
+// PIP on the menu (holiday look only). Owner: "pip is always up there tryna like put a new thing on [the tree, a ladder, each day something
+// new]" and "so the guy isnt always at the tree, make it so he can kinda jump around like normal too, or going into a gingerbread house and
+// peak out ... after 5 cracks ... the guy will just jump out and start jumping around again ... you can randomly see ur guy like hammering it
+// with a candy cane ... not too long, not too quick". Pip is pure decoration: no input, no taps, no hit tests. MENU SCENE calls
+//   pipEnter()  on every fresh menu visit (ADV.due is already decided): a new seeded life; the day's ornament first, if it is due
+//   pipUpd(dt)  each menu frame           pipDraw()  after the night tint and the lights (he is always bright), over the ladder and the house,
+//               under the owner's square and every control
+// WHAT HE DOES (PIPM.act): 'hang' the day's ornament (walk to the ladder, show it, hop-climb rung by rung, hang it on its hook: from a rung if
+//   it reaches, else toss it and lift off on the propeller hat and hover there; it swings and settles, then advDone()) / 'tend' the tree
+//   from a rung / 'hop' about the snowbank / 'visit' the gingerbread house (steps into the door, peeks from the door and the window, GBH.pipIn
+//   is true the whole time) / 'nap' in the doorway at night / 'wave' at you / 'gaze' at the lights at night / 'rebuild' the house with a candy
+//   cane after a crumble (one swing per GBH.rb.hit) / 'leap' out of the house when it crumbles / 'startle' / 'down' off the ladder / 'rest'.
+// REDUCE MOTION (pipRmAct): nothing walks, hops, climbs or swings: he fades out and in between fixed spots (the rung of the job, the doorway, the
+// window, beside the tree, beside the pile) and holds a pose; the ornament fades onto its hook, advDone() after 2.5 s.
+// HYGIENE: his own mulberry generator (PIPM.seed, else Date.now(); never Math.random); one state object, rebuilt by pipEnter; a pool of 24 specks;
+// sprites cached; nothing allocated per frame; never touches LD, the save, physics or a run (only ADV via advDone / ADV.hang, GBH.pipIn, gbBeginRebuild).
+// Tests: smk/pip.js. Pictures: art/pipshots.js.
+const PIP_M={SZ:28,GY:524,LY:536,XA:24,XB:826,ARM:20,REACH:46,CANE:34,RF:1,TT:7.4,RU:2.35,RR:-0.3,CR:23,RS:0.72,RW:0.62};
+const PIPM={x:300,y:524};
+function pipRnd(a,b){return a+(b-a)*PIPM.r()}
+function pipSm(u){u=u<0?0:u>1?1:u;return u*u*(3-2*u)}
+function pipSeed(n){const P=PIPM;P.seed=n==null?null:n>>>0;P.r=mulberry(P.seed==null?1:P.seed)}
+function pipPh(n){PIPM.ph=n;PIPM.t=0}
+// the snow at the ladder's foot lies a little nearer the viewer than the snowbank line
+function pipGyAt(x){return PIP_M.GY+(PIP_M.LY-PIP_M.GY)*(1-pipSm((Math.abs(x-ladGeo().x)-6)/36))}
+function pipReset(){const P=PIPM;
+ P.x=300;P.y=P.gyd=PIP_M.GY;P.face=1;P.a=0;P.aT=1;P.ar=0.3;P.sc=1;P.rot=0;P.spin=0;P.sp1=0;P.sx=P.sy=1;P.psx=P.psy=1;P.by=0;
+ P.mood='look';P.lx=P.ly=P.tlx=P.tly=0;P.prop=0.6;P.pt=0.3;P.bk=0;P.bkT=2.5;P.scare=0;
+ P.clip=0;P.inside=false;P.an=0;P.ox=P.oy=0;P.air=0;P.landed=0;P.ht=0;P.hd=1;P.hu=0;P.sqT=9;P.sqA=1;P.wk=0;P.hov=0;P.fly=0;P.rg=-1;P.rgn=-1;P.pause=9;P.lg=0;P.sit=0;
+ P.hx=P.hy=P.ex=P.ey=0;P.arm=0;P.cn=0;P.cr=PIP_M.RR;P.orn=0;P.ofree=0;P.ody=0;P.orx=P.ory=P.orot=0;P.oa=1;
+ P.ev=0;P.hg=null;P.act='rest';P.ph=0;P.t=0;P.tt=0;P.T=0;P.last='';P.after='';P.rubT=0;P.rm=RM();P.d=1;P.lookT=1;P.nxt=0;
+ P.cnt={};P.sn=0;P.hs=0;P.claim=-1;P.sw=0;P.swT=0;P.hit=0;P.sub=-1;P.subT=0;P.tw=0;P.poked=0;P.rp=0;P.rs=-1;P.rn=0;P.rt=0;P.sl=null;P.k=-1;P.tr=0;P.fl=0;P.hopped=0;P.hdir=0;P.leapDir=1;P.leapSc=1;
+ P.col=colorOf(PIP.c,0);P.dk=shade2(P.col,0.55);
+ if(!P.fx){P.fx=[];for(let i=0;i<24;i++)P.fx.push({on:0,k:0,x:0,y:0,vx:0,vy:0,age:0,life:1,sz:1})}
+ for(const p of P.fx)p.on=0;
+ if(!P.o)P.o={c:PIP.c,h:PIP.h,face:1,lx:0,ly:0,mood:'look',sx:1,sy:1,seed:3.1,rot:0,a:null};
+ if(!P.os)P.os={x:0,y:0,w:30};
+ if(!P.pk)P.pk=[0,0,0];
+ if(!P.sp){P.sp=[];for(let i=0;i<3;i++)P.sp.push({x:0,y:0,an:0,ox:0,oy:0,sc:1,clip:0,face:1,mood:'look',lx:0,ly:0,hold:3,cane:0,arm:0,hx:0,hy:0,ev:0,sit:0})}}
+// ---- specks (a pool): 0 star spark, 1 puff, 2 'z'
+function pipFxAdd(k,x,y,vx,vy,life,sz){const F=PIPM.fx;for(let i=0;i<F.length;i++){const p=F[i];if(p.on)continue;p.on=1;p.k=k;p.x=x;p.y=y;p.vx=vx;p.vy=vy;p.age=0;p.life=life;p.sz=sz;return}}
+function pipSparks(x,y,n){if(!QUAL||PIPM.rm)return;for(let i=0;i<n;i++){const a=PIPM.r()*6.283,v=16+PIPM.r()*34;pipFxAdd(0,x,y,Math.cos(a)*v,Math.sin(a)*v-14,0.55+PIPM.r()*0.4,2+PIPM.r()*2.6)}}
+function pipPuffs(x,y,n){if(PIPM.rm)return;n=QUAL?n:(n+1>>1);for(let i=0;i<n;i++)pipFxAdd(1,x+(PIPM.r()-0.5)*6,y,(PIPM.r()-0.5)*40,-10-PIPM.r()*18,0.4+PIPM.r()*0.25,2+PIPM.r()*2)}
+function pipFx(dt){const F=PIPM.fx;for(let i=0;i<F.length;i++){const p=F[i];if(!p.on)continue;p.age+=dt;if(p.age>=p.life){p.on=0;continue}
+  p.x+=p.vx*dt;p.y+=p.vy*dt;const d=Math.max(0,1-(p.k==2?0.6:2.2)*dt);p.vx*=d;p.vy*=d;if(p.k==0)p.vy+=40*dt;else if(p.k==1)p.vy-=8*dt}}
+function pipFxDraw(){const F=PIPM.fx;let any=false;for(let i=0;i<F.length;i++)if(F[i].on){any=true;break}if(!any)return;
+ ctx.save();
+ for(let i=0;i<F.length;i++){const p=F[i];if(!p.on)continue;const u=p.age/p.life;
+  if(p.k==0){ctx.globalAlpha=1-u;sSpark(p.x,p.y,p.sz*(1-u*0.4),(i&1)?'#fff6c8':'#ffe27a')}
+  else if(p.k==1){ctx.globalAlpha=(1-u)*0.8;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(p.x,p.y,p.sz*(0.8+u),0,7);ctx.fill()}
+  else{const s=p.sz*(0.7+u*0.5);ctx.globalAlpha=Math.min(1,(1-u)*2);ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(p.x-s,p.y-s);ctx.lineTo(p.x+s,p.y-s);ctx.lineTo(p.x-s,p.y+s);ctx.lineTo(p.x+s,p.y+s);
+   ctx.strokeStyle='rgba(40,50,100,.55)';ctx.lineWidth=3.4;ctx.stroke();ctx.strokeStyle='#fff';ctx.lineWidth=1.6;ctx.stroke()}}
+ ctx.restore()}
+// ---- the candy cane he swings: from the art pack's bits atlas (XMD.bits.spr.hcane), else drawn in code; baked once, its grip at (gx,gy)
+function pipCaneFb(g,w,h){const x=w*0.82,r=w*0.4,y1=r+2;g.lineCap='round';g.lineJoin='round';g.beginPath();g.moveTo(x,h-1);g.lineTo(x,y1);g.arc(x-r,y1,r,0,Math.PI,true);
+ g.strokeStyle='#fbfbf8';g.lineWidth=w*0.24;g.stroke();g.strokeStyle='#e01b3a';g.lineWidth=w*0.24;g.setLineDash([w*0.16,w*0.2]);g.stroke();g.setLineDash([])}
+function pipCaneSpr(){const q=XMD.bits.spr.hcane,k=Math.min(3,KS||1),art=window.ART&&ART.xmas&&ART.xmas('bits')?1:0,key='pipcane'+art+'|'+k;let c=SPR.get(key);if(c)return c;
+ const s=PIP_M.CANE/q[3],w=q[2]*s,h=q[3]*s,cw=Math.max(2,Math.round(w*k)),ch=Math.max(2,Math.round(h*k));
+ if(art)c=gbShrink(ART.xmas('bits'),q[0],q[1],q[2],q[3],cw,ch);
+ else{c=document.createElement('canvas');c.width=cw;c.height=ch;const g=c.getContext('2d');g.scale(cw/w,ch/h);pipCaneFb(g,w,h)}
+ c.pw=w;c.ph=h;c.gx=(q[4]-q[0])*s;c.gy=(q[5]-q[1])*s;SPR.set(key,c);return c}
+// the tree's bulbs in game px (x,y,x,y ...), for poking at the nearest one
+function pipBulbs(){let B=PIPM.bu;if(B)return B;const P=XMD.tree2.pts;B=PIPM.bu=new Float32Array(P.length*2);for(let i=0;i<P.length;i++){const q=treeAt(P[i][0],P[i][1]);B[i*2]=q.x;B[i*2+1]=q.y}return B}
+function pipNearBulb(x,y,md){const B=pipBulbs();let bi=-1,bd=md*md;for(let i=0;i<B.length;i+=2){const dx=B[i]-x,dy=B[i+1]-y,d=dx*dx+dy*dy;if(dx<-4&&dy>-22&&dy<12&&d<bd){bd=d;bi=i}}return bi} // (the nearest one on the tree's side, left of x and about arm height: the ladder leans on the tree's right flank)
+// ---- moving: hops along an arc (stepped once a frame by pipUpd; P.landed is 1 on the frame he lands), walking, rungs
+function pipHopTo(x1,y1,h,d,sp){const P=PIPM;P.h0x=P.x;P.h0y=P.y;P.h1x=x1;P.h1y=y1;P.hh=h;P.hd=d;P.ht=0;P.air=1;P.hu=0;P.sp1=sp||0;if(x1>P.x+0.5)P.face=1;else if(x1<P.x-0.5)P.face=-1}
+function pipHopStep(dt){const P=PIPM;P.ht+=dt;const u=P.ht>=P.hd?1:P.ht/P.hd;P.hu=u;P.x=P.h0x+(P.h1x-P.h0x)*u;P.y=P.h0y+(P.h1y-P.h0y)*u-4*P.hh*u*(1-u);P.spin=P.sp1*6.2832*u;
+ if(u>=1){P.air=0;P.spin=0;P.sp1=0;P.sqT=0;P.sqA=1;return 1}return 0}
+function pipWalk(tx,sp,dt){const P=PIPM,dx=tx-P.x,m=sp*dt;P.y=P.lg?pipGyAt(P.x):P.gyd;
+ if(Math.abs(dx)<=m){P.x=tx;if(P.lg)P.y=pipGyAt(tx);return 1}
+ P.face=dx>0?1:-1;P.x+=P.face*m;P.wk+=dt*sp*0.085;P.by=-Math.abs(Math.sin(P.wk))*2.6;if(P.lg)P.y=pipGyAt(P.x);return 0}
+// one hop of a climb up or down; 1 once he stands on rung tg (-1 = the snow at the foot). cd = seconds a rung takes
+function pipLadStep(tg,cd,dt){const P=PIPM,LD=ladGeo();
+ if(P.air)return 0;if(P.landed){P.rg=P.rgn;P.pause=0}
+ if(P.rg===tg)return 1;
+ P.pause+=dt;if(P.pause<cd*0.38)return 0;
+ const n=P.rg+(tg>P.rg?1:-1);let x,y,h;
+ if(n<0){x=LD.x;y=PIP_M.LY;h=4}else{const q=LD.rungs[n];x=q.x;y=q.y-PIP_M.RF;h=n>P.rg?8:4}
+ pipHopTo(x,y,h,cd*0.62);P.rgn=n;P.face=-1;return 0}
+function pipHand(dx,dy,e){const P=PIPM;P.hx=P.x+P.face*dx*P.sc;P.hy=P.y+P.by+dy*P.sc;P.arm=e}
+// ---- what to do next
+function pipRestStart(d){const P=PIPM;P.act='rest';P.ph=0;P.t=0;P.d=d;P.tlx=P.tly=0;P.mood='look';P.prop=0.6;P.lookT=pipRnd(0.4,1.2);P.arm=0;P.lg=0}
+function pipLeaveLadder(){const P=PIPM;if(P.rg>=0)pipBegin('down');else pipRestStart(1)}
+function pipChoose(){const P=PIPM,r=P.r;if(P.rm){pipRmChoose();return}
+ let a;
+ if(ADV.due&&ADV.k>=0&&ADV.k<25)a='hang';
+ else if(GBH.st=='rubble'&&P.rubT<=0&&GBH.pile)a='rebuild';
+ else if(GBH.st=='rebuild')a='rebuild';
+ else{const night=SKY.v>0.5,home=GBH.st=='whole'&&GBH.crack<5&&!!GBH.door,l=P.last;
+  const w1=l=='hop'?1.2:4,w2=l=='tend'?0.5:2.5,w3=home?(l=='visit'?0.6:2.5):0,w4=l=='wave'?0.2:1.5,w5=night?(l=='gaze'?0.4:2.2):0,w6=night&&home?0.7:0;let q=r()*(w1+w2+w3+w4+w5+w6);
+  if((q-=w1)<0)a='hop';else if((q-=w2)<0)a='tend';else if((q-=w3)<0)a='visit';else if((q-=w4)<0)a='wave';else if((q-=w5)<0)a='gaze';else a='nap'}
+ P.last=a=='nap'?'visit':a;
+ if(P.rg>=0&&a!='tend'){P.after=a;a='down'}
+ pipBegin(a)}
+// start an activity (also what the tests use)
+function pipBegin(a){const P=PIPM,nap=a=='nap';if(nap)a='visit';const nm=nap?'nap':a;P.cnt[nm]=(P.cnt[nm]|0)+1;
+ P.act=a;P.ph=0;P.t=0;P.tt=0;P.mood='look';P.tlx=P.tly=0;P.arm=0;P.prop=0.6;P.nap=nap?1:0;P.lg=0;P.psx=P.psy=1;
+ if(P.rm){pipRmBegin(a);return}
+ if(a=='hang')pipHangBegin();
+ else if(a=='tend'){P.tr=3+(P.r()*7|0);P.wend=pipRnd(4.5,8);P.tw=0;P.sub=-1;if(P.rg>=0){P.ph=2;pipTendPick()}else P.lg=1}
+ else if(a=='hop'){P.hn=3+(P.r()*5|0);P.hi=0;P.hw=pipRnd(0.05,0.3);if(!P.hdir)P.hdir=P.r()<0.5?-1:1}
+ else if(a=='visit'){const q=P.r(),k=P.pk;P.pkn=nap?1:q<0.66?1:2;k[0]=nap?2:q<0.38?0:q<0.66?1:(P.r()<0.5?0:1);k[1]=1-k[0];P.pi=0;P.pp=0;P.dw=pipRnd(0.5,1.5)}
+ else if(a=='wave'){P.wx=pipClearX(pipRnd(330,760))}
+ else if(a=='gaze'){P.wx=pipRnd(306,332)}
+ else if(a=='rebuild'){const L=GBH.pileL||GBH.x-120,R=GBH.pileR||GBH.x+120;P.stx=clamp(Math.abs(P.x-L)<=Math.abs(P.x-R)?L:R,PIP_M.XA,PIP_M.XB);P.hdir=0;P.hopped=0}
+ else if(a=='startle'){P.mood='scared';pipHopTo(P.x,P.y,17,0.34)}}
+// a ground spot that is not on the rubble
+function pipClearX(x){const p=GBH.pile;if(p&&(GBH.st=='rubble'||GBH.st=='rebuild'||GBH.st=='crumble')&&x>p[0]-8&&x<p[2]+8)x=x-p[0]<p[2]-x?p[0]-12:p[2]+12;return clamp(x,PIP_M.XA+6,PIP_M.XB)}
+// ---- THE DAY'S ORNAMENT
+function pipHangBegin(){const P=PIPM,L=ladGeo().rungs,s=treeSlot(ADV.k),n=L.length;P.k=ADV.k;P.sl=s;let bi=0,bd=1e9;
+ for(let i=0;i<n;i++){const d=Math.hypot(s.x-L[i].x,s.y-(L[i].y-18));if(d<bd){bd=d;bi=i}}
+ P.fl=bd>PIP_M.REACH?1:0;P.lt=0;
+ if(P.fl){const hy=s.y+18;bi=0;bd=1e9;for(let i=0;i<n;i++){const d=Math.abs(L[i].y-hy);if(d<bd){bd=d;bi=i}}
+  P.side=s.x<L[bi].x?1:-1;P.hvx=clamp(s.x+P.side*26,40,820);P.hvy=hy;P.lt=clamp(Math.hypot(P.hvx-L[bi].x,P.hvy-L[bi].y)/105,0.8,1.6)}
+ P.tr=bi;const nH=bi+1,fixed=1.1+(P.fl?P.lt+0.22:0)+0.55+1.6;
+ P.cd=clamp((PIP_M.TT-fixed-1.2)/nH,0.3,0.7);P.sh=clamp(PIP_M.TT-fixed-nH*P.cd,1.2,3.4);
+ P.orn=1;P.ofree=0;P.ody=0;P.orot=0;P.oa=1;P.hg=null;P.ws=Math.max(40,Math.abs(ladGeo().x-P.x)/1.1);P.lg=1;P.hopped=0}
+function pipHangEnd(){const P=PIPM;P.orn=0;if(P.hg&&ADV.hang===P.hg)ADV.hang=null;P.hg=null;P.arm=0;if(P.fly){P.fly=0;P.air=0;const q=ladGeo().rungs[P.tr];P.x=q.x;P.y=q.y-PIP_M.RF}P.psx=P.psy=1;P.ody=0;P.orot=0}
+function pipA_hang(dt){const P=PIPM,LD=ladGeo(),s=P.sl;
+ if(P.ph<5&&(!ADV.due||ADV.k!==P.k)){pipHangEnd();pipLeaveLadder();return}
+ const sway=0.22*Math.sin(P.T*9)+(P.air?-0.14*P.face:0);
+ switch(P.ph){
+ case 0:P.orn=1;P.orot=sway;P.prop=0.9;P.mood='look';P.tlx=-0.5;pipHand(20,-15,1);
+  if(pipWalk(LD.x,P.ws,dt)){P.rg=-1;P.nxt=0.25;pipPh(1)}break;
+ case 1:P.orot=sway*0.4;P.mood='happy';P.tlx=0;P.tly=0.15;P.rot=Math.sin(P.t*8)*0.06;P.prop=1.2;pipHand(27,-31,1);
+  if(!P.air&&P.t>=P.nxt){pipHopTo(P.x,P.y,15,0.4);P.nxt+=1.0}
+  if(P.t>=P.sh&&!P.air){P.pause=9;pipPh(2)}break;
+ case 2:P.orot=sway;P.prop=1.7;P.mood='look';P.tlx=-0.3;P.tly=-0.75;pipHand(20,-15,1);
+  if(pipLadStep(P.tr,P.cd,dt)){P.face=s.x>P.x?1:-1;pipPh(P.fl?3:4)}break;
+ case 3:{const q=LD.rungs[P.tr],t=P.t,f=-P.side,ry=q.y-PIP_M.RF;P.fly=1;P.prop=3;P.face=f;P.mood='happy';P.tlx=f*0.5;P.tly=-0.5;
+  if(t<0.22){P.x=q.x;P.y=ry;P.psy=1-0.22*pipSm(t/0.22);P.psx=1+0.12*pipSm(t/0.22)}
+  else{const u=pipSm((t-0.22)/P.lt);P.x=q.x+(P.hvx-q.x)*u;P.y=ry+(P.hvy-ry)*u-Math.sin(Math.PI*u)*10+Math.sin(P.T*7)*1.2*u}
+  const tu=clamp(t/0.6,0,1);P.ody=-32*Math.sin(Math.PI*tu);P.orot=-f*6.2832*pipSm(tu);pipHand(18,-15,1);
+  if(t>=0.22+P.lt){P.x=P.hvx;P.y=P.hvy;P.ody=0;P.orot=0;pipPh(4)}break}
+ case 4:{const t=P.t,u=pipSm(t/0.55),f=s.x>P.x?1:-1;P.face=f;P.mood='happy';P.prop=P.fl?3:1.4;P.tlx=f*0.6;P.tly=-0.3;P.ody=0;P.orot=sway*0.5*(1-u);
+  if(P.fl){P.x=P.hvx;P.y=P.hvy+Math.sin(P.T*6)*1.4}else P.rot=f*0.12*Math.sin(Math.PI*u);
+  const sx0=P.x+f*20,sy0=P.y-15;P.hx=sx0+(s.x-sx0)*u;P.hy=sy0+(s.y-sy0)*u;P.arm=1;
+  if(t>=0.55){P.orn=2;P.hg={k:P.k,x:s.x,y:s.y,rot:0,sc:1,vis:true};ADV.hang=P.hg;pipSparks(s.x,s.y+8,8);P.hopped=0;pipPh(5)}break}
+ case 5:{const t=P.t,g=P.hg,f=s.x>P.x?1:-1;
+  g.rot=(P.rm?0:Math.sin(gtime*1.3+P.k*1.7)*0.035)+0.55*Math.exp(-2.7*t)*Math.sin(10*t)*-f;
+  P.mood='happy';P.face=f;P.arm=1-pipSm(t/0.35);P.prop=P.fl?(t<1?3:1.5):1.4;P.tlx=f*0.5;P.tly=-0.4;
+  if(P.fl)P.y=P.hvy+Math.sin(P.T*6)*1.4;
+  else if(!P.hopped&&!P.air&&t>=0.2){P.hopped=1;pipHopTo(P.x,P.y,16,0.36)}
+  if(t>=1.6){advDone();P.hg=null;P.orn=0;P.arm=0;pipPh(6)}break}
+ case 6:{if(!P.fl){pipPh(7);P.nxt=0;break}
+  const q=LD.rungs[P.tr],ry=q.y-PIP_M.RF,L2=P.lt*0.85+0.15,u=pipSm(P.t/L2);P.prop=2;P.mood='happy';
+  P.x=P.hvx+(q.x-P.hvx)*u;P.y=P.hvy+(ry-P.hvy)*u-Math.sin(Math.PI*u)*8;P.face=q.x>P.x?1:-1;
+  if(P.t>=L2){P.x=q.x;P.y=ry;P.fly=0;P.sqT=0;P.sqA=1.2;pipPh(7);P.nxt=0}break}
+ case 7:P.mood='happy';P.prop=1.5;
+  if(!P.air&&P.nxt==0){P.nxt=1;pipHopTo(P.x,P.y,22,0.42,P.r()<0.35?-P.face:0)}
+  if(P.nxt==1&&!P.air&&P.t>0.7)pipLeaveLadder();break}}
+// ---- off the ladder, and a few steps away from it
+function pipA_down(dt){const P=PIPM,LD=ladGeo();P.prop=1.2;P.mood='look';P.tly=0.2;
+ if(P.ph==0){P.tlx=-0.3;if(pipLadStep(-1,0.28,dt)){P.lg=1;P.face=1;pipPh(1)}}
+ else{P.lg=1;P.tlx=0.5;if(pipWalk(LD.x+44,95,dt)){P.lg=0;P.y=P.gyd;const n=P.after;P.after='';if(n)pipBegin(n);else pipRestStart(pipRnd(0.8,2))}}}
+// ---- tending the tree from a rung
+function pipTendPick(){const P=PIPM;let q=P.r()*(5+2+1.2+1.2+1.5);P.subT=0;P.poked=0;
+ if((q-=5)<0){P.sub=1;const s0x=P.x-11,s0y=P.y-13,bi=pipNearBulb(s0x,s0y,46),B=pipBulbs();
+  if(bi>=0){const dx=B[bi]-s0x,dy=B[bi+1]-s0y,d=Math.hypot(dx,dy)||1,m=Math.min(d,22);P.hx=s0x+dx/d*m;P.hy=s0y+dy/d*m;P.tgx=B[bi];P.tgy=B[bi+1];P.hot=d<=30}
+  else{P.hx=s0x-22;P.hy=s0y-4;P.hot=false}}
+ else if((q-=2)<0)P.sub=0;
+ else if((q-=1.2)<0)P.sub=2;
+ else if((q-=1.2)<0){P.sub=3;pipHopTo(P.x,P.y,9,0.32)}
+ else{P.sub=4;P.tr2=P.tr<=3?P.tr+1:P.tr>=9?P.tr-1:P.tr+(P.r()<0.5?1:-1)}}
+function pipA_tend(dt){const P=PIPM,LD=ladGeo();
+ switch(P.ph){
+ case 0:P.prop=0.9;P.tlx=-0.5;if(pipWalk(LD.x,105,dt)){P.rg=-1;P.pause=9;pipPh(1)}break;
+ case 1:P.prop=1.6;P.tlx=-0.3;P.tly=-0.7;if(pipLadStep(P.tr,0.32,dt)){P.face=-1;P.tw=0;pipPh(2);pipTendPick()}break;
+ case 2:{P.subT+=dt;P.tw+=dt;P.face=-1;P.prop=0.9;const t=P.subT;
+  if(P.sub==0){P.tlx=-0.9*Math.cos(t*4);P.tly=-0.8+1.1*pipSm(t/1);if(t>=1)pipTendPick()}
+  else if(P.sub==1){const u=t/1.15,e=u<0.22?u/0.22:u<0.55?1:1-(u-0.55)/0.3;P.arm=clamp(e,0,1);P.rot=-0.1*P.arm;P.tlx=-0.8;P.tly=-0.2;P.mood='happy';
+   if(!P.poked&&t>=0.25){P.poked=1;if(P.hot)pipSparks(P.tgx,P.tgy,5);else pipSparks(P.hx,P.hy,2)}
+   if(t>=1.15){P.arm=0;pipTendPick()}}
+  else if(P.sub==2){const u=t/1.4;P.arm=clamp(Math.min(u/0.15,(1-u)/0.15),0,1);P.hx=P.x-3+Math.sin(t*9)*7;P.hy=P.y-27;P.mood=u<0.65?'tired':'happy';P.tlx=0;P.tly=0.5;
+   if(t>=1.4){P.arm=0;pipTendPick()}}
+  else if(P.sub==3){P.mood='happy';P.tlx=-0.5;P.tly=-0.3;if(!P.air&&t>0.38)pipTendPick()}
+  else if(P.sub==4){P.tlx=-0.4;P.tly=-0.6;if(pipLadStep(P.tr2,0.4,dt)){P.tr=P.tr2;pipTendPick()}}
+  else pipTendPick();
+  if(P.tw>P.wend&&!P.air&&P.sub!=4){P.arm=0;pipBegin('down')}break}}}
+// ---- hopping about the snowbank
+function pipA_hop(dt){const P=PIPM;P.prop=0.7;P.tly=0;
+ if(P.ph==0){P.tlx=P.hdir*0.6;
+  if(P.t>=P.hw){let D=pipRnd(28,78),h=pipRnd(14,28),sp=0;if(P.r()<0.14){h=34;D=pipRnd(40,70);sp=-P.hdir}
+   if(P.r()<0.22)P.hdir=-P.hdir;let x1=P.x+P.hdir*D;if(x1<30||x1>PIP_M.XB){P.hdir=-P.hdir;x1=P.x+P.hdir*D}x1=pipClearX(clamp(x1,30,PIP_M.XB));
+   pipHopTo(x1,P.gyd,h,2*Math.sqrt(2*h/1100),sp);pipPh(1);P.mood=P.r()<0.3?'happy':'look'}}
+ else if(!P.air){P.hi++;if(P.hi>=P.hn){P.hdir=0;pipRestStart(pipRnd(1,4))}else{P.hw=P.r()<0.2?pipRnd(0.5,0.9):pipRnd(0.06,0.3);P.mood='look';pipPh(0)}}}
+function pipA_startle(dt){const P=PIPM;P.mood='scared';P.tlx=P.x<GBH.x?0.9:-0.9;P.tly=-0.3;if(!P.air&&P.t>0.75)pipRestStart(pipRnd(0.5,1.2))}
+function pipA_wave(dt){const P=PIPM;
+ if(P.ph==0){P.prop=0.8;if(pipWalk(P.wx,100,dt)){P.nxt=0.2;pipPh(1)}}
+ else{P.mood='happy';P.tlx=0;P.tly=0.2;P.prop=1.3;const t=P.t,u=t>0.2&&t<2.5?Math.min(1,(t-0.2)/0.2,(2.5-t)/0.2):0;
+  P.rot=Math.sin(t*12)*0.17*u;P.hx=P.x+P.face*18;P.hy=P.y-34+Math.sin(t*14)*6;P.arm=u;
+  if(!P.air&&t>=P.nxt&&t<2.2){pipHopTo(P.x,P.y,14,0.36);P.nxt+=1.3}
+  if(t>=3&&!P.air)pipRestStart(pipRnd(1,3))}}
+function pipA_gaze(dt){const P=PIPM;
+ if(P.ph==0){P.prop=0.7;if(pipWalk(P.wx,90,dt)){P.face=-1;P.gz=pipRnd(5,9);pipPh(1)}}
+ else if(P.ph==1){const t=P.t;P.sit=pipSm(t/0.4);P.tly=-1;P.tlx=-0.5-0.35*Math.sin(t*0.9);P.rot=Math.sin(P.T*0.6)*0.045;P.prop=0.4;P.mood=(t%3.4)<0.55&&t>1?'happy':'look';
+  if(t>=P.gz){P.nxt=0;pipPh(2)}}
+ else{P.sit=1-pipSm(P.t/0.3);P.mood='happy';P.tly=0;if(!P.nxt&&P.t>0.3){P.nxt=1;pipHopTo(P.x,P.y,14,0.36)}if(P.nxt&&!P.air&&P.t>0.5){P.sit=0;pipRestStart(pipRnd(1,3))}}}
+// ---- the gingerbread house: in at the door, a peek from the door and the window (clipped to the real holes), out again
+function pipVisitEnd(){const P=PIPM;P.clip=0;P.inside=false;P.sc=1;P.sit=0;P.nap=0;P.y=P.gyd;P.aT=1;P.ar=0.2;P.rot=0;pipRestStart(pipRnd(1,3))}
+function pipA_visit(dt){const P=PIPM;
+ if(GBH.st!='whole'||!GBH.door||!GBH.win){pipVisitEnd();return}
+ const D=GBH.door,W=GBH.win,cx=D[0]+D[2]/2,cb=D[1]+D[3];
+ if(P.clip==1){P.x=cx+P.ox;P.y=cb+P.oy}else if(P.clip==2){P.x=W[0]+W[2]/2+P.ox;P.y=W[1]+W[3]+P.oy}
+ switch(P.ph){
+ case 0:P.prop=0.7;P.tlx=0;if(pipWalk(cx,92,dt)){P.face=1;pipPh(1)}break;
+ case 1:{const u=pipSm(P.t/0.5);P.mood='happy';P.face=1;P.x=cx;P.sc=1-(1-PIP_M.RS)*u;P.y=P.gyd+(cb-1-P.gyd)*u-9*Math.sin(Math.PI*u);P.tlx=0;P.tly=0;
+  if(P.t>=0.5){P.clip=1;P.ox=0;P.oy=-1;P.inside=true;P.aT=0;P.ar=0.25;pipPh(2)}break}
+ case 2:if(P.t>=0.25+P.dw){P.pi=0;P.pp=0;pipPh(3)}break;
+ case 3:{const k=P.pk[P.pi],t=P.t;
+  if(P.pp==0){ // appear
+   if(k==1){P.clip=2;P.sc=PIP_M.RW;P.ox=pipRnd(-3,3);P.oy=22;P.ar=0.05}else{P.clip=1;P.sc=PIP_M.RS;P.ox=(P.r()<0.5?-1:1)*(k==2?0:11);P.oy=-1;P.ar=0.22}
+   P.aT=1;P.hold=k==2?pipRnd(8,12):pipRnd(2.6,4.2);P.zt=0;P.pp=1;P.t=0;P.face=P.ox>0?-1:1;break}
+  if(P.pp==1){const H=P.hold;P.mood=k==2?'tired':(t>0.3&&t<H*0.5)?'look':'happy';P.tlx=k==2?0:Math.sin(t*2.1)*0.95;P.tly=k==2?0.6:0.1;P.prop=k==2?0:0.8;P.sit=k==2?1:0;
+   if(k==1){const dk=H*0.55;let o=t<0.35?22-19*Math.min(1,pipSm(t/0.35)*1.08):3;
+    if(t>dk&&t<dk+0.2)o=3+19*pipSm((t-dk)/0.2);else if(t>=dk+0.2&&t<dk+0.55)o=22;else if(t>=dk+0.55&&t<dk+0.8)o=22-19*pipSm((t-dk-0.55)/0.25);
+    P.oy=o;if(t>0.5&&t<1.5)P.rot=Math.sin(t*10)*0.09}
+   else if(k==0&&t>H*0.3&&t<H*0.3+1)P.rot=Math.sin(t*10)*0.1;
+   if(k==2){P.zt-=dt;if(P.zt<=0&&QUAL){P.zt=1.3;pipFxAdd(2,P.x+9,P.y-24,5,-14,1.5,2.6)}if(t>H-0.5)P.scare=0.4}
+   if(t>=H){P.pp=2;P.t=0}break}
+  if(P.pp==2){ // hide again
+   P.aT=0;P.ar=k==1?0.25:0.2;if(k==1)P.oy+=(22-P.oy)*Math.min(1,dt*14);P.sit=0;
+   if(P.t>=0.3){P.pi++;if(P.pi<P.pkn){P.dw=pipRnd(0.4,1);P.pp=3;P.t=0}else{P.dir=P.r()<0.5?-1:1;pipPh(4)}}break}
+  if(P.t>=P.dw)P.pp=0;break}
+ case 4:{if(P.t<0.22){P.clip=1;P.sc=PIP_M.RS;P.ox=0;P.oy=-1;P.aT=1;P.ar=0.18;P.mood='happy';P.face=1;P.sit=0;P.tlx=P.dir*0.8;P.tly=0}
+  else{P.clip=0;P.inside=false;const u=pipSm((P.t-0.22)/0.5);P.sc=PIP_M.RS+(1-PIP_M.RS)*u;P.x=cx+P.dir*36*u;P.y=cb-1+(P.gyd-cb+1)*u-8*Math.sin(Math.PI*u);P.face=P.dir;P.mood='happy';P.sit=0;
+   if(u>=1){P.sc=1;P.y=P.gyd;P.sqT=0;pipRestStart(pipRnd(1,3))}}break}}}
+// ---- the house crumbles: out of it in a high arc if he is in it or at its door, a startled hop if he is near
+function pipOnCrumble(){PIPM.ev|=1;PIPM.rubT=pipRnd(20,45)}
+function pipOnBuilt(){PIPM.ev|=2}
+function pipReact(){const P=PIPM;
+ if(P.rm){if(P.clip||P.act=='visit'){P.cnt.leap=(P.cnt.leap|0)+1;P.clip=0;P.an=0;P.inside=false;pipRmBegin('react')}return}
+ if(P.clip||P.act=='visit'){const dir=P.r()<0.5?-1:1,x1=clamp(P.x+dir*pipRnd(58,80),40,820);
+  P.clip=0;P.inside=false;P.an=0;P.aT=1;P.a=1;P.sit=0;P.nap=0;P.arm=0;P.rot=0;P.act='leap';P.ph=0;P.t=0;P.leapSc=P.sc;P.leapDir=dir;P.cnt.leap=(P.cnt.leap|0)+1;
+  pipHopTo(x1,P.gyd,64,0.64,-dir);P.prop=3;return}
+ P.scare=0.7;
+ if((P.act=='rest'||P.act=='hop'||P.act=='wave'||P.act=='gaze')&&P.rg<0&&!P.air&&Math.abs(P.x-GBH.x)<260){P.sit=0;pipBegin('startle')}}
+function pipA_leap(dt){const P=PIPM;P.sc=P.leapSc+(1-P.leapSc)*pipSm(P.t/0.2);P.prop=3;P.mood=P.hu<0.55?'scared':'happy';P.tlx=P.leapDir*0.5;P.tly=-0.4;
+ if(!P.air){P.sc=1;P.hdir=P.leapDir;pipBegin('hop');P.hn=2+(P.r()*3|0);P.hw=0.15;P.mood='happy'}}
+// ---- THE REBUILD: a candy cane, one swing for every piece that lands
+function pipA_rebuild(dt){const P=PIPM,rb=GBH.rb;
+ switch(P.ph){
+ case 0:if(GBH.st!='rubble'&&GBH.st!='rebuild'){pipRestStart(1);return}
+  P.prop=0.8;P.tlx=P.face*0.6;if(pipWalk(P.stx,110,dt)){P.face=GBH.x>P.x?1:-1;pipPh(1)}break;
+ case 1:{const u=P.t/0.6;P.cn=pipSm(u);P.cr=PIP_M.RU+(1-P.cn)*-3.5;P.mood='happy';pipHand(17,-11,1);P.tlx=P.face*0.7;
+  if(P.t>=0.3&&!P.hopped){P.hopped=1;pipHopTo(P.x,P.y,12,0.3)}
+  if(P.t>=0.7&&!P.air){P.hopped=0;pipPh(2)}break}
+ case 2:if(GBH.st=='rubble')gbBeginRebuild();
+  if(GBH.st!='rebuild'){P.cn=0;P.arm=0;pipRestStart(1);return}
+  P.hs=0;P.claim=-1;P.sw=0;P.hov=0;pipPh(3);break;
+ case 3:{pipHand(17,-11,1);
+  if(GBH.st!='rebuild'||!rb){P.nxt=0;pipPh(4);break}
+  const tx=rb.px,ty=rb.py,fs=P.x<tx?1:-1;
+  if(!P.sw||P.swT<0.06)P.face=fs;
+  // the next piece lands soon (GB.O is the house's own order, t1 the second it lands): start the swing so the cane meets it
+  const nx=GB.O&&GB.O[rb.n];
+  if(rb.hit>P.hs){P.hs=rb.hit;if(P.claim<rb.hit-1){P.claim=rb.hit-1;pipSwing(tx,ty)}}
+  else if(!P.sw&&P.claim<rb.n&&nx&&nx.t1-GB.rt<=0.16){P.claim=rb.n;pipSwing(tx,ty)}
+  if(!P.sw||P.swT<0.06){const want=clamp(tx-fs*36,PIP_M.XA,PIP_M.XB);if(Math.abs(want-P.x)>2){pipWalk(want,150,dt);P.face=fs}}
+  const ht=clamp((P.gyd-13)-ty-8,0,44);P.hov+=(ht-P.hov)*Math.min(1,dt*5);P.y=P.gyd-P.hov;P.prop=P.hov>6?2.6:0.8;
+  if(P.sw){P.swT+=dt;const t=P.swT;
+   if(t<0.16){const u=t/0.16;P.cr=P.r0+(P.rs-P.r0)*u*u}
+   else if(t<0.22){P.cr=P.rs;if(!P.hit){P.hit=1;pipImpact()}}
+   else if(t<0.42)P.cr=P.rs+(PIP_M.RU-P.rs)*pipSm((t-0.22)/0.2);
+   else{P.sw=0;P.cr=PIP_M.RU}}
+  else{P.cr+=(PIP_M.RU-P.cr)*Math.min(1,dt*10);P.tlx=P.face*0.8;P.tly=clamp((ty-(P.y-14))/80,-1,1)*0.7;P.mood=P.hov>6?'look':'happy'}
+  break}
+ case 4:{const t=P.t;P.cn=t<1.3?1:1-pipSm((t-1.3)/0.5);P.cr+=(PIP_M.RR-P.cr)*Math.min(1,dt*8);P.sw=0;P.hov*=Math.exp(-dt*8);if(!P.air)P.y=P.gyd-P.hov;P.mood='happy';P.prop=3;P.tlx=0;P.tly=-0.2;pipHand(17,-11,P.cn>0.02?1:0);
+  if(!P.air&&t>=P.nxt&&t<1.3){pipHopTo(P.x,P.gyd,22,0.42,t>0.9?-P.face:0);P.nxt=t+0.55}
+  if(t>=1.9&&!P.air){P.cn=0;P.arm=0;P.hov=0;P.y=P.gyd;pipRestStart(pipRnd(1.5,3))}break}}}
+// a swing at the piece landing at (tx,ty): wound up (the cane up and back), brought over the top, it meets the point at 0.16 s
+function pipSwing(tx,ty){const P=PIPM,f=P.face,gx=P.x+f*17*P.sc,gy=P.y-11*P.sc,vx=f*(tx-gx),vy=ty-gy,d=Math.hypot(vx,vy)||1;
+ let r=Math.atan2(-vx/d,vy/d);if(r<0)r+=6.2832;r=clamp(r,3.3,5.6);P.r0=P.cr;P.rs=r;P.sw=1;P.swT=0;P.hit=0;P.sn++}
+function pipImpact(){const P=PIPM,f=P.face,r=P.rs,gx=P.x+f*17*P.sc,gy=P.y-11*P.sc,tx=gx+f*-Math.sin(r)*PIP_M.CR,ty=gy+Math.cos(r)*PIP_M.CR;
+ pipPuffs(tx,ty,4);pipSparks(tx,ty,3);if(!P.air){P.sqT=0;P.sqA=0.5}}
+// ---- REDUCE MOTION: fixed spots, fades, held poses. Nothing moves while he can be seen.
+function pipRmSpot(i,x,y,face,mood,hold){const s=PIPM.sp[i];s.x=x;s.y=y;s.an=0;s.ox=0;s.oy=0;s.sc=1;s.clip=0;s.face=face;s.mood=mood;s.lx=face*0.3;s.ly=0;s.hold=hold;s.cane=0;s.arm=0;s.ev=0;s.sit=0;return s}
+function pipRmRung(i){const q=ladGeo().rungs[i];return pipRmSpot(0,q.x,q.y-PIP_M.RF,-1,'happy',4)}
+function pipRmBegin(a){const P=PIPM,x0=P.x;P.act=a;P.rn=1;P.rs=-1;P.rp=0;P.mood='look';let s;
+ if(a=='hang'){pipHangBegin();P.orn=0;s=pipRmRung(P.tr);s.hold=3.4;s.ev=1;s.face=P.sl.x>s.x?1:-1;
+  const sx0=s.x+s.face*11,sy0=s.y-13,dx=P.sl.x-sx0,dy=P.sl.y-sy0,d=Math.hypot(dx,dy)||1,m=Math.min(d,PIP_M.ARM);s.arm=1;s.hx=sx0+dx/d*m;s.hy=sy0+dy/d*m}
+ else if(a=='tend'){s=pipRmRung(3+(P.r()*7|0));s.hold=pipRnd(5,7);const sx0=s.x-11,sy0=s.y-13,bi=pipNearBulb(sx0,sy0,46),B=pipBulbs();
+  if(bi>=0){const dx=B[bi]-sx0,dy=B[bi+1]-sy0,d=Math.hypot(dx,dy)||1,m=Math.min(d,22);s.arm=1;s.hx=sx0+dx/d*m;s.hy=sy0+dy/d*m}}
+ else if(a=='visit'){if(!GBH.door||!GBH.win){pipRmBegin('wave');return}P.rn=2;s=pipRmSpot(0,0,0,1,'happy',3.4);s.an=1;s.ox=(P.r()<0.5?-1:1)*11;s.oy=-1;s.sc=PIP_M.RS;s.clip=1;s.ly=0.1;s.lx=-s.ox/11*0.8;
+  s=pipRmSpot(1,0,0,1,'happy',3);s.an=2;s.oy=4;s.sc=PIP_M.RW;s.clip=2;s.ly=0.1}
+ else if(a=='wave'){s=pipRmSpot(0,pipClearX(pipRnd(330,760)),P.gyd,1,'happy',4);s.lx=0;s.ly=0.2}
+ else if(a=='gaze'){s=pipRmSpot(0,pipRnd(306,332),P.gyd,-1,'look',5.5);s.sit=1;s.ly=-1;s.lx=-0.4}
+ else if(a=='rebuild'){const L=GBH.pileL||GBH.x-120,R=GBH.pileR||GBH.x+120;P.rn=2;s=pipRmSpot(0,clamp(Math.abs(x0-L)<=Math.abs(x0-R)?L:R,PIP_M.XA,PIP_M.XB),P.gyd,GBH.x>x0?1:-1,'happy',1.2);s.cane=1;s.ev=2;s.lx=s.face*0.6;
+  s=pipRmSpot(1,GBH.x-54,P.gyd,1,'happy',3);s.lx=0}
+ else if(a=='react'){const dir=P.r()<0.5?-1:1;s=pipRmSpot(0,clamp(GBH.x+dir*66,40,820),P.gyd,-dir,'scared',2.5);s.lx=0}
+ else{s=pipRmSpot(0,pipClearX(pipRnd(60,820)),P.gyd,P.r()<0.5?-1:1,'look',pipRnd(4,6))}} // ('hop': a spot elsewhere along the snowbank)
+function pipRmChoose(){const P=PIPM,r=P.r;let a;
+ if(ADV.due&&ADV.k>=0&&ADV.k<25)a='hang';
+ else if(GBH.st=='rubble'&&P.rubT<=0&&GBH.pile)a='rebuild';
+ else if(GBH.st=='rebuild')a='rebuild';
+ else{const night=SKY.v>0.5,home=GBH.st=='whole'&&GBH.crack<5&&!!GBH.door,l=P.last;
+  const w1=l=='hop'?1.2:4,w2=l=='tend'?0.5:2.5,w3=home?(l=='visit'?0.6:2.5):0,w4=l=='wave'?0.2:1.5,w5=night?(l=='gaze'?0.4:2.2):0;let q=r()*(w1+w2+w3+w4+w5);
+  if((q-=w1)<0)a='hop';else if((q-=w2)<0)a='tend';else if((q-=w3)<0)a='visit';else if((q-=w4)<0)a='wave';else a='gaze'}
+ P.last=a;pipBegin(a)}
+function pipRmApply(s){const P=PIPM;P.x=s.x;P.y=s.y;P.face=s.face;P.mood=s.mood;P.tlx=P.lx=s.lx;P.tly=P.ly=s.ly;P.clip=s.clip;P.sc=s.sc;P.an=s.an;P.ox=s.ox;P.oy=s.oy;P.sit=s.sit;P.cn=s.cane;P.cr=PIP_M.RR;P.arm=s.arm;P.hx=s.hx;P.hy=s.hy;P.inside=s.an>0;P.rot=0;P.spin=0}
+function pipRmEnd(){const P=PIPM;P.clip=0;P.an=0;P.inside=false;pipRmChoose()}
+// a spot on the live door or window (it does not move under Reduce Motion); false when the house does not stand
+function pipRmPlace(s){const P=PIPM;if(!s.an)return true;const R=s.an==1?GBH.door:GBH.win;if(GBH.st!='whole'||!R)return false;P.x=R[0]+R[2]/2+s.ox;P.y=R[1]+R[3]+s.oy;return true}
+function pipRmAct(dt){const P=PIPM,s=P.sp[Math.max(0,P.rs)];
+ if(P.rs>=0&&!pipRmPlace(s)){pipRmEnd();return}
+ if(P.rp==0){P.aT=0;P.ar=0.3;if(P.a<=0){P.rs++;if(P.rs>=P.rn){pipRmEnd();return}const n=P.sp[P.rs];pipRmApply(n);if(!pipRmPlace(n)){pipRmEnd();return}P.rp=1;P.aT=1;P.rt=0}}
+ else if(P.rp==1){P.aT=1;if(P.a>=1){P.rp=2;P.rt=0}}
+ else{P.rt+=dt;
+  if(s.ev==1){ // the day's ornament fades onto its hook, then advDone()
+   if(P.rt>=0.7&&P.orn==0){P.orn=3;P.oa=0;P.orx=P.sl.x;P.ory=P.sl.y;P.orot=0}
+   if(P.orn==3){P.oa=Math.min(1,(P.rt-0.7)/0.4);if(P.rt>=2.5){P.orn=0;advDone()}}}
+  if(s.ev==2){ // the pile: call the rebuild, wait for the house to fade back by itself
+   if(P.rt>=1&&GBH.st=='rubble')gbBeginRebuild();
+   if(P.rt>=s.hold&&(GBH.st=='whole'||P.rt>s.hold+4))P.rp=0}
+  else if(P.rt>=s.hold)P.rp=0}}
+// ---- one frame
+function pipUpd(dt){const P=PIPM;if(!(dt>0))return;if(dt>0.1)dt=0.1;
+ const rm=RM();if(rm!==P.rm)pipSettle(rm);
+ P.T+=dt;P.t+=dt;P.tt+=dt;P.by=0;P.rot=0;P.psx=P.psy=1;P.landed=0;if(P.rubT>0&&GBH.st=='rubble')P.rubT-=dt;
+ if(P.air&&pipHopStep(dt))P.landed=1;
+ if(P.ev){const e=P.ev;P.ev=0;if(e&1)pipReact();if((e&2)&&P.act=='rebuild'&&P.ph==3&&!P.rm){P.nxt=0;pipPh(4)}}
+ if(P.rm)pipRmAct(dt);else switch(P.act){
+  case 'rest':{P.lookT-=dt;if(P.lookT<=0){P.lookT=pipRnd(0.7,1.7);const q=P.r();if(q<0.2)P.face=-P.face;P.tlx=pipRnd(-1,1);P.tly=q>0.8?pipRnd(-0.8,-0.2):pipRnd(-0.2,0.3)}
+   if(P.t>=P.d)pipChoose();break}
+  case 'hang':pipA_hang(dt);break;case 'down':pipA_down(dt);break;case 'tend':pipA_tend(dt);break;case 'hop':pipA_hop(dt);break;case 'wave':pipA_wave(dt);break;
+  case 'gaze':pipA_gaze(dt);break;case 'visit':pipA_visit(dt);break;case 'leap':pipA_leap(dt);break;case 'startle':pipA_startle(dt);break;case 'rebuild':pipA_rebuild(dt);break;
+  default:pipRestStart(1)}
+ pipFinish(dt)}
+// the pose of the frame: eyes, the propeller, blinking, squash and stretch, the hand, the ornament
+function pipFinish(dt){const P=PIPM,rm=P.rm;
+ if(P.a!==P.aT){const s=dt/P.ar;P.a=P.a<P.aT?Math.min(P.aT,P.a+s):Math.max(P.aT,P.a-s)}
+ const k=rm?1:Math.min(1,dt*9);P.lx+=(P.tlx-P.lx)*k;P.ly+=(P.tly-P.ly)*k;
+ if(!rm){P.pt+=dt*P.prop;P.bkT-=dt;if(P.bkT<0){P.bk=1;if(P.bkT<-0.12){P.bk=0;P.bkT=pipRnd(2.2,4.6)}}}else P.bk=0;
+ if(P.scare>0)P.scare-=dt;if(P.clip&&GBH.crack>=5&&GBH.st=='whole')P.scare=0.3;
+ P.sqT+=dt;let sx=1,sy=1;
+ if(!rm){if(P.air){const st=0.15*(1-Math.sin(Math.PI*P.hu));sy=1+st;sx=1-st*0.55}
+  else if(P.sqT<0.55){const f=Math.exp(-P.sqT*10)*Math.cos(P.sqT*26)*0.22*P.sqA;sy=1-f;sx=1+f*0.8}
+  else if(!P.sit&&!P.fly){const br=0.022*Math.sin(P.T*2.7);sy=1+br;sx=1-br*0.6}
+  if(P.sit>0){sy*=1-0.12*P.sit;sx*=1+0.07*P.sit}}
+ else if(P.sit>0){sy=0.88;sx=1.07}
+ P.sx=sx*P.psx;P.sy=sy*P.psy;
+ const sc=P.sc,f=P.face,s0x=P.x+f*11*sc,s0y=P.y+P.by-13*sc;P.ex=s0x+(P.hx-s0x)*P.arm;P.ey=s0y+(P.hy-s0y)*P.arm;
+ if(P.orn==1){P.orx=P.ex;P.ory=P.ey+P.ody}
+ pipFx(dt);GBH.pipIn=P.inside}
+// the way he is left when Reduce Motion is switched on or off mid-visit: down on the snow, nothing carried
+function pipSettle(rm){const P=PIPM;if(P.hg&&ADV.hang===P.hg)ADV.hang=null;P.hg=null;P.rm=rm;P.orn=0;P.cn=0;P.arm=0;P.clip=0;P.an=0;P.inside=false;P.air=0;P.spin=0;P.sp1=0;P.fly=0;P.hov=0;P.rg=-1;P.sit=0;P.sc=1;P.lg=0;P.nap=0;P.after='';
+ P.y=P.gyd;P.x=clamp(P.x,PIP_M.XA,PIP_M.XB);P.aT=1;P.ar=0.3;
+ if(rm){P.a=0;P.rp=0;P.rs=-1;P.rn=0;pipRmChoose()}else pipRestStart(0.6)}
+function pipEnter(){const P=PIPM;if(P.hg&&ADV.hang===P.hg)ADV.hang=null;P.r=mulberry(P.seed!=null?P.seed:((Date.now()^0x9E3779B9)>>>0));pipReset();
+ GBH.pipIn=false;GBH.onCrumble=pipOnCrumble;GBH.onRebuilt=pipOnBuilt;
+ if(GBH.st=='rubble'||GBH.st=='crumble')P.rubT=pipRnd(7,16);
+ P.x=pipClearX(pipRnd(300,700));P.face=P.r()<0.5?-1:1;
+ if(P.rm){P.a=0;pipRmChoose();return}
+ if(ADV.due&&ADV.k>=0&&ADV.k<25){P.x=pipRnd(318,392);P.face=-1;P.last='hang';pipBegin('hang')}
+ else if(GBH.st=='rebuild'){P.last='rebuild';pipBegin('rebuild');P.ph=3;P.cn=1;P.cr=PIP_M.RU;P.x=clamp(GBH.rb?GBH.rb.px-36:GBH.x-120,PIP_M.XA,PIP_M.XB)}
+ else pipRestStart(pipRnd(0.5,1.4))}
+function pipDraw(){const P=PIPM;if(P.a<0.004)return;const s=PIP_M.SZ*P.sc,y=P.y+P.by;
+ ctx.save();
+ if(P.clip&&!gbClip(P.clip==1?'door':'win')){ctx.restore();return}
+ if(!P.clip&&P.rg<0&&!P.fly){const gy=Math.max(P.gyd,y),k=clamp(1-(gy-y)/120,0.35,1);ctx.globalAlpha=0.22*k*P.a;ctx.fillStyle='#1c2440';ctx.beginPath();ctx.ellipse(P.x,gy-1,s*0.5*k+2,2.6*k+0.8,0,0,7);ctx.fill();ctx.globalAlpha=1}
+ const o=P.o;o.face=P.face;o.lx=P.lx;o.ly=P.ly;o.mood=P.scare>0?'scared':P.mood;o.sx=P.sx;o.sy=P.sy;o.rot=P.rot;o.a=P.a<1?P.a:null;
+ const bo=BLINKO;BLINKO=P.bk?true:false;
+ try{if(P.spin){const mid=s*P.sy/2;ctx.save();ctx.translate(P.x,y-mid);ctx.rotate(P.spin);drawSq(0,mid,s,P.pt,o);ctx.restore()}else drawSq(P.x,y,s,P.pt,o)}finally{BLINKO=bo}
+ if(P.orn==1||P.orn==3){const q=P.os;q.x=P.orx;q.y=P.ory;q.w=P.sl.w;ctx.globalAlpha=P.a*(P.orn==3?P.oa:1);advHang(P.k,q,P.orot);ctx.globalAlpha=1}
+ if(P.arm>0.03){const sc=P.sc,f=P.face,s0x=P.x+f*11*sc,s0y=y-13*sc;ctx.globalAlpha=P.a;ctx.lineCap='round';ctx.strokeStyle=P.dk;ctx.lineWidth=7*sc;ctx.beginPath();ctx.moveTo(s0x,s0y);ctx.lineTo(P.ex,P.ey);ctx.stroke();
+  ctx.strokeStyle=P.col;ctx.lineWidth=4.6*sc;ctx.stroke();ctx.globalAlpha=1}
+ if(P.cn>0.02){const c=pipCaneSpr();ctx.save();ctx.globalAlpha=P.a;ctx.translate(P.ex,P.ey);ctx.scale(P.face*P.cn,P.cn);ctx.rotate(P.cr);ctx.drawImage(c,-c.gx,-c.gy,c.pw,c.ph);ctx.restore()}
+ ctx.restore();pipFxDraw()}
+pipSeed(1);pipReset();GBH.onCrumble=pipOnCrumble;GBH.onRebuilt=pipOnBuilt;
+// ================= /PIP (MENU) =================
+
 
 // ---- THE STAND-INS: each prop drawn plainly in code, on the render's own frame (half size), so either one places
 // the same way ----
@@ -10400,6 +11221,16 @@ const ICON={
   g.strokeStyle='#ffffff';g.lineCap='round';g.lineJoin='round';g.lineWidth=s*0.22;
   g.beginPath();g.moveTo(0,s*0.46);g.lineTo(0,-s*0.28);g.moveTo(-s*0.32,s*0.04);g.lineTo(0,-s*0.3);g.lineTo(s*0.32,s*0.04);g.stroke()},
 };
+// the plain code stand-ins for the big tree and its ladder (no art pack), on the render's own frame like the others
+Object.assign(XFN,{
+ tree2(g,D){const cx=D.a[0],by=D.a[1],top=D.star[1]+50;xfMound(g,cx,by,300,44);g.fillStyle='#8c2a2a';g.beginPath();g.ellipse(cx,by-10,175,32,0,0,7);g.fill();g.fillStyle='#5a3a22';g.fillRect(cx-36,by-150,72,130);
+  for(let i=7;i>=0;i--){const y0=top+i*(by-170-top)/8,y1=y0+(by-170-top)/8*2.3+20,hw=82+i*50;g.fillStyle=i%2?'#1f6e42':'#27804b';g.beginPath();g.moveTo(cx,y0);g.lineTo(cx+hw,y1-12);
+   for(let j=0;j<5;j++)g.quadraticCurveTo(cx+hw-(j+0.5)*hw*0.4,y1+26,cx+hw-(j+1)*hw*0.4,y1-12);g.closePath();g.fill();g.fillStyle='rgba(255,255,255,.1)';g.beginPath();g.moveTo(cx,y0);g.lineTo(cx-hw*0.8,y1-14);g.lineTo(cx-hw*0.3,y1-14);g.closePath();g.fill()}
+  g.strokeStyle='#ffd35a';g.lineWidth=9;for(let i=1;i<7;i++){const y=top+i*(by-170-top)/8+(by-170-top)/8*1.7,hw=82+i*50-30;g.beginPath();g.moveTo(cx-hw,y);g.quadraticCurveTo(cx,y+46,cx+hw,y-10);g.stroke()}
+  for(const p of D.pts){g.fillStyle=HOL_LIGHT_C[p[2]];g.beginPath();g.arc(p[0],p[1],10,0,7);g.fill()}xfStar(g,D.star[0],D.star[1],58,'#ffd54a')},
+ ladder(g,D){g.strokeStyle='#c98f4f';g.lineWidth=14;g.lineCap='round';for(const s of[-1,1]){g.beginPath();g.moveTo(D.a[0]+s*45,D.a[1]);g.lineTo(D.top[0]+s*45,D.top[1]);g.stroke()}
+  g.lineWidth=11;for(const r of D.rungs){g.beginPath();g.moveTo(r[0]-r[2]/2,r[1]);g.lineTo(r[0]+r[2]/2,r[1]);g.stroke()}}});
+
 function star5G(g,x,y,r,fill){g.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=i%2?r*0.48:r;g.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q)}g.closePath();g.fillStyle=fill;g.fill()}
 // ---- THE BAKE BEHIND EVERY STICKER, and a cache for stickers that are not in ICON (the trophy medals) ----
 // the sticker: draw the art, trace an ink outline round its silhouette (the art stamped in a ring of offsets, then
@@ -11444,7 +12275,7 @@ SCREENS.menu={enter(){musicPlay(0);lbSync();if(!this.b)this.b={x:480,y:VH-28,vx:
  update(dt){dt=clamp(dt,1/240,1/30);if(CAL.on){calUpd(dt);return} // the tilt calibration has the screen (see TILT CALIBRATION)
   // the first arrival of a launch usually beats the App Store's answer: wait for it a few seconds, and open the Update card then
   if(this.late>0){this.late-=dt;if(!UPCHK.busy){this.late=0;if(updDue()&&!this.b.g){UPD_HOLD=1;SUP_HOLD=1;go('update');return}}}
-  this.toyGrab();uiNav(this);if(pressed.DEV)go(S.dev?'settings':'pin');this.toy(dt);this.bub(dt)},
+  this.toyGrab();uiNav(this);if(pressed.DEV)go(S.dev?'settings':'pin');this.toy(dt);this.bub(dt);menuSceneUpd(dt)},
  // WHO OWNS THE PRESS. Two rules, in this order:
  //   1. a control owns its own pixels - always. Buttons and the reminder banner are hit-tested first, and if the press
  //      landed on one the square simply does not grab. So a tap on a control can never be eaten by the toy.
@@ -11543,7 +12374,7 @@ SCREENS.menu={enter(){musicPlay(0);lbSync();if(!this.b)this.b={x:480,y:VH-28,vx:
  draw(){menuBG(HOLI.look?[0]:MBG_LIGHT,'clear');
   // THE HOLIDAY LOOK (see HOLIDAY SEASON): always World 1 then - under snow - with snow falling, a snowbank along the
   // bottom for the square to stand in and string lights along the top, all under every control
-  if(HOLI.look)holiMenuDeco();
+  menuScene();
   // THE SQUARE IS DRAWN FIRST, before a single button, so he passes BEHIND all of them. That is what lets him have the
   // run of the whole screen without ever hiding a control - and it is why "he is over the credits" is only ever a look,
   // never a blocked tap.
@@ -11607,7 +12438,7 @@ SCREENS.menu={enter(){musicPlay(0);lbSync();if(!this.b)this.b={x:480,y:VH-28,vx:
   {const R=CRED_R;button('credits',R.x,R.y,R.w,R.h,'',{bare:1,draw:(bw,bh,sel)=>{
     const fy=keyPlate(bw,bh,{face:sel?UIC.gold:'#3a3162',sel,pr:uiPressed('credits',R.x,R.y,R.w,R.h),r:bh/2,flat:!sel});
     uiIcon('crown',-bw/2+24,fy,8.5);txt('by GamerCrafter',-bw/2+40,fy+1,14,sel?INK:'#fff3d2','left',false)}});}
-  if(S.dev){chip(VW-120,VH-46,100,26,{fill:'#7bdc3b'});txt('DEV MODE',VW-70,VH-33,14,'#10240a',undefined,false)}
+  if(S.dev&&!SKY_DEV){chip(VW-120,VH-46,100,26,{fill:'#7bdc3b'});txt('DEV MODE',VW-70,VH-33,14,'#10240a',undefined,false)}
   if(CAL.on)calDraw()},
  // PLAY is the tutorial gate. A player who has not beaten it goes STRAIGHT into it and there is no way round: the
  // only other door into a story level is SCREENS.levels, which bounces back here, and More Modes is disabled until
