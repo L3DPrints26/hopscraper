@@ -255,6 +255,10 @@ const REV_COST=30,REV_PACK=[3,75],REV_MAX=9;
 // explained at HOW HARD, in HOLIDAY SEASON). HOL_DAY: presents a day at most. Endless: one at HOL_END_FIRST m, then
 // every HOL_END_GAP m.
 const HOL_ITEMS=[['h_santa',10],['t_cane',30],['c_ginger',55],['c_snowman',90]],HOL_DAY=10,HOL_END_FIRST=40,HOL_END_GAP=80;
+// HOL_R: the pick-up radius of a present (px): a circle round its middle against the square's real 16x16 box. The ring drawn round
+// a present IS this circle - touch the ring and you have it. (It was a 36x38 box round the middle: four times the size of the
+// picture and square, so a present opened from a corner away, and from a jump arc that never looked like touching it.)
+const HOL_R=16;
 let HOLI_FORCE=null;
 function holiDate(d){const m=d.getMonth()+1,day=d.getDate();return(m==11&&day>=25)||m==12||(m==1&&day<=6)}
 function holiSeason(){return HOLI_FORCE!=null?!!HOLI_FORCE:holiDate(new Date())}
@@ -293,6 +297,9 @@ function defSave(){return{lv:{},hard:{},course:{},dev:0,bank:0,earned:0,st:{jump
  // SUPPORT ME: WHEN). A save from before them has neither: its wait starts with this version. supLook = which of the
  // card's four looks came up last (1-4, 0 = none yet).
  supFirst:0,supAt:0,supLook:0,
+ // updIgn = the newest App Store version the player has dealt with on the Update available card (they tapped Update, or ticked
+ // Don't remind me again). Only a newer one asks again (see UPDATE CHECK). '' = never.
+ updIgn:'',
  // rev = Revive items owned (see REVIVE ITEMS above). Missing on every save from before them = none.
  rev:0,
  // hol = the holiday event's presents (see holiFix above and HOLIDAY SEASON)
@@ -323,6 +330,16 @@ function dayMs(v){const n=dayNum(v);if(!n)return 0;return Date.UTC(Math.floor(n/
 const DAILY_CATCHUP=3;
 function daysOwed(last,now){const a=dayMs(last),b=dayMs(now);if(!a||!b||b<=a)return 1;return Math.max(1,Math.min(DAILY_CATCHUP,Math.round((b-a)/864e5)))}
 const isObj=v=>!!v&&typeof v=='object'&&!Array.isArray(v);
+// THE SAVED TILT ZERO (S.set.tcal, see TILT CALIBRATION in the menu code): a unit pull in the screen's frame (x right, y down,
+// z into the glass). TCAL_V = which maths saved it; S.set.tcalv carries it. Every zero saved before version 2 came from a
+// build that could take the wrong landscape (it trusted the OS's orientation, which is stale at times) and so could hold a
+// pull pointing UP the screen, which turns him half round for good - and the fixed build used to load it without a word
+// (owner, 2.1: "even in a normal position he isn't falling the right way anymore"). Those are dropped on load, and so is
+// any zero that is not a way anybody holds a landscape game: face down (z), upside down (y), or on its side (x).
+const TCAL_V=2;
+function tcalShape(t){return Array.isArray(t)&&t.length==3&&t.every(v=>typeof v=='number'&&isFinite(v))&&Math.abs(Math.hypot(t[0],t[1],t[2])-1)<0.05}
+function tcalOK(t){return tcalShape(t)&&t[2]>=-0.62&&t[1]>=-0.25&&Math.abs(t[0])<=0.75}
+
 // parse + repair a save string. Throws if it isn't a save at all (caller keeps a copy of it, never silently wipes it).
 function parseSave(r){const o=JSON.parse(r);if(!isObj(o))throw new Error('bad save');const d=defSave(),s=Object.assign(d,o);
  if(!DEV_OK)s.dev=0; // a save made while dev mode was on must not keep it in a shipped build
@@ -342,7 +359,8 @@ function parseSave(r){const o=JSON.parse(r);if(!isObj(o))throw new Error('bad sa
  if(!isObj(s.wpend))delete s.wpend;s.tixDay=dayNum(s.tixDay);s.drDay=dayNum(s.drDay);s.dtix=dayNum(s.dtix);s.clubDay=dayNum(s.clubDay);s.tixBuyDay=dayNum(s.tixBuyDay);s.adDay=dayNum(s.adDay);s.ver=2;
  delete s.set.touch; // dropped: the Computer/Mobile switch is gone and the layout is always mobile (see touchOn)
  // tcal: the player's own upright for the menu's tilt (see TILT CALIBRATION) - a unit vector of three numbers, or nothing
- {const t=s.set.tcal;if(!(Array.isArray(t)&&t.length==3&&t.every(v=>typeof v=='number'&&isFinite(v))&&Math.abs(Math.hypot(t[0],t[1],t[2])-1)<0.05))delete s.set.tcal}
+ // (and a zero from an older build, or one nobody could hold, is dropped - see TCAL_V)
+ if(!(tcalOK(s.set.tcal)&&s.set.tcalv===TCAL_V)){delete s.set.tcal;delete s.set.tcalv}
  // audio sliders: anything that isn't a real 0..1 number (missing on a pre-slider save, or hand-edited) falls back to
  // the default, then the on-off flag is re-derived so a muted category can never show a raised slider
  {const ds=defSave().set;for(const k of['vmas','vmus','vsfx','vui'])s.set[k]=(typeof s.set[k]=='number'&&isFinite(s.set[k]))?clamp(s.set[k],0,1):ds[k];
@@ -354,6 +372,7 @@ function parseSave(r){const o=JSON.parse(r);if(!isObj(o))throw new Error('bad sa
  // seenVer: missing on every save before 1.2 (Object.assign above already gave it the '' default), and anything that
  // isn't a short version string is junk - both mean "hasn't seen this update's notes", the safe way to be wrong.
  if(typeof s.seenVer!='string'||s.seenVer.length>12)s.seenVer='';
+ if(typeof s.updIgn!='string'||!/^\d+(\.\d+){0,3}$/.test(s.updIgn))s.updIgn='';
  // meet: missing on every save from before the first-encounter cards. That is not "has met nothing": a returning player
  // has been through whole worlds, and a flood of cards for things they know would be the wrong welcome. meetMigrate
  // (run once the level data exists) marks everything in the levels they have beaten.
@@ -966,7 +985,7 @@ for(const ev of['pointerup','pointercancel'])addEventListener(ev,e=>{if(e.pointe
 addEventListener('blur',()=>{PTR.down=false;PTR.id=null});
 // phone tilt -> gravity direction (screen space, length ~1 when held upright) for the menu toy.
 // iOS only hands out motion data after a permission prompt, which must come from a tap: asked on the first tap in the toy panel.
-const TILT={on:false,gx:0,gy:1,asked:false,rot:null};
+const TILT={on:false,gx:0,gy:1,asked:false,rot:null,bad:0};
 // REAL gravity, not relative tilt (owner, 1.0: "if your screen is tilted when you tap him, he thinks that position is his
 // center of origin, so then it gets all jacked up"). The old version did two guesses at the moment of the tap: it took
 // whatever pose you held as "level", and it picked the screen rotation by which way gravity pointed - so a tap with the
@@ -989,12 +1008,17 @@ function tiltOn(e){if(e.beta==null||e.gamma==null)return;const r=Math.PI/180,be=
  // screen, which flipped him back down but left left/right reversed. Nobody holds a landscape-only game upside down
  // (the picture would be upside down too), so gravity is the truth. The OS answer is only the first guess, until
  // gravity gives one; lying flat or aimed at the floor there is no clear pull and the last good answer is kept.
- if(Math.abs(dx)>0.35)TILT.lg=dx<0?90:270;else if(!TILT.lg){const o=screenRot();if(o==90||o==270)TILT.lg=o}
+ if(Math.abs(dx)>0.35){TILT.lg=dx<0?90:270;TILT.lgs='gravity'}else if(!TILT.lg){const o=screenRot();if(o==90||o==270){TILT.lg=o;TILT.lgs='the OS'}}
  // the pull in the SCREEN's frame (x right, y down, z into the glass); the calibration keeps its own timed copy (calPush)
  const[rx,ry]=tiltRot(dx,dy,TILT.lg||90);calPush(rx,ry,dz);TILT.at=performance.now();
+ // (the raw numbers, for the calibration's readout - see calReadout - and a count of readings a second)
+ {const d=TILT.dbg||(TILT.dbg={});d.be=e.beta;d.ga=e.gamma;d.al=e.alpha;d.rx=rx;d.ry=ry;d.rz=dz;d.n=(d.n||0)+1;if(!d.t0||TILT.at-d.t0>=1000){d.hz=d.t0?Math.round(d.n*1000/(TILT.at-d.t0)):0;d.t0=TILT.at;d.n=0}}
  // THE PLAYER'S OWN UPRIGHT (see TILT CALIBRATION): the pose they saved is turned onto straight down, and every reading
  // is turned with it. Not calibrated: straight down is the real one, exactly as before.
  const C=tiltCalM(),sx=C?C[0]*rx+C[1]*ry+C[2]*dz:rx,sy=C?C[3]*rx+C[4]*ry+C[5]*dz:ry,flat=Math.max(0,1-Math.hypot(sx,sy)/0.5);
+ // SELF-HEAL: the real pull says the screen is held right way up (ry) but the saved level turns it so he is pulled UP the
+ // screen (sy), for a second and a half running: that level is wrong for how this device is held, whoever saved it. Forget it.
+ if(C&&sy<-0.25&&ry>0.3&&!CAL.on){if(++TILT.bad>90){TILT.bad=0;tiltReset();toast('Tilt reset','He was falling the wrong way, so I cleared your saved level','info')}}else TILT.bad=0
  let tx=sx*1.3,ty=sy*1.3+0.35*flat;const m=Math.hypot(tx,ty);if(m>1.3){tx*=1.3/m;ty*=1.3/m}
  TILT.gx+=(tx-TILT.gx)*0.35;TILT.gy+=(ty-TILT.gy)*0.35;TILT.on=true}
 // shaking the device (acceleration without gravity) builds up TILT.shake, which the menu toy turns into wild random kicks
@@ -1053,7 +1077,7 @@ document.addEventListener('touchend',()=>{if(SCR===SCREENS.menu&&CAL.on&&CAL.don
 // reading comes in, a short clip shows someone raising a phone and an iPad to the way they play on a loop (THE CLIP,
 // below; the hand-drawn hands do it when the clip can't play). Reduce Flashing & Motion: that loop is one still picture
 // (the phone held up), nothing pops, and it fades instead of sliding.
-const CAL={on:false,t:0,done:-1,buf:[],first:0,keys:[],still:-9,vid:null,vok:false,vt:0},CAL_WAIT=0.5,CAL_WIN=0.3;
+const CAL={on:false,t:0,done:-1,rst:0,buf:[],first:0,keys:[],still:-9,vid:null,vok:false,vt:0},CAL_WAIT=0.5,CAL_WIN=0.3;
 // THE CLIP (owner: "edited in blender with just a pale human sitting down from dif camera angles pulling it up").
 // art/calib/calib.mp4 is a Blender render (art/calib/calib.py), v2: one smooth, faceless clay figure on a stool (no
 // mannequin ball joints - owner on v1: creepy, "veryyyyy poor quality") raises a phone from its lap to the way you'd
@@ -1096,8 +1120,10 @@ function calVidDraw(x,y,w,h){const v=CAL.vid;if(!v)return false;if(!CAL.vok)retu
 function calRot(a){let x=a[0],y=a[1];const z=a[2],f=y<-0.5;if(f){x=-x;y=-y}const vx=-z,vz=x,k=1/(1+y),
   R=[1-vz*vz*k,-vz,vz*vx*k, vz,1-(vz*vz+vx*vx)*k,-vx, vx*vz*k,vx,1-vx*vx*k];if(f)for(const i of[0,1,3,4,6,7])R[i]=-R[i];return R}
 let TCAL_K=null,TCAL_M=null;
-function tiltCalM(){const a=typeof S!='undefined'&&S&&S.set?S.set.tcal:null;if(a!==TCAL_K){TCAL_K=a;TCAL_M=a?calRot(a):null}return TCAL_M}
-function calStart(){CAL.on=true;CAL.t=0;CAL.done=-1;CAL.buf=[];CAL.first=0;CAL.keys=[];CAL.still=-9;const M=SCREENS.menu;M.bl=null;if(M.b){M.b.g=false;M.b.vx=M.b.vy=M.b.va=0;M.b.sq=0}sfx('move');calVidGo()}
+function tiltCalM(){const a=typeof S!='undefined'&&S&&S.set?S.set.tcal:null;if(a!==TCAL_K){TCAL_K=a;TCAL_M=a&&tcalOK(a)?calRot(a):null}return TCAL_M} // (a zero nobody could hold is never used, whatever put it there)
+// RESET TILT: back to the real pull of gravity (nothing saved). From the calibration's key and from Settings.
+function tiltReset(){delete S.set.tcal;delete S.set.tcalv;save()}
+function calStart(){CAL.on=true;CAL.t=0;CAL.done=-1;CAL.rst=0;CAL.buf=[];CAL.first=0;CAL.keys=[];CAL.still=-9;const M=SCREENS.menu;M.bl=null;if(M.b){M.b.g=false;M.b.vx=M.b.vy=M.b.va=0;M.b.sq=0}sfx('move');calVidGo()}
 function calEnd(){CAL.on=false;CAL.buf=[];CAL.keys=[];calVidStop()}
 // tiltOn hands every reading here (the screen's frame, unsmoothed). Kept only while it is open and not yet saved: the
 // last second of them, each with the time it came in.
@@ -1115,10 +1141,16 @@ function calState(){const B=CAL.buf;if(B.length&&performance.now()-B[B.length-1]
 // held still enough to save: readings live and the last CAL_WIN of them agree (the picture turns green - at ANY angle)
 function calSteady(){if(!calReady())return false;const a=calMean(CAL_WIN);return!!a&&a.m>0.985}
 // Done can be pressed: past the opening tap, readings live, and a whole window of them since it opened
-function calReady(){return CAL.done<0&&CAL.t>=CAL_WAIT&&calState()=='live'&&performance.now()-CAL.first>=CAL_WIN*1000}
+function calReady(){return CAL.done<0&&CAL.t>=CAL_WAIT&&calState()=='live'&&performance.now()-CAL.first>=CAL_WIN*1000&&calPoseOK()}
+// the pose right now is one a person could be playing in (not face down, not upside down, not on its side): Done is off
+// and says so while it isn't, so a tap on him while the phone is face down (or a stray Done) can never save nonsense
+function calPoseOK(){const a=calMean(CAL_WIN);return!a||tcalOK(a.v)}
 // DONE: the mean of the last CAL_WIN of readings becomes the player's upright
 function calSave(){if(!calReady())return false;const a=calMean(CAL_WIN);if(!a)return false;if(a.m<0.6){CAL.still=CAL.t;return false}
- S.set.tcal=a.v.map(v=>Math.round(v*1e4)/1e4);save();CAL.done=CAL.t;sfx('check');haptic('success');return true}
+ if(!tcalOK(a.v)){CAL.still=CAL.t;return false}
+ S.set.tcal=a.v.map(v=>Math.round(v*1e4)/1e4);S.set.tcalv=TCAL_V;save();CAL.done=CAL.t;CAL.rst=0;sfx('check');haptic('success');return true}
+// RESET TILT in the panel: forget the saved level (it says so, then closes like Done does)
+function calReset(){if(CAL.done>=0)return false;tiltReset();CAL.done=CAL.t;CAL.rst=1;sfx('check');haptic('success');return true}
 // (from the menu's update, which does nothing else while it is open: he stays frozen, and only its own keys work -
 // CAL.keys, drawn by calDraw)
 function calUpd(dt){CAL.t+=dt;PTR.was=PTR.down;
@@ -1127,6 +1159,8 @@ function calUpd(dt){CAL.t+=dt;PTR.was=PTR.down;
  const m=mouse.click?{x:mouse.x,y:mouse.y}:null,ok=pressed.OK||pressed.J;mouse.click=false;
  if(CAL.t<CAL_WAIT)return; // the tap that opened it, and a quick second one, never count
  const on=id=>!!m&&CAL.keys.some(b=>b.id==id&&inR(m,b)),st=calState();
+ // Reset tilt: forgets the saved level (live or not - a stale one is exactly what it is for)
+ if(on('calrst')){if(S.set.tcal){calReset();return}sfx('no');return}
  if(st=='live'||st=='wait'){if(on('calx')){sfx('click');calEnd()}else if(on('calok')||ok){if(!calSave())sfx('no')}return}
  if(m||ok){sfx('click');calEnd()}}
 // the picture: a phone or an iPad seen from the front, th degrees up from lying flat (90 = upright, facing you; past 90
@@ -1177,6 +1211,21 @@ function calLive(x,y,v){const th=calPitch(v),ro=Math.asin(clamp(v[0],-1,1)),up=c
  ctx.save();ctx.translate(x,y+14);ctx.rotate(clamp(ro,-0.6,0.6));calDev(dv,0,0,th,up?1:0);ctx.restore();
  const s1=Math.round(th)+'°',s2='   your angle',w1=dW(s1,28),w2=txtW(s2,15),x0=x-(w1+w2)/2;
  dtxt(s1,x0,y-72,28,up?'#7bdc3b':UIC.gold,'left');txt(s2,x0+w1,y-71,15,'#c9c5dc','left',false)}
+// THE READOUT (owner can send a screenshot from a real iPhone): the raw numbers behind it all, small, top left. beta / gamma /
+// alpha exactly as the OS sends them, which way the OS says the screen is turned (window.orientation and screen.orientation
+// .angle - they can disagree) and which landscape the game turned the reading by (and what decided it), the pull of gravity
+// in the screen's frame (x right, y down, z into the glass), what is saved, and the pull he is falling by.
+function calReadout(){const d=TILT.dbg,z=S.set.tcal,f=(v,n)=>v==null||!isFinite(v)?'-':(+v).toFixed(n==null?2:n),st=CAL.done>=0?'saved':calState();
+ let so=null;try{so=screen.orientation&&screen.orientation.angle}catch(e){}
+ const wo=typeof window.orientation=='number'?window.orientation:'-',now=calMean(0.12),pull=now?now.v:d?[d.rx,d.ry,d.rz]:null,
+  L=['TILT READOUT   '+st+'   motion '+(TILT.perm||'not asked')+(d&&d.hz?'   '+d.hz+'/s':''),
+  d?'beta '+f(d.be,1)+'   gamma '+f(d.ga,1)+'   alpha '+f(d.al,0):'no reading yet',
+  'window.orientation '+wo+'   screen angle '+(so==null?'-':so)+'   used '+(TILT.lg||'90')+' ('+(TILT.lgs||'default')+')',
+  'pull  x '+(pull?f(pull[0])+'   y '+f(pull[1])+'   z '+f(pull[2]):'-'),
+  'saved level  '+(z?'x '+f(z[0])+'   y '+f(z[1])+'   z '+f(z[2])+(S.set.tcalv===TCAL_V?'':'   (old)'):'none'),
+  'he is pulled  gx '+f(TILT.gx)+'   gy '+f(TILT.gy)+'   '+(TILT.on?'tilt on':'tilt off')];
+ ctx.save();ctx.fillStyle='rgba(8,6,20,.8)';rr(8,6,380,L.length*17+12,10);ctx.fill();
+ L.forEach((l,i)=>txt(l,18,21+i*17,13,i?'#d8d5ea':UIC.gold,'left',false));ctx.restore()}
 // over the menu (the end of its draw): the shadow, him on top of it, which way down is right now, the words, the
 // picture, the keys
 function calDraw(){const M=SCREENS.menu,b=M.b;if(!b)return;const rm=RM(),st=CAL.done>=0?'saved':calState(),
@@ -1200,9 +1249,9 @@ function calDraw(){const M=SCREENS.menu,b=M.b;if(!b)return;const rm=RM(),st=CAL.
  // the words, the picture and the keys, on the side of the screen away from him - and clear of him even when he sits
  // in the middle (the window is 366 wide)
  const cx=clamp(b.x<VW/2?Math.max(VW*0.68,b.x+228):Math.min(VW*0.32,b.x-228),200,VW-200),cy=VH/2-10,web=!(window.HopNative),live=st=='live'||st=='wait',
-  W=st=='saved'?['Level set!','Lean the screen and I roll.']:st=='off'?['Tilt is off','Motion access wasn’t allowed, so I can’t feel the tilt.']:
+  W=st=='saved'?(CAL.rst?['Tilt reset','Straight down is level again.']:['Level set!','Lean the screen and I roll.']):st=='off'?['Tilt is off','Motion access wasn’t allowed, so I can’t feel the tilt.']:
    st=='none'?['No tilt here',!navigator.maxTouchPoints?'This screen can’t tilt. Tilt works on a phone or iPad.':web?'This screen isn’t sending any tilt. Tilt works on a phone or iPad.':'This device isn’t sending any tilt.']:
-   ['Hold it the way you play',CAL.t-CAL.still<1.8?'Hold it still, then press Done.':st=='wait'?(TILT.perm=='retry'?'Tap anywhere to let me feel the tilt.':'Waiting for the motion sensor…'):'Any angle works. Then press Done.'];
+   ['Hold it the way you play',live&&st=='live'&&!calPoseOK()?'Not face down or on its side. Hold it to play.':CAL.t-CAL.still<1.8?'Hold it still, then press Done.':st=='wait'?(TILT.perm=='retry'?'Tap anywhere to let me feel the tilt.':'Waiting for the motion sensor…'):'Any angle works. Then press Done.'];
  display(W[0],cx,cy-118,dFit(W[0],38,400),st=='saved'?'#7bdc3b':'#ffffff');
  wrapText(W[1],400,18).forEach((l,i)=>txt(l,cx,cy-74+i*24,18,'#e4e0f4','center',false));
  // (in a window of its own, so the arms end at its edge): the live device once readings come in, the loop before -
@@ -1213,11 +1262,13 @@ function calDraw(){const M=SCREENS.menu,b=M.b;if(!b)return;const rm=RM(),st=CAL.
   // the clip plays the whole time; the live reading rides on top of it as a pill. Without the clip, the old split:
   // the live device once readings come in, the drawn loop before
   if(calVidDraw(cx-180,cy-50,360,200)){if(now)calPill(cx,cy-30,now.v)}else if(now)calLive(cx,cy+40,now.v);else calAnim(cx,cy+40,CAL.t);ctx.restore()}
+ calReadout();
  // the keys, on a list of their own (the menu's keys under the shadow can't be pressed while it is open): Done is the
  // default pick and is off until it can really save (calReady); with no tilt there is only OK
  if(st!='saved'){const keep=UI.list,sel=UI.selId;UI.list=[];UI.selId=live?'calok':'calx';
-  try{if(live){const y=cy+166;button('calx',cx-180,y,140,56,'Cancel',{fs:19});button('calok',cx-24,y,204,56,'Done',{fs:26,bg:UIC.green,col:'#a6f06a',disabled:!calReady()})}
-   else button('calx',cx-90,cy+4,180,56,'OK',{fs:22})}
+  try{if(live){const y=cy+166;button('calx',cx-180,y,140,56,'Cancel',{fs:19});button('calok',cx-24,y,204,56,'Done',{fs:26,bg:UIC.green,col:'#a6f06a',disabled:!calReady()});
+    button('calrst',cx-70,y+62,140,36,'Reset tilt',{fs:15,disabled:!S.set.tcal})}
+   else{button('calx',cx-90,cy+4,180,56,'OK',{fs:22});if(S.set.tcal)button('calrst',cx-70,cy+68,140,36,'Reset tilt',{fs:15})}}
   finally{CAL.keys=UI.list;UI.list=keep;UI.selId=sel}}
  ctx.restore()}
 
@@ -1805,7 +1856,7 @@ migrateStore();
 // special items, pack skins, stocked cards, delivered transactions) and the daily/weekly claim markers (no re-farming).
 // seenVer rides along too: a reset is not a new update, and the player has already read these notes.
 function resetSave(){const o=S,n=defSave();
- for(const k of['supFirst','supAt','supLook','dbl','club','clubExp','chaos','world6','goldworld','monsterworld','txDone','iap','cards','tixDay','drDay','drN','dtix','wtix','rvAt','clubDay','clubMonth','clubSpinWeek','pw','tixBuyDay','tixBuy','seenVer','adDay','adN','rev'])if(o[k]!=null)n[k]=o[k];
+ for(const k of['supFirst','supAt','supLook','updIgn','dbl','club','clubExp','chaos','world6','goldworld','monsterworld','txDone','iap','cards','tixDay','drDay','drN','dtix','wtix','rvAt','clubDay','clubMonth','clubSpinWeek','pw','tixBuyDay','tixBuy','seenVer','adDay','adN','rev'])if(o[k]!=null)n[k]=o[k];
  for(const it of ITEMS)if((it.iap||it.pack)&&o.own[it.id])n.own[it.id]=1;
  // the holiday event rides along too: it only runs a few weeks a year, so a reset in February would otherwise take
  // the items away until next winter. Keeping today's tally as well means a reset can't reopen today's presents.
@@ -2752,14 +2803,28 @@ function holiWhy(it){const T=holiNeed(it.id),own=!!S.own[it.id];
 // the tile under (x,y) is open and nothing that hurts is in the 3x3 round it
 function holiClear(L,x,y){const c=tAt(L,x,y);if(c!='.'&&c!='N')return false;
  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if((HOP_HZ+'B').indexOf(tAt(L,x+dx,y+dy))>=0)return false;return true}
-// STORY: the level's note spot. Where that sits on a coin, a gem, a key, Pip or a hazard, it moves to the nearest clear
-// tile on the same open run (same row, then the rows next to it, never through a wall) - still the same side trip.
+// nothing that hurts within two tiles of (x,y) or in the four above it (a roof of spikes, a lava drip): a present is never
+// under a hazard, where taking it would cost a detour or a death
+function holiSafe(L,x,y){const Hz=HOP_HZ+'B';
+ for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)if(Hz.indexOf(tAt(L,x+dx,y+dy))>=0)return false;
+ for(let dy=-4;dy<=-1;dy++)for(let dx=-1;dx<=1;dx++)if(Hz.indexOf(tAt(L,x+dx,y+dy))>=0)return false;return true}
+// room to jump for it: three open tiles above
+function holiHead(L,x,y){for(let k=1;k<=3;k++){const c=tAt(L,x,y-k);if(c!='.'&&c!='N')return false}return true}
+// something already stands at tile (x,y): a gem, coin, key, Pip, or a saw / orb / rocket lane / portal (Z = hopZones(L))
+function holiBusy(L,Z,x,y){const px=x*TS+12,py=y*TS+12,n=(a,r)=>a&&Math.abs(a.x-px)<r&&Math.abs(a.y-py)<r;
+ if(L.gems.some(g=>n(g,22))||L.coins.some(c=>n(c,20))||n(L.key,24))return true;
+ if(L.hop&&Math.abs(L.hop.x0-px)<2.5*TS&&py>L.hop.gy-3*TS&&py<L.hop.gy+TS)return true;
+ for(const a of Z)if(segD(px,py,a)<a[4])return true;return false}
+// STORY: where the level's present stands. HOL_SPOT (below, made by smk/holspots.js) has a spot for every level, BESIDE the
+// fastest route (owner: "it gets in the way"): off the line the bots take - in the first version it sat where the old note
+// used to float, and 40 of the 62 levels had it right on the route, opened by walking past - reachable, optional, never near a
+// hazard. It is used only while its level is exactly the one it was made for (the layout fingerprint, as for the race bots).
+// Anything else falls back to the old way: the level's note spot, moved to the nearest clear tile on the same open run
+// (same row, then the rows next to it, never through a wall).
 function holiStory(L,i){if(!holiOn()||!L)return null;const h=holiToday(),got=!!h.lv[i];if(!got&&h.dn>=HOL_DAY)return null;
- const sp=placeNote(L),tx=Math.floor(sp.x/TS),ty=Math.floor(sp.y/TS),Z=hopZones(L);
- const busy=(x,y)=>{const px=x*TS+12,py=y*TS+12,n=(a,r)=>a&&Math.abs(a.x-px)<r&&Math.abs(a.y-py)<r;
-  if(L.gems.some(g=>n(g,22))||L.coins.some(c=>n(c,20))||n(L.key,24))return true;
-  if(L.hop&&Math.abs(L.hop.x0-px)<2.5*TS&&py>L.hop.gy-3*TS&&py<L.hop.gy+TS)return true;
-  for(const a of Z)if(segD(px,py,a)<a[4])return true;return false};
+ const Z=hopZones(L),q=typeof HOL_SPOT!='undefined'&&HOL_SPOT[i];
+ if(q&&L.def&&q[0]===raceHash(L.def)&&holiClear(L,q[1],q[2])&&!holiBusy(L,Z,q[1],q[2]))return{x:q[1]*TS+12,y:q[2]*TS+12,i,got,old:got};
+ const sp=placeNote(L),tx=Math.floor(sp.x/TS),ty=Math.floor(sp.y/TS),busy=(x,y)=>holiBusy(L,Z,x,y);
  let best=null;
  for(const dy of[0,1,-1])for(let k=0;k<=4&&!best;k++)for(const d of k?[1,-1]:[0]){const x=tx+d*k,y=ty+dy;
   let ok=holiClear(L,x,y)&&!busy(x,y);for(let j=1;j<=k&&ok;j++)if(!holiClear(L,tx+d*j,y)&&tAt(L,tx+d*j,y)!='.')ok=false;
@@ -2775,8 +2840,12 @@ function holiStory(L,i){if(!holiOn()||!L)return null;const h=holiToday(),got=!!h
 // whichever way the window has shifted (es.hol keeps tower rows, not screen rows).
 function holiEndStart(L){if(L&&L.es)L.es.hol={next:HOL_END_FIRST,list:[]}}
 function holiEndSpot(L,m){const es=L.es,wr=es.start-m-es.top,Z=hopZones(L),cols=[];for(let x=1;x<L.W-1;x++)cols.push(x);cols.sort((a,b)=>Math.abs(a-11.5)-Math.abs(b-11.5));
- for(let dy=0;dy<10;dy++){const y=wr-dy;if(y<2||y>L.H-3)continue;
+ // the tower's floors are all the route (a climber passes nearly every tile of them), so a present here is picked up on the way,
+ // like a gem; what matters is that it is on a floor that holds, never under anything that hurts, and has room to jump for it.
+ // First the tidy way, then (a very crowded stretch) without the room-to-jump and roof rules.
+ for(const strict of[true,false])for(let dy=0;dy<14;dy++){const y=wr-dy;if(y<2||y>L.H-3)continue;
   for(const x of cols){const f=tAt(L,x,y+1);if((f!='#'&&f!='=')||!holiClear(L,x,y))continue;
+   if(strict&&(!holiSafe(L,x,y)||!holiHead(L,x,y)))continue;
    const px=x*TS+12,py=y*TS+12;if(Z.some(a=>segD(px,py,a)<a[4]))continue;return{x:px,row:y+es.top,got:0}}}
  return null}
 // every present in this level right now, in level coordinates: {x,y,P} (P = the record to mark)
@@ -2785,11 +2854,13 @@ function holiList(){if(!G||!G.L)return[];const L=G.L,out=[];
  const H=L.es&&L.es.hol;if(H)for(const P of H.list)out.push({x:P.x,y:(P.row-L.es.top)*TS+12,P});
  return out}
 // SCREENS.play.update, after the physics and Pip: Endless's next present, then the pick-up check (a read of the square)
+// does the square's real box touch the present's circle (q: a present's middle x,y; p: the player)
+function holiHit(x,y,p){const dx=Math.max(Math.abs(x-(p.x+p.w/2))-p.w/2,0),dy=Math.max(Math.abs(y-(p.y+p.h/2))-p.h/2,0);return dx*dx+dy*dy<=HOL_R*HOL_R}
 function holiUpd(dt){if(!holiMode())return;const L=G.L,p=G.player;
  const H=L.es&&L.es.hol;if(H&&G.mode=='endless'){while(holiLeft()>0&&G.height+16>=H.next){const sp=holiEndSpot(L,H.next);H.next+=HOL_END_GAP;if(sp)H.list.push(sp)}
   H.list=H.list.filter(P=>!P.got||P.row<L.es.top+END_WIN)}
- if(!p||p.dead||G.won)return;const cx=p.x+8,cy=p.y+8;
- for(const q of holiList())if(!q.P.got&&Math.abs(q.x-cx)<18&&Math.abs(q.y-cy)<19&&holiLeft()>0)holiPick(q)}
+ if(!p||p.dead||G.won)return;
+ for(const q of holiList())if(!q.P.got&&holiLeft()>0&&holiHit(q.x,q.y,p))holiPick(q)}
 function holiPick(q){q.P.got=1;const h=holiToday();h.n++;h.dn++;if(G.mode=='story'&&q.P.i!=null)h.lv[q.P.i]=1;
  sfx('gift');haptic('select');holiBurst(q.x,q.y);
  const got=holiSync(true);save();
@@ -2798,8 +2869,11 @@ function holiPick(q){q.P.got=1;const h=holiToday();h.n++;h.dn++;if(G.mode=='stor
 // the pop: a ring and a puff of red, green, gold and white paper - off its own mulberry, so a pick-up never moves the
 // game's Math.random sequence along
 function holiBurst(x,y){const R=mulberry((x*31+y*17)|0),rm=RM(),C=['#e8213f','#2fbf5a','#ffd45e','#ffffff'];
- G.parts.push({x,y,vx:0,vy:0,l:0.45,ml:0.45,c:'#ffe9a8',s:6,g:0,sh:'pop'});
- for(let k=0;k<(rm?6:16);k++){const a=R()*6.283,v=60+R()*140,l=0.6+R()*0.5;
+ // two rings going out, a handful of gold stars, and a puff of red, green, gold and white paper
+ G.parts.push({x,y,vx:0,vy:0,l:0.5,ml:0.5,c:'#ffe9a8',s:6,g:0,sh:'pop'});
+ G.parts.push({x,y,vx:0,vy:0,l:0.75,ml:0.75,c:'#ffffff',s:12,g:0,sh:'pop'});
+ for(let k=0;k<(rm?3:7);k++){const a=k/7*6.283+R()*0.4,v=70+R()*70,l=0.55+R()*0.25;G.parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-20,l,ml:l,c:'#ffd45e',s:3.4+R()*1.6,g:60,drag:2.2,sh:'star'})}
+ for(let k=0;k<(rm?6:20);k++){const a=R()*6.283,v=60+R()*150,l=0.6+R()*0.5;
   G.parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-60,l,ml:l,c:C[k%4],s:3+R()*2.5,g:260,drag:1.4,sh:'conf',r:R()*6.28,vr:(R()*8-4)})}}
 // ---- DRAWING THEM ----
 // a present: a red box under a gold ribbon and bow, ink outline, the lid a shade lighter. s = the box's width.
@@ -2815,14 +2889,23 @@ function giftIcon(x,y,s,o){o=o||{};const w=s,h=s*0.8,lid=s*0.24,r=Math.max(1,s*0
  ctx.beginPath();ctx.arc(0,-h/2-s*0.05,s*0.08,0,7);ctx.fill();ctx.stroke();
  ctx.fillStyle='rgba(255,255,255,.45)';ctx.fillRect(-w/2+s*0.08,-h/2+lid+s*0.06,s*0.08,h*0.4);
  ctx.restore()}
-// drawWorld, after the coins: each present bobs a little in a soft glow. One already opened today stays as a faint
-// box (you can see you've had it); with today's ten gone, every one left is faint and can't be opened.
+// drawWorld, after the coins. THE COLLECTIBLE (owner: "not noticeable, it looks like background"): 22 px, saturated red wrap with
+// a gold ribbon and bow in a thick ink outline - the only red-and-gold thing in a level, no decoration is a present - in a soft
+// pulsing glow, inside a ring that IS the pick-up radius (HOL_R: touch the ring and it is yours), bobbing a little, with a glint
+// now and then. Reduce Motion: no bob, no pulse, no glint (the ring and glow still hold it up). One already opened today stays as a
+// faint box (you can see you've had it); with today's ten gone, every one left is faint and can't be opened.
 function holiDraw(){if(!holiMode())return;const t=G.t,rm=RM(),done=holiLeft()<=0; // (a level left open past Jan 6 keeps no present it can't give)
- for(const q of holiList()){if(q.x<G.cam.x-30||q.x>G.cam.x+VW+30||q.y<G.cam.y-30||q.y>G.cam.y+VH+30)continue;
-  if(q.P.got&&!q.P.old)continue;const faint=q.P.old||done,b=faint?0:Math.sin(t*2.6+q.x*0.1)*2.5;
-  if(!faint){ctx.globalAlpha=0.32;ctx.fillStyle='#ffd7a0';ctx.beginPath();ctx.arc(q.x,q.y+b,14+(rm?0:Math.sin(t*4)*1.5),0,7);ctx.fill();ctx.globalAlpha=1}
-  giftIcon(q.x,q.y+b+1,15,{a:faint?0.3:1,rot:faint||rm?0:Math.sin(t*1.7+q.x)*0.06});
-  if(!faint&&QUAL&&!rm){const u=(gtime*0.45+q.x*0.013)%1;if(u<0.18)twinkle(q.x+6,q.y+b-8,2.5+5*Math.sin(u/0.18*Math.PI),Math.sin(u/0.18*Math.PI),u*4)}}}
+ for(const q of holiList()){if(q.x<G.cam.x-40||q.x>G.cam.x+VW+40||q.y<G.cam.y-40||q.y>G.cam.y+VH+40)continue;
+  if(q.P.got&&!q.P.old)continue;const faint=q.P.old||done,b=faint||rm?0:Math.sin(t*2.6+q.x*0.1)*3,pu=rm?0.5:0.5+0.5*Math.sin(t*3.4+q.x*0.07);
+  if(!faint){
+   // glow, then the ring (a dark one under a bright one, so it reads on snow and on stone alike)
+   ctx.globalAlpha=0.42;glowDot('#3a2a7a',q.x,q.y+b+4,28);   // (a soft dark halo: it lifts the present off white snow)
+   ctx.globalAlpha=0.62+0.3*pu;glowDot('#ffd25a',q.x,q.y+b,38);
+   ctx.lineWidth=4.5;ctx.strokeStyle='rgba(38,22,86,.32)';ctx.globalAlpha=0.7+0.3*pu;ctx.beginPath();ctx.arc(q.x,q.y,HOL_R,0,7);ctx.stroke();
+   ctx.lineWidth=2;ctx.strokeStyle='#fff3b8';ctx.beginPath();ctx.arc(q.x,q.y,HOL_R,0,7);ctx.stroke();ctx.globalAlpha=1}
+  giftIcon(q.x,q.y+b+1,22,{a:faint?0.3:1,rot:faint||rm?0:Math.sin(t*1.7+q.x)*0.06});
+  if(!faint&&QUAL&&!rm){const u=(gtime*0.6+q.x*0.013)%1;if(u<0.24){const k=Math.sin(u/0.24*Math.PI);twinkle(q.x+8,q.y+b-11,3+6*k,k,u*4)}
+   const w=(gtime*0.6+q.x*0.013+0.5)%1;if(w<0.18){const k=Math.sin(w/0.18*Math.PI);twinkle(q.x-10,q.y+b+5,2+4*k,k,w*5)}}}}
 // the HUD chip, top-left under the level's name: presents opened, and the total the next item unlocks at
 function holiHud(){if(!holiMode())return;const n=S.hol.n,nx=holiNext(),s=nx?fmtN(n)+' / '+nx[1]:fmtN(n),w=Math.max(84,txtW(s,15)+46),x=HUDX,y=56;
  hudPill(x,y,w,30);giftIcon(x+18,y+16,13);txt(s,x+32,y+15,15,holiLeft()>0?'#ffffff':'#c9c4dc','left')}
@@ -2950,7 +3033,7 @@ function xmasDraw(n,x,y,H,o){o=o||{};const D=XMD[n];if(!D||H<1)return;XMC.n++;co
 // .18), each prop's foot at XB_Y + dy: dy is the near hills' own lift, so they always hide it (their lowest top edge is
 // at y 401). [x along the stretch, prop, height, mirrored]. Low graphics: every other one.
 const XB_D=0.14,XB_P=1640,XB_Y=416,XB_HZ='rgba(226,236,247,.38)',
- XBP=[[40,'ginger',96],[214,'tree',132],[340,'snowman',70],[478,'lamp',124],[640,'tree',114,1],[800,'ginger',86,1],[968,'cane',64],[1090,'tree',136],[1252,'lamp',118],[1384,'snowman',72,1],[1520,'cane',58,1]];
+ XBP=[[40,'ginger',96],[214,'tree',132],[340,'snowman',70],[478,'tree',104,1],[640,'tree',114,1],[800,'ginger',86,1],[968,'snowman',60],[1090,'tree',136],[1252,'tree',100],[1384,'snowman',72,1],[1520,'ginger',60,1]];
 function xmasBack(cx,dy){if(!HOLI.look)return;const o=-cx*XB_D;
  for(let i=0;i<XBP.length;i++){if(!QUAL&&i%2)continue;const q=XBP[i],D=XMD[q[1]],w=q[2]*D.w/D.h;let x=(((q[0]+o)%XB_P)+XB_P)%XB_P;if(x>VW+w)x-=XB_P;
   if(x<-w||x>VW+w)continue;xmasDraw(q[1],x,XB_Y+dy,q[2],{hz:XB_HZ,flip:q[3],k:i*3,dim:1})}}
@@ -2962,9 +3045,11 @@ if(window.ART)ART.under=xmasBack;
 function xmasLvOn(){return HOLI.look&&!!G&&!!G.L&&G.mode!='tut'&&G.mode!='ptest'&&G.mode!='btest'&&G.mode!='nmap'&&!MEET_DRAW&&themeOf()===WORLDS[0]} // (BUILDER: its own scenery; NEWMAP: none)
 // a hash of a tile, 0..1 (where the props go: the same level always gets the same ones)
 function xmasH(x,y,s){let h=Math.imul(x+101,0x9E3779B1)^Math.imul(y+977,0x85EBCA77)^Math.imul(s+13,0xC2B2AE35);h^=h>>>15;h=Math.imul(h,0x2C1B3C6D);h^=h>>>13;return(h>>>0)/4294967296}
-// the in-level props, [name, height]; a spot takes the first of them (from a hashed start) that fits there. Never a
-// pile of presents in a level: the event's presents are things to pick up there.
-const XLP=[['tree',78],['snowman',52],['lamp',84],['cane',50]];
+// the in-level props, [name, height]; a spot takes the first of them (from a hashed start) that fits there. NOTHING THAT LOOKS LIKE
+// A PRESENT in a level (owner: a present "looks like background, especially cause there is another one on the same background"):
+// no pile of presents, and no lamp post or candy cane either - their red and green bows read as ribbon. The event's presents are
+// the only red-and-gold things there, and every prop is hazed a little (XL_HZ) so it sits back behind them.
+const XLP=[['tree',78],['snowman',52],['ginger',54]],XL_HZ='rgba(226,236,247,.22)';
 // WHERE THEY STAND, rows ya..yb of L: solid floor ('#'), the prop's whole box open air with floor under all of it, no
 // hazard tile in the ring round it, and clear of every gem, coin, key, present, note, chest, the door, the start,
 // every checkpoint, Pip and every mover's or launcher's zone (hopZones). At most one in any 7 tiles along a floor, and
@@ -2998,7 +3083,7 @@ function xmasLvSpots(){const L=G.L;
  if(!L.xm)L.xm=xmasSpots(L,1,L.H-2,(G.idx|0)+1);return L.xm}
 // drawWorld, before the blocks (camera already applied)
 function xmasLevel(){if(!xmasLvOn())return;const A=xmasLvSpots(),x0=G.cam.x-90,x1=G.cam.x+VW+90,y0=G.cam.y-20,y1=G.cam.y+VH+110;
- for(let i=0;i<A.length;i++){if(!QUAL&&i%2)continue;const q=A[i];if(q.x<x0||q.x>x1||q.y<y0||q.y>y1)continue;const vf=vfBegin(q.y);xmasDraw(q.n,q.x,q.y,q.h,{flip:q.f,k:q.k});if(vf)ctx.restore()}}
+ for(let i=0;i<A.length;i++){if(!QUAL&&i%2)continue;const q=A[i];if(q.x<x0||q.x>x1||q.y<y0||q.y>y1)continue;const vf=vfBegin(q.y);xmasDraw(q.n,q.x,q.y,q.h,{flip:q.f,k:q.k,hz:XL_HZ});if(vf)ctx.restore()}}
 // ENDLESS'S OUTER WALLS, its lower floors: a wreath and a stocking hung on the stone outside the tower every 9 m, the
 // sides taking turns - the wall out there is drawn, never played (tAt calls it solid), so this is the one decoration
 // over blocks; faint, and four tiles out from the tower's own wall
@@ -3026,7 +3111,7 @@ const XM_TITLE=[[66,'ginger',104],[222,'tree',148],[290,'gifts',40,1,1],[394,'sn
 function xmasTitle(){for(let i=0;i<XM_TITLE.length;i++){const q=XM_TITLE[i];if(!QUAL&&q[4])continue;xmasDraw(q[1],q[0],405,q[2],{flip:q[3],k:i*5})}}
 // World 1's level map (baked with its backdrop: lmBack): each [x, foot y, prop, height] is clear of the road (art/levelmap.js
 // path 0), every node with its square and stars, the keys, and the card
-const XMAP=[[38,356,'tree',150],[184,338,'lamp',104],[290,282,'ginger',70],[446,440,'gifts',38],[600,438,'snowman',70],[722,442,'tree',120,1],[848,432,'ginger',82,1]];
+const XMAP=[[38,356,'tree',150],[184,338,'lamp',104],[290,282,'ginger',70],[446,440,'tree',40],[600,438,'snowman',70],[722,442,'tree',120,1],[848,432,'ginger',82,1]];
 function xmasMap(){for(const q of XMAP)xmasDraw(q[2],q[0],q[1],q[3],{flip:q[4],lit:false})}
 // the event screen: the garland across the top corners, a lit tree and presents bottom left, a snowman bottom right
 function xmasEvent(){xmasDraw('tree',76,548,168,{k:3});xmasDraw('gifts',138,540,42,{});xmasDraw('snowman',890,546,118,{flip:1});
@@ -10510,7 +10595,7 @@ const TUT_WHY=['Finish the tutorial first','It takes about a minute'];
 const TOAST_IN=0.45,TOAST_OUT=0.4,NOTE_WAIT=4,NOTE_GHOST=0.14,NOTE_W=424,NOTE_PW=430;
 function toastLife(o,play){const n=String(o.a).length+String(o.b||'').length;return play?clamp(4+n*0.06,4.5,8):clamp(5+n*0.07,6,10)}
 function toastMin(play){return play?3.5:6}
-function isPopScr(s){return s===SCREENS.news||s===SCREENS.daily||s===SCREENS.support||s===SCREENS.revive}
+function isPopScr(s){return s===SCREENS.news||s===SCREENS.daily||s===SCREENS.support||s===SCREENS.update||s===SCREENS.revive}
 function isResScr(s){return s===SCREENS.clear||s===SCREENS.over||s===SCREENS.cdone||s===SCREENS.sdone||s===SCREENS.rdone||s===SCREENS.chaosdone||s===SCREENS.ptdone||s===SCREENS.wclear||s===SCREENS.ending}
 function toastHeld(o){const s=SCR,W=SCREENS.wheel;if(s===SCREENS.intro||s===SCREENS.load||CAL.on||GUIDE)return true;
  if(s===SCREENS.play)return!G||!!G.won||G.intro>0.4||!!MEETS.cur||(FT.g===G&&!!FT.cur)||HOLI.pop.length>0||(!o.now&&G.tipT>0.3&&!!hintGeom());
@@ -10636,11 +10721,6 @@ const REM_RULES=[
   a:()=>'New in '+APP_VER,
   b:()=>'Tap to see what changed',
   when:()=>newsDue()&&SCR===SCREENS.menu,go:()=>go('news',{from:'menu'})},
- // the store has a newer version (iOS app only, see UPDATE CHECK). once: it comes up one time a launch, however it leaves
- {k:'upd',once:1,c:'#8dd3ff',ic:(x,y,s)=>upIcon(x,y,s*0.95),
-  a:()=>'Update available',
-  b:()=>'Tap to get version '+UPCHK.v,
-  when:()=>!!UPCHK.v&&SCR===SCREENS.menu,go:()=>openURL(STORE_URL)},
  {k:'tix',c:'#ff8fd8',ic:(x,y,s)=>tixIcon(x,y,s),
   a:()=>S.tix==1?'1 free spin':fmtN(S.tix)+' free spins',
   b:()=>'Tap to spin the wheel',
@@ -11179,19 +11259,37 @@ function drawMiniWheel(bw,bh,sel){const r=MWR,TAU=Math.PI*2,sp=S.dev||S.tix>0,cx
  ctx.restore()}
 // ---- UPDATE CHECK (iOS app only) ------------------------------------------------------------------------------------
 // Once a launch, from the first arrival at the menu (by then the wrapper's HopNative is certainly there): ask the App
-// Store which version it has. Newer than APP_VER = the 'upd' banner in REM_RULES. Offline, or any odd answer, says
-// nothing. The web build never asks - it has chkUpd.
+// Store which version it has. Newer than APP_VER = the Update available card (SCREENS.update, below). Offline, or any
+// odd answer, says nothing. The web build never asks - it has chkUpd.
+//   WHEN IT COMES UP (owner: "a pop-up that if there is a new update, then it will pop-up a bunch"): on every arrival
+//   at the menu that no other pop-up wants, until the player taps Update or ticks "Don't remind me again" and presses
+//   Not now - either one writes the version to S.updIgn, and only a NEWER store version asks again (updDue). One
+//   pop-up per arrival, in the same turn as the others (see the arrival chain in SCREENS.menu.enter): Daily Reward,
+//   What's New, this, Support me - and the arrival that is the way back from any of them stays plain (UPD_HOLD, like
+//   NEWS_HOLD / SUP_HOLD). The first arrival of a launch usually beats the answer: it waits (the menu's `late`) a few
+//   seconds for it and opens then. Never in a level (it is a menu thing), and on a launch with no answer it is silent.
+const UPD_LATE=6; // seconds the menu waits for a late answer
 const LOOKUP_URL='https://itunes.apple.com/lookup?id=6815023745';
-const UPCHK={asked:0,busy:0,v:''};
+const UPCHK={asked:0,busy:0,v:'',notes:''};
 // is 'a' newer than 'b', number by number (2.10 beats 2.9, 2.1.0 equals 2.1). Anything that isn't a version: false.
 function verNewer(a,b){const re=/^\d+(\.\d+)*$/;a=String(a);b=String(b);if(!re.test(a)||!re.test(b))return false;
  const x=a.split('.'),y=b.split('.');for(let i=0;i<Math.max(x.length,y.length);i++){const d=(+x[i]||0)-(+y[i]||0);if(d)return d>0}return false}
+// the store's own "What's new" text, cut to one short line for the card: the first real line, no bullet, at most UPD_NOTE_MAX characters
+const UPD_NOTE_MAX=110;
+function updNotes(t){if(typeof t!='string')return'';
+ for(const l of t.split(/[\r\n]+/)){const q=l.replace(/^[\s\-*\u2022\u00b7>]+/,'').replace(/\s+/g,' ').trim();if(q.length<3)continue;
+  if(q.length<=UPD_NOTE_MAX)return q;let c=q.slice(0,UPD_NOTE_MAX),i=c.lastIndexOf(' ');if(i>UPD_NOTE_MAX*0.6)c=c.slice(0,i);return c.replace(/[\s,;:.\-]+$/,'')+'...'}
+ return''}
 function upCheck(){if(UPCHK.asked||!window.HopNative||!window.fetch)return;UPCHK.asked=1;UPCHK.busy=1;
  const end=()=>{UPCHK.busy=0};
- try{fetch(LOOKUP_URL,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{const v=j&&j.results&&j.results[0]&&j.results[0].version;
-  if(verNewer(v,APP_VER))UPCHK.v=String(v);end()}).catch(end)}catch(e){end()}}
-function upIcon(x,y,s){ctx.fillStyle=INK;ctx.beginPath();ctx.moveTo(x,y-s);ctx.lineTo(x+s,y);ctx.lineTo(x+s*0.4,y);ctx.lineTo(x+s*0.4,y+s*0.9);
- ctx.lineTo(x-s*0.4,y+s*0.9);ctx.lineTo(x-s*0.4,y);ctx.lineTo(x-s,y);ctx.closePath();ctx.fill()}
+ try{fetch(LOOKUP_URL,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{const q=j&&j.results&&j.results[0],v=q&&q.version;
+  if(verNewer(v,APP_VER)){UPCHK.v=String(v);UPCHK.notes=updNotes(q.releaseNotes)}end()}).catch(end)}catch(e){end()}}
+// is the card due on an arrival right now: the app, the store has a newer version than this one, and it is newer than
+// anything the player already dealt with (S.updIgn)
+function updDue(){return!!window.HopNative&&!!UPCHK.v&&!S.dev&&!GUIDE&&verNewer(UPCHK.v,S.updIgn||'0')}
+// the player has dealt with this version: no more cards until the store has a newer one
+function updDone(){if(UPCHK.v&&verNewer(UPCHK.v,S.updIgn||'0')){S.updIgn=UPCHK.v;save()}}
+let UPD_HOLD=0; // an arrival pop-up just ran: the way back from it stays plain
 // ---- SUPPORT ME: WHEN (the card itself is SCREENS.support) -----------------------------------------------------------
 // Only on an arrival at the menu that nothing else wants: not before SUP_WAIT_DAYS days and SUP_LEVELS levels cleared,
 // at most once every SUP_GAP days, never for a Club member or anyone who has paid for anything, never while the update
@@ -11201,7 +11299,7 @@ let SUP_HOLD=0;
 function isSupporter(){return clubOn()||!!S.club||S.clubExp>0||!!S.dbl||!!S.chaos||BONUS_WORLD_KEYS.some(k=>!!S[k])||
  Object.keys(S.iap||{}).length>0||Object.keys(S.txDone||{}).length>0||ITEMS.some(i=>(i.iap||i.pack)&&!!S.own[i.id])}
 function supDays(a,b){return Math.round((dayMs(b)-dayMs(a))/864e5)}
-function supDue(){if(S.dev||GUIDE||UPCHK.busy||(UPCHK.v&&!REM.done.upd)||isSupporter())return false;const d=todaySeed();
+function supDue(){if(S.dev||GUIDE||UPCHK.busy||updDue()||isSupporter())return false;const d=todaySeed();
  if(!dayNum(S.supFirst)||supDays(S.supFirst,d)<SUP_WAIT_DAYS)return false;
  if(Object.values(S.lv||{}).filter(r=>r&&r.done).length<SUP_LEVELS)return false;
  return !dayNum(S.supAt)||supDays(S.supAt,d)>=SUP_GAP}
@@ -11273,14 +11371,18 @@ SCREENS.menu={enter(){musicPlay(0);lbSync();if(!this.b)this.b={x:480,y:VH-28,vx:
   // ONE ARRIVAL POP-UP AT MOST (see WHAT'S NEW): the Daily Reward first, it has a deadline. Its Continue comes back
   // through here, and that arrival is left plain - What's New waits for the next one (the banner lane offers it now).
   if(!dayNum(S.supFirst))S.supFirst=todaySeed();
-  upCheck();
-  if(drState().can){NEWS_HOLD=1;SUP_HOLD=1;go('daily')}else if(NEWS_HOLD){NEWS_HOLD=0;SUP_HOLD=0}else if(newsDue()){SUP_HOLD=1;go('news')}
-  else if(SUP_HOLD)SUP_HOLD=0;else if(supDue())go('support')},
+  upCheck();this.late=0;
+  if(drState().can){NEWS_HOLD=1;SUP_HOLD=1;UPD_HOLD=1;go('daily')}else if(NEWS_HOLD){NEWS_HOLD=0;SUP_HOLD=0;UPD_HOLD=0}else if(newsDue()){SUP_HOLD=1;UPD_HOLD=1;go('news')}
+  else if(UPD_HOLD){UPD_HOLD=0;SUP_HOLD=0}else if(updDue()){UPD_HOLD=1;SUP_HOLD=1;go('update')}
+  else if(SUP_HOLD)SUP_HOLD=0;else if(supDue())go('support');
+  else if(UPCHK.busy)this.late=UPD_LATE},
  // toyGrab runs BEFORE uiNav on purpose - it is what decides who owns this frame's press. dt is CLAMPED AT BOTH ENDS:
  // two rAF callbacks can arrive with the same timestamp (it happens when the tab is refocused), which made dt exactly
  // 0 - and the drag branch divides by dt, so 0/0 turned the square's velocity into NaN and it vanished for the rest of
  // the session. A floor of 1/240s makes that division always finite.
  update(dt){dt=clamp(dt,1/240,1/30);if(CAL.on){calUpd(dt);return} // the tilt calibration has the screen (see TILT CALIBRATION)
+  // the first arrival of a launch usually beats the App Store's answer: wait for it a few seconds, and open the Update card then
+  if(this.late>0){this.late-=dt;if(!UPCHK.busy){this.late=0;if(updDue()&&!this.b.g){UPD_HOLD=1;SUP_HOLD=1;go('update');return}}}
   this.toyGrab();uiNav(this);if(pressed.DEV)go(S.dev?'settings':'pin');this.toy(dt);this.bub(dt)},
  // WHO OWNS THE PRESS. Two rules, in this order:
  //   1. a control owns its own pixels - always. Buttons and the reminder banner are hit-tested first, and if the press
@@ -14403,6 +14505,58 @@ SCREENS.support={enter(a){this.t=0;UI.selId='supno';
   if(!window.HopNative)return noNativeBuy();
   if(id=='suppack'){SCREENS.shop.cat='p';return go('shop')}
   if(id=='supclub'){SCREENS.shop.cat='g';go('shop');const i=PRODUCTS.findIndex(p=>p.type=='sub');SCREENS.shop.pSel={cat:'g',i};UI.selId='pr_'+i}}};
+// ---- THE UPDATE CARD (iOS app only: see UPDATE CHECK for when) ----
+// A big pop-up in the game's own style: a blue badge with an arrow bobbing up, the new version, the store's own "What's
+// new" line (UPCHK.notes, one short line - or a plain one when the store has none), a "Don't remind me again" tick box and
+// two keys. UPDATE opens the App Store page (HopNative.openURL, through openURL) and counts as dealt with. NOT NOW is the
+// default key (Enter / A / Esc): closed with the box ticked it remembers this version (S.updIgn) and stays away until a
+// newer one comes out; closed with the box empty it will be back on the next arrival at the menu.
+// Reduce Flashing & Motion: no bob, glints or pop - the card is simply there.
+const UPD_W=560,UPD_X=(VW-UPD_W)/2,UPD_Y=24,UPD_H=492;
+function updBadge(x,y,r,t,rm){const b=rm?0:Math.sin(t*3)*3;
+ ctx.save();ctx.translate(x,y);
+ const g=ctx.createRadialGradient(0,0,r*0.7,0,0,r*1.9);g.addColorStop(0,'rgba(141,211,255,'+(rm?0.45:0.4+0.12*Math.sin(t*2.4)).toFixed(3)+')');g.addColorStop(1,'rgba(141,211,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r*1.9,0,7);ctx.fill();
+ ctx.fillStyle=INK;ctx.beginPath();ctx.arc(0,3,r+5,0,7);ctx.fill();
+ const f=ctx.createLinearGradient(0,-r,0,r);f.addColorStop(0,'#74c4ff');f.addColorStop(1,'#2f7de8');ctx.fillStyle=f;ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fill();
+ ctx.fillStyle='rgba(255,255,255,.28)';ctx.beginPath();ctx.ellipse(-r*0.28,-r*0.5,r*0.5,r*0.26,-0.5,0,7);ctx.fill();
+ // the arrow, chunky: ink outline, white fill, bobbing a little
+ ctx.translate(0,b);ctx.lineJoin='round';const a=r*0.62,shaft=a*0.36,head=a*0.95;
+ ctx.beginPath();ctx.moveTo(0,-a);ctx.lineTo(head,-a+head);ctx.lineTo(shaft,-a+head);ctx.lineTo(shaft,a);ctx.lineTo(-shaft,a);ctx.lineTo(-shaft,-a+head);ctx.lineTo(-head,-a+head);ctx.closePath();
+ ctx.lineWidth=7;ctx.strokeStyle=INK;ctx.stroke();ctx.fillStyle='#ffffff';ctx.fill();
+ ctx.restore();
+ if(!rm)for(let i=0;i<3;i++){const u=((t*0.55+i*0.34)%1);twinkle(x+Math.cos(i*2.4+1)*r*1.25,y+Math.sin(i*2.4+1)*r*1.1,2+6*Math.sin(u*Math.PI),Math.sin(u*Math.PI),u*3)}}
+// the tick box row: a chunky box and its words, the whole row is the key (a thumb-sized one)
+function updTick(on,sel,t){const w=330,h=48,bx=-w/2+14,s=30;
+ ctx.fillStyle=INK;rr(bx-3,-s/2-3,s+6,s+6,10);ctx.fill();ctx.fillStyle=on?'#27b865':'#f4f1fb';rr(bx,-s/2,s,s,8);ctx.fill();
+ if(on){ctx.strokeStyle='#ffffff';ctx.lineWidth=5;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(bx+7,1);ctx.lineTo(bx+13,8);ctx.lineTo(bx+24,-7);ctx.stroke()}
+ if(sel){ctx.strokeStyle=UIC.gold;ctx.lineWidth=3;rr(-w/2-2,-h/2,w+4,h,16);ctx.stroke()}
+ txt('Don’t remind me again',bx+s+16,1,20,'#ffffff','left',false)}
+SCREENS.update={enter(a){this.t=0;this.box=false;this.v=UPCHK.v;this.notes=UPCHK.notes;UI.selId='updno'},
+ update(dt){this.t+=dt;uiNav(this);if(SCR===this&&pressed.ESC)this.leave(false)},
+ // out to a plain menu. update: they chose Update; otherwise Not now, remembered only with the box ticked
+ leave(update){if(update||this.box)updDone();go('menu');fadeA=0;MBG.seen=MBG.n},
+ draw(){const rm=RM(),a=rm?1:clamp(this.t/0.2,0,1),k=rm?1:eob(this.t/0.42),cx=VW/2,x=UPD_X,y=UPD_Y;newsBack('menu');
+  ctx.fillStyle='rgba(10,7,26,'+(0.78*a).toFixed(3)+')';ctx.fillRect(0,0,VW,VH);
+  ctx.save();ctx.globalAlpha*=a;ctx.translate(0,(1-k)*36);
+  resCard(x,y,UPD_W,UPD_H,'#8dd3ff');
+  updBadge(cx,y+80,44,this.t,rm);
+  display('Update available',cx,y+160,dFit('Update available',46,UPD_W-60),'#ffffff');
+  // the versions: what is out, and what they have
+  {const nv='Version '+this.v,w=dW(nv,26)+34;ctx.fillStyle='#8dd3ff';rr(cx-w/2,y+190,w,38,19);ctx.fill();dtxt(nv,cx,y+209,26,INK);
+   txt('You have '+APP_VER,cx,y+246,16,'#c9c5dc','center',false)}
+  // what's new: the store's own line (a plain one when the store sent none)
+  {const bx=x+34,bw=UPD_W-68,by=y+264,bh=88,ln=wrapText(this.notes||'Fixes and improvements.',bw-40,19).slice(0,2);
+   ctx.fillStyle='rgba(255,255,255,.07)';rr(bx,by,bw,bh,14);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.16)';ctx.lineWidth=2;rr(bx,by,bw,bh,14);ctx.stroke();
+   dtxt('WHAT’S NEW',bx+18,by+19,14,UIC.gold,'left');
+   ln.forEach((l,i)=>txt(l,bx+18,by+(ln.length==1?56:46)+i*25,19,'#f2effc','left',false))}
+  button('updbox',cx-165,y+356,330,48,'',{bare:true,draw:(bw,bh,sel)=>updTick(this.box,sel,this.t)});
+  const by=y+414;
+  button('updno',x+40,by,190,60,'Not now',{fs:22});
+  button('updgo',x+UPD_W-40-270,by,270,60,'Update',{fs:28,bg:UIC.green,col:'#a6f06a'});
+  ctx.restore()},
+ onBtn(id){if(id=='updbox'){this.box=!this.box;return}
+  if(id=='updgo'){openURL(STORE_URL);return this.leave(true)}
+  if(id=='updno')return this.leave(false)}};
 SCREENS.notes={enter(a){this.from=(a&&a.from)||'trophies';this.open=null;this.mt=0;this.mi=0},
  update(dt){
   // the opened line swallows nothing and registers no buttons: any tap or key closes it and that is all it does
@@ -14503,9 +14657,12 @@ SCREENS.settings={enter(){this.conf=0},
    button('tracesave',713,RW[rTr],187,36,'Save Recording',{fs:16,bg:TRACE.buf.length?'#ffffff':'#e8e6f0'});
   }
   if(DEV_OK)button('dev',514,RW[rDev],386,36,S.dev?'Dev Mode: ON  (tap to turn off)':'Dev Mode …',{fs:16,bg:S.dev?'#c8f5cf':'#ffffff'});
-  const bk=sbWeb();
-  if(bk){panel(44,442,418,92);button('backup',58,452,390,38,'Save Backup',{fs:19,bg:'#d9f7df'});
+  const bk=sbWeb(),lb=bk||!web; // lb: the left-hand bottom panel is up (Save Backup on the web, Reset Tilt in the app)
+  // (a web page on a phone or iPad has the tilt too: its Reset Tilt shares the Save Backup panel)
+  if(bk){const tt=navigator.maxTouchPoints>0;panel(44,442,418,92);button('backup',58,452,tt?256:390,38,'Save Backup',{fs:19,bg:'#d9f7df'});if(tt)button('tiltreset',322,452,126,38,'Reset Tilt',{fs:15});
    wrapText(SB_WARN,392,13).slice(0,2).forEach((l,i)=>txt(l,253,505+i*17,13,'#ffffff','center',false))}
+  else if(!web){panel(44,442,418,92);button('tiltreset',58,452,390,38,'Reset Tilt',{fs:19});
+   wrapText('If the menu square falls the wrong way, this clears the level you set by tapping him.',392,13).slice(0,2).forEach((l,i)=>txt(l,253,505+i*17,13,'#ffffff','center',false))}
   button('reset',514,RW[rRes],386,36,this.conf?'Tap again: erase progress (purchases kept)':'Reset Save',{bg:this.conf?'#ff8a8a':'#ffffff',col:this.conf?'#ff5c6c':'#ffd45e',fs:this.conf?14:19});
   // How to Play lives HERE - it is where people look for it, and it is also the way to replay the tutorial once the
   // first run has forced it. Credits is NOT here any more: it is the byline in the main menu's bottom-left corner.
@@ -14516,19 +14673,21 @@ SCREENS.settings={enter(){this.conf=0},
   {const fl=[];
    if(UI.selId=='rm')fl.push(['Less Motion: softer flashes, calmer wheel lights, no screen shake.',13]);
    if(UI.selId=='holi')fl.push(['Holiday Look: snow and lights for the season. Presents still turn up either way.',13]);
+   if(UI.selId=='tiltreset')fl.push(['Reset Tilt: forget the level you set, so he follows the real tilt again.',13]);
    if(UI.selId=='vib')fl.push(['Vibration: little taps on big landings, pickups, deaths and wins (iPhone).',13]);
    if(UI.selId=='meet'||UI.selId=='field')fl.push(['New-thing tips: a card tells you what each new thing is the first time you meet it.',13]);
    fl.push([S.set.gfx=='perf'||(!S.set.gfx||S.set.gfx=='auto')&&AUTOLV==2?'Performance: lower detail, best for slow devices.':S.set.gfx=='high'?'High Quality: sharpest picture, can lag.':S.set.gfx=='bal'?'Balanced: softer picture, runs smoother.':'Auto: lowers quality if the game starts lagging.',14]);
    if(!bk)fl.push(['Progress saves automatically on this device.',14]);
    // with the Save Backup panel bottom left, the footer sits under the right-hand column instead of across the screen
-   const L=bk?[].concat(...fl.map(l=>wrapText(l[0],412,l[1]).map(s=>[s,l[1]]))):fl;
-   const FY=Math.max(452,246+gh+10)+(bk?4:0),LH=Math.min(bk?18:24,Math.floor((VH-10-FY)/Math.max(1,L.length-1)));
-   L.forEach((l,i)=>txt(l[0],bk?707:VW/2,FY+i*LH,l[1],'#ffffff',undefined,false))}},
+   const L=lb?[].concat(...fl.map(l=>wrapText(l[0],412,l[1]).map(s=>[s,l[1]]))):fl;
+   const FY=Math.max(452,246+gh+10)+(lb?4:0),LH=Math.min(lb?18:24,Math.floor((VH-10-FY)/Math.max(1,L.length-1)));
+   L.forEach((l,i)=>txt(l[0],lb?707:VW/2,FY+i*LH,l[1],'#ffffff',undefined,false))}},
  onBtn(id,b){if(id=='back')return go('menu');
   if(id=='howto')return startTutorial();
   if(id=='field')return go('field',{from:'settings'});
   if(id=='backup')return go('backup',{from:'settings'});
   if(sldClick(b))return; // a tap straight on a track sets the value there; the drag path is sldUpd's job
+  if(id=='tiltreset'){if(S.set.tcal){tiltReset();toast('Tilt reset','Straight down is level again','good')}else toast('Tilt is already reset','Nothing was saved','info');return}
   if(id=='dev'){if(!DEV_OK)return;if(S.dev){S.dev=0;save();toast('Dev mode off','Back to normal unlocks','info')}else go('pin');return}
   if(id=='feedback'){if(!openFeedback())toast('Feedback isn’t set up yet','Try again after the next update','info');return}
   if(id=='trace'){TRACE.on=!TRACE.on;
@@ -14575,7 +14734,7 @@ function sbPack(s){const out=[],last=new Map();let flagAt=0,bit=8;
 function sbEncode(live){const d=defSave(),o={},save=parseSave(JSON.stringify(live)); // (repaired first: a code this game
  for(const k in save){if(SB_SKIP.includes(k)||!(k in d||k in SB_EXTRA)||save[k]===undefined||save[k]===null)continue; // writes, it can load)
   if(k!='ver'&&k!='meet'&&JSON.stringify(save[k])===JSON.stringify(d[k]))continue;o[k]=save[k]} // (no meet = a very old save, to parseSave)
- if(o.set){o.set=Object.assign({},o.set);delete o.set.gfx;delete o.set.tcal}
+ if(o.set){o.set=Object.assign({},o.set);delete o.set.gfx;delete o.set.tcal;delete o.set.tcalv}
  const j=JSON.stringify(o,(k,v)=>typeof v=='number'&&!isFinite(v)?0:v).replace(/[\u007f-\uffff]/g,c=>'\\u'+('000'+c.charCodeAt(0).toString(16)).slice(-4));
  const b=[1,(j.length>>16)&255,(j.length>>8)&255,j.length&255].concat(sbPack(j)),h=sbSum(b,b.length);
  b.push(h>>>24,(h>>>16)&255,(h>>>8)&255,h&255);
@@ -14621,7 +14780,7 @@ function sbInfo(s){const o=S;let stars=0,far=null,done=0;S=s;
  try{stars=totalStars();for(const i of STORY_ORDER)if(s.lv[i]&&s.lv[i].done){far=i;done++}}catch(e){}finally{S=o}
  return{stars,coins:s.coins|0,gems:s.bank|0,done,level:far==null?'none yet':lvLabel(far)=='TOP'?'THE TOP':lvLabel(far)}}
 // the loaded save takes over. This device keeps its own graphics and tilt settings.
-function sbUse(c){const o=S;if(o.set.gfx)c.set.gfx=o.set.gfx;if(o.set.tcal)c.set.tcal=o.set.tcal;
+function sbUse(c){const o=S;if(o.set.gfx)c.set.gfx=o.set.gfx;if(o.set.tcal){c.set.tcal=o.set.tcal;c.set.tcalv=o.set.tcalv}
  c.txDone=o.txDone;if(o.rgh)c.rgh=o.rgh;c.sn=o.sn|0;c.sg=(o.sg|0)+1;c.bkAt=Date.now();S=c;adoptSave();save()}
 // ---- getting it out and in. A real page box (not drawn on the canvas) for pasting and for choosing a file: it works
 // with Ctrl+V, a long press and the file picker on every school browser. The game ignores keys and fingers inside it.
@@ -15471,6 +15630,11 @@ s63:{h:'4cre95',o:4.5,p:29,b:[[4.5,'w%la%qV|WP_LUC{!_C{!_C{!_C{!|RUDz|O%|R^|OUC_
 s64:{h:'1qzqkfg',o:5.992,p:42,b:[[5.992,'w%la%r^z|V8d|KU|LU_Cz|O.dDCa|O=z|OHz|RYG*|GM9|T1z:z|VP|R[|KU0Ca|J3z|IDzj|WTp*AaD?|RF|OXF|R/|O_|OW]DCz|R%|O[|OV^CD_CzxP!OVdDBaCD_BDZ|J7|XV9LCB]?E^BE^B|O._C{!_C{!_C{!_|L8',0],[17.467,'w%la%r^z|V8|R[|KW$aCB|R?|OK|OU_CFcCz|O!|R[|OW@aD|O@_C{!_C{!_C{!_C{!_C{!_C{!_C|O6|R^|OWAaBE|R>|FI|C>|G^|MVhz|Q3|N^z|QD|T[|RWK|KPBM{!|JN|NG|U9iU9U{!9U{!9|Q6Yz|NIzY|Q[|NU|UP|JPs&|[O|WR|BMxOjOT|T^|KWJNKz|U#|FVz|SE|OYV|^O|@?]|_c|YV|FN|KL|[6d|KV|MV|DOz|C3|V[|NWz|J5|RVJ|JQ9|UP|WQ_|UPL|T*z|T>z|HQYAF]CE|GO|J&|VT|PV|PVKL|UQz|U&|R[|MWZFz|O.|RUBCaBE_BDa@A7/S|S3_L|U6|UT_z|BF|CZ|WQz|SB|XT|;QB|[Rh0E]DCxP#OWzB|DVB|[QC|DP|EP|JQ|ZQ]|UQ|JN|ZM|HN|XR|HO|JO|KR|VO8WzxO^OV>VU:|^O|UMz|E0z|]R)(^MKJz|P3zN{!MKMKJz|P3zN|VR|SU|QUKEC_CBa|OJD^BE^B|O/z|R6|O_|OUaBD^|OJ|OA_C{!|R6',1],[17.808,'w%la%r^z|V8d|KU|LU_Cz|O.dD&|GQ|S=z|XH|R_AD{!^D{!]DB^?#|V2L|EP|DP|KP0|XPU|VP_L{&|K6|K^|NV^Uz|N/YV8VT;U|]O|URSzxO~OVY|PU|OVBaBE]|OI|O;_C{!_C|DP9L0|^PrLUC|GP|C6|F^z|ND|SV7UV9Vz|Q,|YT|RJ|DN|ce|ZUK|CR|MKz|]/|JTz|YJ|IV|RU|UU1K|P7|PFz|UP|M[|GW|WOLKMzxOuOV|SUTLDBbC|O&|RZ|OVB_EA_zxP#OV|O[|RW@Daz|O(|O[|RVBCaC{!|R7z|C3zMO|SU|UU|EQ/M|UOWJ|P/J|PU|US|UP_0^A?bB{!bBzxP!OU|R^|OUCz|R4G|OU|Ra|OVBaC&|V!|P=z0z_|FT|HQ|P=|ha|LX]_K|KR|KN:g6xO]OXUz7zW|Q[|NVTU:U{!8SxO^OT>|QV|QV8UV9T|Q;|R/|L^|NV|aO|UPz|K/|VT|DQ|ZO(z|T84Vq|IQ_DC^EA_?|O>|R%|O^|OUaBCb|O@|OG_C{!_C|AM',1],[25.358,'w%la%r^z|V8|R[|KW$aCB|R?|OK|OU_CFcCz|O!|R[|OW@aD|O@_C{!_C{!_C{!_C{!_C|DP|AP|JP|UP|Q6|Q^|NVTU:U|QH|N*|Q^|]VTz|E3|QVz|UE|OY|BF|Q_|aR|YU|DQ/kJs|VPe#xOuOTz|BQ|HU|WR[8Wr_K|KQ|O-&|XP|HP|W6>|OV|KVz|K7|ZU|UOz|KB|VV|DN|KP|JQ|VRS:U|]PxOoOXzSzb|KU2B{!|KP|PH|WQNL{#|V6zj|RU2[D|DP|PE|L9P|^Pz|XF|Kc|MW?c|OK|OJ|RUCFbDC_C?^zxP#OV|O[|RVBCaCzxOtOVG|SU|HV|VPK|JQ9|UPiS|NKWT8|Q(z|Q>|N^|QUU9VU8|Q=|QI|NWU{!9U{!9U{!9V|QU9z|Q$|Q[|RV|ZO|[P|VQz|I(|RUBCaBE_BDZ|O5C_|O6|O^|RVBCz|R/zCGa|KP|NW|PV|UPULK|V@|T:|P6zVzCG]FAcAD|R%zB|O^|RUz|O9|L[|NV|KO|VP|KBz|L=|MUz|NG|bXD|HPVLKMxOoOTP|JPz|]F|Lc|LWZO|PK|P0zM|PUN|VM^|KR0C^D|K0|HVr|WP_BA?E|KO|YO|VR|GO^|O.C_|FP|C6|FTz|OI|PYS|QZ|NXz|^&/|JP|QW6WU8|^Q|^Q|XP|HOVD|OK^A|OAz|N$|FT|EQz|JB|WV|YN|WP1|F@|FF|QU8VT:V|]PTtxOlOW|KQz6zWm|[Qi|JP09|UR|WN|Y!z|[N|V_|JUC_DC^EA[@E^BEZ|O2C_C{!_C{!_C{!_|DF',2],[25.875,'w%la%r^z|V8z_|K[|LV^CD_C|O6|R7|O]|OUaBz|O,z_G|OU|RUBE_C{!^BxP!OT|R^|OVBz|R3|O^|OUz|R9|O[|LW8L|UOWJMHxOuOTm|QV|PVBCaz|O&|O[|OW|DL|DSz|K.|VU8UV8|p3|K[|HW|FO|[N|UP|KE|PWL{$|J6z:|UUkR8WU9TzxO^OV|NUXR9VU9Ts|YP|MIb|ZO|ZO|F0|O5|S_|HV|VPKMz|P$|PUz|PE|J]|VN|PF|HT|kb|YT|JP|@/L|[T|^Q|XT|IU|CP|KQ|U*z|UQz|UPYO@Ca|O6|LK|Nb|PU|URSM|PF|V.m|QV|PVBCaz|O&|O[|RW?F_C{!^EzxP!OU|R^|OVBa|OJz|O0d|OW|OU92Rl^|V5n|Q:z:|RUz|OE|OYaBE8|FQ|EE|J;|W^>z|QI|Qd|NVU{!8UzxO^OV|N[|QWRV|UQC|KOE|P:|PBL{!O|KS|KP9i|RD|VD|NV|IP|YP|WP|HOS|JL|]R|UO|VO|I6|RH|OX|O6|R^|OWA|GQz|I,|X[|OWK{!NJM|P@|PBLr|E6z|[Q|IUz|XE|FY|YQ|HO|JQ9|cQU/|R0z|PAzMPOIK|P>z|PG|PVz|PE|PYMLMKNJ|PB|PK|V;zjz_|BTF|[M|HP|VQ|M6z|XEz|XQv|KNc|CNO|YN|GQC%|JRI|[K|]RK|DOt/|KOtK{!|P@|J$4|NV|SV8UVz|N&|Q[|QW5|US|JPrzxO_OV|P[|_W|]M|YP|F/z|IQ|_Uz|RE|FYD|[OD|KPM|UPT|PA|PI|TW|E6+|YPz|UF|QZz|DH|TX|YQiSOBCbAD_|OKAbB{!bB|O$|RE|K[|NUN|UNV|PF|PHL|V6|S^z|RD|M^|RUDBaC{!|D/',2],[44.65,'w%la%r^z|V8d|KQ%z|R?|OUF[D|O5[|OXz|OE|RZz|OH|OXaBD^E|O+za|OUA_DB]@D|RUDBz|R!G|OU|RVz|O6G|RU|OVBa|KO:M|UNTIJNK{!|VRf|M3|LV|[PizxOuOV|BT|HU|WVTV8WS:|Q6|QE|N6Yz|QI|NYWR:Uz|Q+|N_|U_|RVL|KPCK|I0|NH|P?GUV9SX9UTzxO]OVYV8VT;U{!8|UQ]y*w%la%r^L{(|V6mUMCD_CBbA|O.|R6G|OV|RWz|O5GaCz|D;|CV|VN|VPV|HOk|T.|PY|PWKL{!K|PA|PI|V>m9(L|UNz|V9|UUz|RF|MYaBD^EC^EA_@A^E%8N|UL|Q2L{%|V6m|FP|CQz|H@|XT|OU|RVz|g6|XT|?Q|DO;|XO|HQ|H,:lz|QF|VZ|DQ/z|X?>VU7Xq|UGu(L{$|J64|NV|SW7VU8VU8|QE|Q8:YV_i|U=|[E3{!|XP|WPzxOtOV|CTz|VH|VX|PU|KVL|UOML|V@|TG|P6YCDz|R@|OUz|OE|R]E@a|OF|O?dz|OI|OW|RU|OVBaz|O+G|RU|OVB_|KR7N|UNTI|VNk|Q5|P-zDFz|RH|OYE_B{!a|OD|O7|R_z|OBGz|RH|OXD^|KR8|YRg|@G|@Ka|TU&9KMK|PJ|KR|KO8k8TW8TQxO]OTY|QV|NWSV9T{!|N5|Q6Y|NV|QWS:z|Q+Y|RU|SVC/:L{#|J6|LDLCU{!9U{!9U{!9U|Q6>|QV|QW7VU8|^Q|UB|:+mz|KMP|VS[N|KNEJL|PKxOuOTmUMz|O@Gz|RH|OX(9|YN|69|KQ|USs^|UQ|ZOa|O.GCz|RF|OZD^z|O?|OUF|JMt]bJL|PJxOtOT|UT|RV|NWAaz|O+GaB)8|YRg|GP2|KO|GMJ|VNE/8NzxOoOVPMLJOKLNJ|KQ|[/|Y3|JUK_tLKM|JQ-FxP!OQ|ET|CQ|HT|WV|^O|^QT|HRy*w%uV%r^L{(r_|P6|KT|OV|OWz|R5G(9z|P;|UVSLMKN|P.MOz|PF|PZMKz|J?>|UQiqc|PJ|KLFL{#|V6m9(|KP|GQ|WP|WP|XO|IR|KN|K.*u|UP|UPzxP#OV4z|RH|OXD_|CN|CSB|XP|ER$|YQ|UP|PK|KNEK|P.J|PUO|UP|UPUKA?|R?|O@C_|CP|BP|H6|XT|QV|NWz|^5|]T|KQ|IPz|P;|VV|GN|JPD^b|VFu(L{$|J64z|OI|PYz|QE|QY|YQ|_O|XR|IO:_C{!^C|OK^EB^E|O7|RD|FP|HP|XPL{%|V6m_1_DC_BE]|J.',3],[58.083,'w%la%r^z|V8d|KQ%bBz|O2|RUEC]A?|RWC{!zxP#OVG|OU|RVBD^EzxP!OV|RW|O^|OV_BD_|O,|O3|R_|OVz|O6dDC^ED]|CQ|DOzxO^OVGVU7Xq_N|KNDL|J2|LE|O6d9VU7XU9TzxO^OV>z|QH|QX|QGP|_b|ZV|HO|D0|WQ|VT|ZNO|FN|BR|RKp|JQL{#|V6mUMCAcC{!^DCzxP#OVGD^DC90Wg(0y*w%la%r^L{%|V6mUMCD_Cz|O&dDBaBz|O5|RUAF]C)9|Y,ez|GS|MV$|ESS|USJ|KK|OI|PWL{!rVm|GQz|R%G|OU|RVz|O6G|RU|OVBa|KO;|YNj|KN@|DOxP!OQPV|KT|NU|YQi|HP|JOs_^|PJ|P:|PDL{!|P6Pz|UI|UY7&z|P?|UT|LU|KV8k7VU9RS8T|QI|N#zW{!|NU|QVz|Q5|NV|U]|RXI|KQ|IP0|OI|P2U{!|N6Yz|QI|NYz|QE|QY:TW8VU]xOiOTv|YPz|SF|LZz|RH|OXD_|KO=H|UH|QUL{#|V6m_1_DC_BE]CzxP!OV|RUF@aC{!^DCzxP#OV|OU$=|YNi|GR/N|UNWIJI|J6!|PZCzxO]OU|QV;RW6z|Q9|Qc|NVU{!9TxO^Oc6|Q[S8z|Q/Y:TV9|UOcK|KOD|PJxOiOT4_s|UP|YNz|P9|JUz|YF|SY|KU|OV|::|IJc|aW|_Z|XV|FO|JG|[?vz|JI|NWz|RH|OXD_|KO=J|UQUK|W4^|QW9z|R$G|OU|RVBDz|R+G|OU|RVBCE|JNE|EN8RSNq^|HR|JO|]Ob|PH|K:CL{%|J64z|OI|PYWR:U{!8VUzxO]OV|QUX6VU9TVxO]OYT|QUz|NF|QZz|TH|RX|PU|KVCKMJxOuOTmz|QI|PYACz|R?G|OU|RV|OG|OBzaFD^DBb|OGE|RV|O+G|RW|OUz|O8|RU|KR9K|UOVMzxOuOU|RV|KN0D^EC^|OG|OH_|JSF|YPr|IP|QD|JD|OV|YPr|IPTA?E|KOT|URTK|K/|MU|WQ|XPzxOsOV|ZT|OU|KVK|UQS|PAL{$|KQ4|XQ|VPzxOsOV|YT|PU|JVK|UQS|PAL{/ry)w%la%r^L{%|V6m|QV|PWAD_B{!|R5C{!cFz|O)|RUAF]CE^EAzxP#OV|OUAc|KN=J|UQUK|V=|TFUC{!_C{!_C{!_CDcEz|O&d|OU|OV^DC^zxP#OVGaB)8M|UPUL|V5r|Q1>|RV|OWAaCB|RJ|O@C_C{!|R6G|LV|NWz|K5|FT:Uz|QU|QW|ZOJ;|XP|KK|O/L{!|K6|KT_sz|G@+z|eH|^XI|8F|_T|[Q|GG|BP|ZYh1K|JP2^sK|KRAL|PKKNK{!N|P=|P?L{!|J64|RV|TWz|P5|KTDLz|P;|PVJLNK|KC|KG|QU|WOV|[Oz|G:|CTz|HH|XXjh|GR%|^M|TKXCL{$|V6d|@V|JWB|XO|EQ|KQ|OH|P?|^V|^P|XP|HOVB|LJ5|O:|WV|UP|UP_/7,zxOyOVv|EU|NVL|UOVL{!|P6|V0m|QV|PWz|C5|CT|HU|XVBVU8VU|ND|Q>|]6|^TU|HQz|[@v|@Q|JO|HQ|WP|UOcK|KODL|PF|P5L{!|J64CM|UP]z|U9|YUz|HF|KY|WQhb|GO|SG|T?zMOz|VH|SXVKDC^FB^|KQ9|PJ|UQTKNK|V8|TD|Q6>_DC]z|O9|OUz|Ra|OVC_C{!|RC|O>|O6|Fe',3]]}
 };
 //==RACEBOTS-END==
+//==HOLSPOTS-BEGIN== (generated by smk/holspots.js - do not edit by hand)
+// level: [layout fingerprint (raceHash), tile x, tile y] - where its holiday present stands: beside the fastest route, never on it (see
+// holiStory and smk/holspots.js)
+const HOL_SPOT={0:['5rre4h',23,18],1:['h2ed3o',17,30],2:['kzcqp7',3,16],3:['8ecb2y',8,17],4:['136ihzu',6,18],5:['oqpk01',21,18],6:['1fdjtc8',21,15],7:['1qpf0x4',8,18],8:['1i2clgc',37,15,1],9:['lk53fw',27,15],10:['1gz04p9',34,15],11:['1rju617',3,15],12:['1dvuhv3',5,14],13:['kz2m5p',51,10],14:['14oazrv',2,14,1],15:['dekmbm',8,7],16:['1pl3jn8',11,9],17:['1vbih0s',31,11],18:['oig7u3',8,18],19:['6tfawj',5,15],20:['vmdcta',18,11],21:['1vu506d',3,12],22:['1wbfzu7',9,34],23:['522jti',22,13],24:['1jeiknt',35,12,1],25:['1on3qnj',15,40],26:['1ko6tgn',36,16],27:['1uvubg3',6,18],28:['f96k3o',2,12,1],29:['1jsj7cc',23,36],30:['ren52g',56,12],31:['1x2n3k',28,12],32:['1bs8ie0',4,41],33:['caawks',1,16],34:['qnedkp',8,18],35:['1tgbfag',27,11],36:['o3o11y',16,7],37:['1wrbame',8,38],38:['ciq61q',2,14,1],39:['128gloj',40,18],40:['8ja5tc',34,9],41:['1jhmsin',3,14],42:['525dnb',34,24],43:['yvkt1p',4,14],44:['10rv4k0',48,14],45:['10vnjvi',15,39],46:['710y8y',60,26],47:['4vgfej',48,17],48:['r4qcde',49,8],49:['jp8igi',23,12],50:['3airol',32,6],51:['dmxg76',36,21],52:['uqhu0i',4,14],53:['188kln5',22,3],54:['1czt9pp',3,26],55:['19r29a0',45,8],56:['hmvbl3',5,15],57:['iel4r8',18,17],58:['1yl1wn5',15,7],59:['u4m14f',40,17],60:['135vjq7',19,26],61:['1btdtax',44,5],62:['1r0m3sg',6,22],63:['4cre95',49,17],64:['1qzqkfg',5,19]};
+//==HOLSPOTS-END==
 //==RACE-END==
 
 //==PLAYTEST-BEGIN== ============== PLAYTEST (TEMPORARY - take it out before an App Store release) ==============
