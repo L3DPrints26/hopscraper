@@ -16302,7 +16302,8 @@ const WM_SKY=[['cloud_0',70,86,6],['cloud_1',420,104,4],['cloud_2',760,78,5]]; /
 const WM_NAME=['First Hops','Skyward','Watch Your Step','Jump Through','Hidden Gems','The Long Way','Wall to Wall','Green Gate'];
 // the world keys' own rules (they are the old tabs: same order, same unlocks), without the old screen's state
 const WMT=Object.assign({hard:false},{mode:LVGRID.mode,ntab:LVGRID.ntab,tf:LVGRID.tf,tabWd:LVGRID.tabWd,tabRange:LVGRID.tabRange,tabOk:LVGRID.tabOk,doneLv:LVGRID.doneLv});
-function wmWeb(){return location.protocol!=='capacitor:'}
+// OFF (owner: the whole new map looked bad). Set true to bring the World 1 prototype back; the code and art stay.
+let WMAP_ON=false;function wmWeb(){return WMAP_ON&&location.protocol!=='capacitor:'}
 function wmPack(){return window.ART&&ART.map1?ART.map1():null}
 // the road as the level map's geometry: P, L, N (every stop and every landing, in order) - and which of them are stops
 function wmGeom(){if(WM.g)return WM.g;const src=WM_ROUTE.map(p=>p.slice()),g=lmGeo(src),fl=src.filter(p=>p[2]).map(p=>p[2]);
