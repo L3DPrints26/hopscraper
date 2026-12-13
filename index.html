@@ -33,7 +33,7 @@ canvas{touch-action:none;-webkit-touch-callout:none;position:absolute;left:50%;t
 <script src="art/art.js"></script>
 <script>
 'use strict';
-const BUILD='20261213-175522'; // change this on every upload so open copies show "Update ready"
+const BUILD='20261213-203640'; // change this on every upload so open copies show "Update ready"
 // Where the Settings > Send Feedback button goes. Leave FEEDBACK_URL empty to email FEEDBACK_EMAIL instead;
 // paste a Google Form link into FEEDBACK_URL and it wins. Either way the build number rides along (see openFeedback).
 // DEV MODE. Ships FALSE. Flip to true during development and the PIN row reappears in Settings (PIN 5852).
@@ -897,28 +897,39 @@ const REAL_SONGS={
  8:{file:'music/song-8-monster-woods.mp3',beats:128,bpm:96,gain:0.11},
  9:{file:'music/song-9-gilded-vale.mp3',beats:128,bpm:86,gain:0.11},
  10:{file:'music/song-10-climb.mp3',beats:128,bpm:112,gain:0.11},
- 11:{file:'music/song-11-pause.mp3',beats:96,bpm:94,gain:0.11}};
+ 11:{file:'music/song-11-pause.mp3',beats:96,bpm:94,gain:0.11},
+ 12:{file:'music/holiday-theme.mp3',beats:208,bpm:112,gain:0.128}};
+// HOLIDAY MUSIC (owner: "a piece that is like my normal hopscraper music, at least the theme, but make it kinda christmas
+// themed" ... "make sure that when you turn holiday off that it switches back to the new normal music"). While the holiday
+// look is on (HOLI.look: the season, and Settings > Holiday Look), the menu theme (song 0) is played as the Christmas
+// version, song 12 (music/songXmas.js: sleigh bells, swing, the band theme's tunes and the hook). Turning the look off, or
+// the season ending, switches back at once (holiReset). No synth of its own: until its file has loaded, or if it can't
+// be, the normal theme plays. HOLI_SONG=false turns the Christmas version off.
+const HOLI_SONG=true,SONG_XMAS=12;
+function musPick(i){const x=RS[SONG_XMAS];return i===0&&HOLI_SONG&&HOLI.look&&!!x&&!!x.ab&&!x.bad?SONG_XMAS:i}
 const RS={};
 function rsOn(i){return!!REAL_SONGS[i]&&(i!==0||MENU_THEME_REAL)}
 // THE BUILD-39 BUG: inside the iOS app the files are served by Capacitor's own scheme, and fetch() reports status 0 for
 // them even though the bytes are all there - r.ok was false, so the theme never loaded and the synth played every time
 // on the iPad. Status 0 with a body counts; an empty body falls back to XHR, then to the synth.
 function rsLoad(i){const r=REAL_SONGS[i];if(!r||RS[i])return;const e=RS[i]={ab:null,buf:null,used:0,busy:false};
- const got=(b,how)=>{if(b&&b.byteLength>1000){console.log('[music] '+r.file+' '+b.byteLength+' bytes via '+how);e.ab=b;if(mus.want===i||RS_PIN.includes(i))rsDecode(i);return true}return false};
+ const got=(b,how)=>{if(b&&b.byteLength>1000){console.log('[music] '+r.file+' '+b.byteLength+' bytes via '+how);e.ab=b;if(musPick(mus.want)===i||rsPin(i))rsDecode(i);if(i===SONG_XMAS&&mus.want===0&&mus.song===0)musicPlay(0,true);return true}return false};
  const xhr=()=>{try{const x=new XMLHttpRequest();x.open('GET',r.file);x.responseType='arraybuffer';x.onload=()=>{if(!got(x.response,'xhr'))console.log('[music] '+r.file+' xhr empty '+x.status)};x.onerror=()=>console.log('[music] '+r.file+' xhr failed');x.send()}catch(err){console.log('[music] xhr threw '+err)}};
  try{fetch(r.file).then(res=>{console.log('[music] fetch '+r.file+' '+res.status);return(res.ok||res.status===0)?res.arrayBuffer():null}).then(b=>{if(!got(b,'fetch'))xhr()}).catch(()=>xhr())}catch(err){xhr()}}
 // Decoded audio is big (~20MB a minute). The menu theme, the results track and the pause track stay decoded (they start
 // with no loading beat in front of them); of the rest, only the most recent one does. The compressed bytes stay in
 // memory - a copy is handed to the decoder, which takes ownership of what it is given.
 const RS_PIN=[0,7,11];
+// in the holiday look the Christmas theme is the one kept ready instead of the normal theme (HOLIDAY MUSIC)
+function rsPin(k){return k===0?musPick(0)===0:k===SONG_XMAS?musPick(0)===SONG_XMAS:RS_PIN.includes(k)}
 function rsDecode(i){const e=RS[i];if(!AC||!e||e.buf||e.busy||!e.ab)return;e.busy=true;
- Object.keys(RS).filter(k=>RS[k].buf&&+k!==mus.song&&!RS_PIN.includes(+k)).sort((a,b)=>RS[b].used-RS[a].used).slice(0).forEach(k=>RS[k].buf=null);
- try{AC.decodeAudioData(e.ab.slice(0),b=>{e.buf=b;e.busy=false;console.log('[music] decoded song '+i+' '+b.duration.toFixed(2)+'s');if(mus.want===i&&mus.song===i&&!mus.src)musicPlay(i,true)},
-  err=>{e.busy=false;console.log('[music] decode failed '+i+' '+err)})}catch(err){e.busy=false}}
+ Object.keys(RS).filter(k=>RS[k].buf&&+k!==mus.song&&!rsPin(+k)).sort((a,b)=>RS[b].used-RS[a].used).slice(0).forEach(k=>RS[k].buf=null);
+ try{AC.decodeAudioData(e.ab.slice(0),b=>{e.buf=b;e.busy=false;console.log('[music] decoded song '+i+' '+b.duration.toFixed(2)+'s');if(musPick(mus.want)===i&&mus.song===i&&!mus.src)musicPlay(mus.want,true)},
+  err=>{e.busy=false;e.bad=true;if(i===SONG_XMAS&&mus.song===i)musicPlay(0,true);console.log('[music] decode failed '+i+' '+err)})}catch(err){e.busy=false}}
 for(const k in REAL_SONGS)rsLoad(+k);
 // the pinned ones decode as soon as there is an audio context, so the first results screen / pause has them ready
-function rsWarm(){for(const k of RS_PIN)if(rsOn(k))rsDecode(k)}
-function musicPlay(i,force){mus.want=i;if(!AC)return;const rr=rsOn(i)?RS[i]:null;if(rr&&!rr.buf)rsDecode(i);
+function rsWarm(){for(const k of RS_PIN.concat(SONG_XMAS))if(rsOn(k)&&rsPin(k))rsDecode(k)}
+function musicPlay(i,force){mus.want=i;i=musPick(i);if(!AC)return;const rr=rsOn(i)?RS[i]:null;if(rr&&!rr.buf)rsDecode(i);
  if(!force&&mus.song===i&&mus.timer)return;
  // owner, build 39: 'the blending update went horrible'. No overlap any more: the old song fades out in 0.3s and the
  // new one starts after it. Going INTO a level there is a whole quiet loading beat as well (SCREENS.load).
@@ -2780,7 +2791,7 @@ function holiOn(){return HOLI.on}
 function holiLook(){return HOLI.look}
 // the season and the look, from the calendar and the setting: at once (holiReset - a setting, a test) and then once a
 // second from the frame loop (holiTick), so a game left open over midnight on Nov 24 dresses itself
-function holiReset(){HOLI.on=holiSeason();HOLI.look=HOLI.on&&S.set.holi!==0;if(window.ART)ART.snow=HOLI.look;holiSync(false);HOLI.ck=Math.floor(Date.now()/1000)}
+function holiReset(){const was=HOLI.look;HOLI.on=holiSeason();HOLI.look=HOLI.on&&S.set.holi!==0;if(was!==HOLI.look&&mus.want===0)musicPlay(0,true); /* the menu theme follows the look (HOLIDAY MUSIC) */if(window.ART)ART.snow=HOLI.look;holiSync(false);HOLI.ck=Math.floor(Date.now()/1000)}
 function holiTick(){if(Math.floor(Date.now()/1000)!==HOLI.ck)holiReset()}
 // the local day number, and today's tally rolled over to it (forward only: see S.hol in holiFix)
 function holiDay(){const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()}
@@ -11064,10 +11075,20 @@ const ICON={
   for(const[c,x,t]of B){g.fillStyle=c;g.fillRect(x*s,t*s,s*0.68,s*(0.92-t));g.strokeStyle=INK;g.lineWidth=s*0.1;g.strokeRect(x*s,t*s,s*0.68,s*(0.92-t))}
   g.fillStyle='rgba(255,255,255,.45)';g.fillRect(-s*0.26,-s*0.32,s*0.14,s*1.1);
   star5G(g,0,-s*0.74,s*0.34,'#ffd45e')},
- share(g,s){ // SHARE: the tray-and-arrow everyone knows, in white
-  g.strokeStyle='#ffffff';g.lineCap='round';g.lineJoin='round';g.lineWidth=s*0.24;
-  g.beginPath();g.moveTo(-s*0.3,-s*0.12);g.lineTo(-s*0.68,-s*0.12);g.lineTo(-s*0.68,s*0.9);g.lineTo(s*0.68,s*0.9);g.lineTo(s*0.68,-s*0.12);g.lineTo(s*0.3,-s*0.12);g.stroke();
-  g.beginPath();g.moveTo(0,s*0.42);g.lineTo(0,-s*0.92);g.moveTo(-s*0.38,-s*0.54);g.lineTo(0,-s*0.92);g.lineTo(s*0.38,-s*0.54);g.stroke()},
+ share(g,s){ // SHARE: the tray-and-arrow everyone knows, in white - fat strokes so it holds up as the only thing on its key
+  g.strokeStyle='#ffffff';g.lineCap='round';g.lineJoin='round';g.lineWidth=s*0.32;
+  g.beginPath();g.moveTo(-s*0.4,-s*0.1);g.lineTo(-s*0.84,-s*0.1);g.lineTo(-s*0.84,s*0.82);g.lineTo(s*0.84,s*0.82);g.lineTo(s*0.84,-s*0.1);g.lineTo(s*0.4,-s*0.1);g.stroke();
+  g.beginPath();g.moveTo(0,s*0.34);g.lineTo(0,-s*0.9);g.moveTo(-s*0.44,-s*0.46);g.lineTo(0,-s*0.9);g.lineTo(s*0.44,-s*0.46);g.stroke()},
+ guide(g,s){ // BUTTON GUIDE: a blue speech bubble with a big white question mark - "show me around"
+  const body=()=>{g.beginPath();g.moveTo(-s*0.5,-s*1.0);g.lineTo(s*0.5,-s*1.0);g.arcTo(s*0.98,-s*1.0,s*0.98,-s*0.52,s*0.48);g.lineTo(s*0.98,s*0.04);
+   g.arcTo(s*0.98,s*0.52,s*0.5,s*0.52,s*0.48);g.lineTo(-s*0.04,s*0.52);g.lineTo(-s*0.5,s*1.0);g.lineTo(-s*0.46,s*0.52);
+   g.arcTo(-s*0.98,s*0.52,-s*0.98,s*0.04,s*0.48);g.lineTo(-s*0.98,-s*0.52);g.arcTo(-s*0.98,-s*1.0,-s*0.5,-s*1.0,s*0.48);g.closePath()};
+  g.fillStyle='#4fa9f5';body();g.fill();
+  g.save();body();g.clip();g.fillStyle='#3a86d8';g.fillRect(-s,s*0.2,s*2,s);g.fillStyle='rgba(255,255,255,.4)';g.beginPath();g.ellipse(-s*0.5,-s*0.66,s*0.2,s*0.11,-0.5,0,7);g.fill();g.restore();
+  g.strokeStyle=INK;g.lineWidth=s*0.09;g.lineJoin='round';body();g.stroke();
+  g.strokeStyle='#ffffff';g.lineCap='round';g.lineJoin='round';g.lineWidth=s*0.3;
+  g.beginPath();g.arc(0,-s*0.36,s*0.3,Math.PI*1.02,Math.PI*2.5);g.lineTo(0,s*0.04);g.stroke();
+  g.fillStyle='#ffffff';g.beginPath();g.arc(0,s*0.3,s*0.17,0,7);g.fill()},
  lock(g,s){ // PADLOCK: steel shackle, gold body, ink keyhole
   g.strokeStyle='#cfd3e6';g.lineWidth=s*0.24;g.beginPath();g.moveTo(-s*0.42,0);g.lineTo(-s*0.42,-s*0.3);g.arc(0,-s*0.3,s*0.42,Math.PI,0);g.lineTo(s*0.42,0);g.stroke();
   g.fillStyle='#ffd45e';rrG(g,-s*0.72,-s*0.12,s*1.44,s*1.06,s*0.2);g.fill();
@@ -11332,7 +11353,7 @@ function iconSpr(k,s){const q=Math.max(1,Math.min(3,KS||1)),key='ico_'+k+'_'+Mat
 // draw icon k centred on (x,y), about s px in radius
 function uiIcon(k,x,y,s){if(!ICON[k])return;const c=iconSpr(k,s),D=c.width/c.q;ctx.drawImage(c,x-D/2,y-D/2,D,D)}
 // An icon key: a square-ish button face with one sticker icon on it (the menu's corner, the HUD's pause/restart)
-function iconKey(w,h,sel,ic,o){o=o||{};const fy=keyPlate(w,h,{face:sel?UIC.gold:(o.face||UIC.cream),sel,pr:o.pr,r:o.r||16});uiIcon(ic,0,fy,o.s||Math.min(w,h)*0.29);return fy}
+function iconKey(w,h,sel,ic,o){o=o||{};const fy=keyPlate(w,h,{face:sel?(o.sface||UIC.gold):(o.face||UIC.cream),sel,pr:o.pr,r:o.r||16});uiIcon(ic,0,fy,o.s||Math.min(w,h)*0.29);return fy}
 // big outlined title type, the wordmark's treatment (gold or white fill on an ink outline with an extruded edge)
 function display(s,x,y,size,col,align){ctx.font=`bold ${size}px ${DFONT}`;ctx.textAlign=align||'center';ctx.textBaseline='middle';
  inkText(s,x,y,size);const g=ctx.createLinearGradient(0,y-size*0.45,0,y+size*0.4);g.addColorStop(0,cTone(col||'#ffffff',1.35));g.addColorStop(1,col||'#ffffff');
@@ -12097,8 +12118,8 @@ SCREENS.title={enter(){musicPlay(0);this.t=0;this.pt=gtime;const hp=gtime/TITLE_
   if(!touchOn())txt('Arrows / WASD + SPACE',VW/2,512,15,'rgba(255,255,255,.8)')}}; // "Mobile controls" told a phone nothing
 
 // ================= MAIN MENU =================
-// The wordmark, one hero (PLAY) with More Modes slim under it, three icon keys in the top-right corner, Share alone in
-// the top-left, Leaderboards and the byline bottom-left, the Prize Wheel bottom-right, and the toy square loose on top
+// The wordmark, one hero (PLAY) with More Modes slim under it, three icon keys in the top-right corner, Share and the
+// Button Guide (two more icon keys) in the top-left, Leaderboards and the byline bottom-left, the Prize Wheel bottom-right, and the toy square loose on top
 // of it all. Every control is a key from the UI KIT; the icons are its stickers (uiIcon).
 // The four "he has been played with" bits behind the speech bubble. Only writes (and only saves) the first time each
 // one is earned, so teaching stops for good across launches instead of restarting every time the game is opened.
@@ -12115,9 +12136,12 @@ const PEN={x:0,y:0,w:VW,h:VH},
  WORD_Y=182, // the wordmark's baseline: it is the centrepiece now, sitting directly on top of PLAY
  PLAY_R={x:300,y:216,w:360,h:104},MODE_R={x:366,y:332,w:228,h:46},
  CARD_R={x:712,y:230,w:150,h:44},CRED_R={x:34,y:434,w:170,h:44},
- // Leaderboards and Share are labelled pills by the byline, not more circles in the corner (owner: 'we don't wanna
+ // Leaderboards is a labelled pill by the byline, not one more circle in the corner (owner: 'we don't wanna
  // cram more buttons into the top, they should look different')
- LBD_R={x:34,y:380,w:186,h:44},SHARE_R={x:20,y:12,w:120,h:42},
+ LBD_R={x:34,y:380,w:186,h:44},
+ // SHARE and the BUTTON GUIDE: two icon keys, the same 58px size and the same top edge (y18) as the three in the top-right corner
+ // (DOT/DOTY below), 10px apart like them. The garland's bow pin at x150 sits just right of the Guide key.
+ SHARE_R={x:20,y:18,w:58,h:58},GUIDE_R={x:88,y:18,w:58,h:58},
  WHL_R={x:834,y:360,w:116,h:128},DOT=58,DOTY=18,
  // WEEKLY CLIMB: beside PLAY, in the band right of it that nothing else uses - the wordmark's ink ends above y195,
  // the corner keys' name chip at y110, the Prize Wheel's pulse ring starts at y363, and PLAY's focus ring and breathe
@@ -12202,32 +12226,27 @@ addEventListener('keydown',e=>{if(S.dev&&SCR===SCREENS.menu&&(e.key==='u'||e.key
 // menu.enter and that arrival stays plain (NEWS_HOLD), so What's New opens on the next one. What's New marks itself
 // seen the moment it opens, so closing it lands on a plain menu and never loops. The Support me card comes last, and
 // never on the arrival that is the way back from one of the other two (see SUPPORT ME: WHEN).
-// ---- BUTTON GUIDE (menu > Button Guide) ------------------------------------------------------------------------------
+// ---- BUTTON GUIDE (menu > the speech-bubble key, top-left) ---------------------------------------------------------
 // Dims everything except one button, points at it with an arrow and says what it does, one button at a time (3/14).
+// It walks only the BIG buttons, in the order the eye finds them (owner: "go through the more important ones"): PLAY, More
+// Modes, the Weekly Climb, Leaderboards, the Prize Wheel, the holiday door in the season, then the corner three. The minor
+// keys (Share, the guide's own key, Credits) and the inside of More Modes are left out. A step whose key is not on screen is skipped.
 // Any tap or key moves on; a step on another screen takes you there; Skip or Back ends it. While a step is on screen
 // the screen underneath gets no input at all, so a tap can never press the button behind the dim.
 const GUIDE_STEPS=[
- ['menu','play','PLAY','The story. It starts with a quick tutorial, then you climb world by world.'],
- ['menu','weekly','WEEKLY CLIMB',()=>'One tower for everybody, new every Monday. Climb the highest to top the leaderboard.'+(endOpen()?' Tap here to jump straight in.':' It opens after the tutorial.')],
- ['menu','modes','MORE MODES',()=>endOpen()?'Endless, the Weekly Climb, Race and more. Let’s look inside.':'Endless, the Weekly Climb, Race and more. They open after the tutorial.'],
- ['modes','endless','ENDLESS CLIMB','A new tower every run. There’s no top, and the lava never stops.'],
- ['modes','daily','WEEKLY CLIMB',()=>'The same tower as the key on the main menu. Your first climb each week pays '+WEEK_TIX+' spin tickets.'],
- ['modes','race','RACE','Race three ghost squares to the door. Slide the bots from Easy to Perfect.'],
- ['modes','speed','SPEED COURSES','Four courses. Race the clock.'],
- ['modes','marathon','MARATHON',()=>'Every level in a row, on one timer.'+(S.finale||S.dev?'':' Unlocks later in the story.')],
- ['modes','hard','HARD MODE',()=>'One air jump and no checkpoints.'+(S.finale||S.dev?'':' Unlocks later in the story.')],
- ['menu','wheel','PRIZE WHEEL','Spin it for prizes. You get tickets from playing and from Daily Rewards.'],
- ['menu','holiday','HOLIDAY EVENT','Presents hide in Story levels and Endless until Jan 6. Open them to win holiday skins.'], // (only in the season - see guideStart)
+ ['menu','play','PLAY','The story. Start here and climb world by world.'],
+ ['menu','modes','MORE MODES',()=>'Endless, Race, Speed Courses and more.'+(endOpen()?'':' Opens after the tutorial.')],
+ ['menu','weekly','WEEKLY CLIMB',()=>'One tower for everyone, new every Monday. Your first climb pays '+WEEK_TIX+' spin tickets.'+(endOpen()?'':' Opens after the tutorial.')],
+ ['menu','boards','LEADERBOARDS','See how high you rank against everyone.'],
+ ['menu','wheel','PRIZE WHEEL','Spin it for prizes. Tickets come from playing and from Daily Rewards.'],
+ ['menu','holiday','HOLIDAY EVENT','Presents hide in levels until Jan 6. Open them to win holiday skins.'], // (only in the season - see guideStart)
+ ['menu','inv','BACKPACK','Everything you own. Pick what your square wears.'],
  ['menu','shop','SHOP','Skins, hats and more.'],
- ['menu','inv','INVENTORY','Everything you own. Pick what your square wears.'],
- ['menu','settings','SETTINGS','Sound, controls and more.'],
- ['menu','boards','LEADERBOARDS','See where you rank against everyone.'],
- ['menu','share','SHARE','Send Hopscraper to a friend.'],
- ['menu','credits','CREDITS','Who made the game, and what’s new in each update.']];
+ ['menu','settings','SETTINGS','Sound, controls and more.']];
 let GUIDE=null;
-function guideStart(){GUIDE={i:0,t:0,L:GUIDE_STEPS.filter(q=>(q[0]=='menu'||endOpen())&&(q[1]!='holiday'||holiOn())),skip:null};guideGo()}
+function guideStart(){GUIDE={i:0,t:0,L:GUIDE_STEPS.filter(q=>q[1]!='holiday'||holiOn()),skip:null};guideGo()}
 function guideGo(){const q=GUIDE&&GUIDE.L[GUIDE.i];if(!q)return guideEnd();GUIDE.t=0;GUIDE.skip=null;if(SCR!==SCREENS[q[0]])go(q[0])}
-function guideNext(){if(!GUIDE)return;GUIDE.i++;if(GUIDE.i>=GUIDE.L.length){guideEnd();toast('That’s everything!','Button Guide shows it again','good')}else guideGo()}
+function guideNext(){if(!GUIDE)return;GUIDE.i++;if(GUIDE.i>=GUIDE.L.length){guideEnd();toast('That’s everything!','The ? key shows it again','good')}else guideGo()}
 function guideEnd(){GUIDE=null;if(SCR!==SCREENS.menu)go('menu')}
 // runs before the screen's own update; true = the guide owns this frame's input
 function guideUpd(dt){if(!GUIDE)return false;const q=GUIDE.L[GUIDE.i];if(!q||SCR!==SCREENS[q[0]])return false;GUIDE.t+=dt;
@@ -12384,9 +12403,10 @@ SCREENS.menu={enter(){musicPlay(0);lbSync();if(!this.b)this.b={x:480,y:VH-28,vx:
   // under it is gone from here; at this size it had nowhere to sit without crowding either the wordmark or PLAY, and
   // the title screen already says it at 22px a few seconds earlier.
   drawTitleWord(gtime,WORD_Y);
-  // Club badge: under Share, where it stays put. (It used to sit at (34,22) - which Share has covered since Share moved
+  // Club badge: under Share, where it stays put - below the key AND the name chip a focused Share or Guide key shows under
+  // itself (y86-110), so the chip never lands on it. (It used to sit at (34,22) - which Share has covered since Share moved
   // to the top-left - and only showed while a reminder pushed it down. The reminder lane is clear of this corner now.)
-  if(clubOn()){const cy=68;chip(22,cy,104,30,{fill:UIC.gold,rim:'rgba(255,255,255,.55)'});uiIcon('crown',43,cy+15,10);txt('CLUB',60,cy+16,16,'#3a1470','left',false)}
+  if(clubOn()){const cy=118;chip(22,cy,104,30,{fill:UIC.gold,rim:'rgba(255,255,255,.55)'});uiIcon('crown',43,cy+15,10);txt('CLUB',60,cy+16,16,'#3a1470','left',false)}
   if(!STORE_OK)textPlate('Saving is blocked in this browser - progress won’t be saved',VW/2,VH-44,14,'#ffb3b3');
   // NO stars/gems/coins here any more: they live in the Shop, which already shows all three, and the home screen is
   // not a dashboard. One fewer plate is one fewer thing competing with PLAY.
@@ -12430,9 +12450,14 @@ SCREENS.menu={enter(){musicPlay(0);lbSync();if(!this.b)this.b={x:480,y:VH-28,vx:
   if(holiOn()){const R=HOLI_R;button('holiday',R.x,R.y,R.w,R.h,'',{bare:1,draw:drawHoliPile});}
   // LEADERBOARDS: a labelled key above the byline (owner: not one more circle in the corner)
   {const R=LBD_R;button('boards',R.x,R.y,R.w,R.h,'Leaderboards',{fs:18,ic:'podium'});}
-  // SHARE: top-left on its own, the one BLUE key (owner: "put the share button in the top left and make it look
-  // different") - same build as every other key, so it still belongs; only its colour sets it apart
-  {const R=SHARE_R;button('share',R.x,R.y,R.w,R.h,'Share',{fs:19,ic:'share',bg:UIC.sky,col:'#b5e6ff'});button('guide',R.x+R.w+10,R.y,176,R.h,'Button Guide',{fs:18,bg:UIC.cream,col:'#ffffff'});}
+  // SHARE and the BUTTON GUIDE: top-left, two icon keys the size of the three in the corner (owner: "only make it the icon and
+  // make it a bit bigger" / "make an icon for that"). Share stays the one BLUE key (owner: "make it look different"); the
+  // guide is a plain cream one with its own speech-bubble-and-question-mark sticker. Focused, each says its name on a chip
+  // under the key, the way the corner keys do, so neither is only a glyph.
+  {const D=[[SHARE_R,'share','share','Share',{face:UIC.sky,sface:'#b5e6ff'}],[GUIDE_R,'guide','guide','Button Guide',{}]];
+   for(const q of D){const R=q[0];button(q[1],R.x,R.y,R.w,R.h,'',{bare:1,draw:(bw,bh,sel)=>{
+    iconKey(bw,bh,sel,q[2],Object.assign({pr:uiPressed(q[1],R.x,R.y,R.w,R.h),s:17},q[4]));
+    if(sel){const w=txtW(q[3],13)+20;chip(-w/2,bh/2+10,w,24,{});txt(q[3],0,bh/2+22,13,'#ffffff','center',false)}}})}}
   // CREDITS: a signature in the bottom-left corner, not a destination competing with PLAY - the one quiet NAVY key,
   // small cream type, a full-size tap target, and the square passes BEHIND it so it can never be hidden or blocked.
   {const R=CRED_R;button('credits',R.x,R.y,R.w,R.h,'',{bare:1,draw:(bw,bh,sel)=>{
