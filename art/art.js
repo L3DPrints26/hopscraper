@@ -66,7 +66,7 @@ window.ART = (() => {
     let p = PK[key];
     if (!p) {
       p = PK[key] = { im: {}, left: names.length, done: false, t: now(), key };
-      names.forEach(n => { const i = new Image(); i.onload = i.onerror = () => { if (--p.left === 0 && PK[key] === p) { p.done = true; onDone.forEach(f => f(key)); } }; i.src = BASE + key + '/' + n + '.png'; p.im[n] = i; });
+      names.forEach(n => { const i = new Image(); i.onload = i.onerror = () => { if (--p.left === 0 && PK[key] === p) { p.done = true; onDone.forEach(f => f(key)); } }; i.src = BASE + key + '/' + n + (/\.\w+$/.test(n) ? '' : '.png'); p.im[n] = i; });
       trim(key);
     }
     p.t = now();
@@ -599,11 +599,11 @@ window.ART = (() => {
     ctx.drawImage(c, -.75 * w, -1.25 * h, 1.5 * w, 1.5 * h);
     return true;
   };
-  // THE WORLD MAPS (the game's WORLD MAP, web test for now): art/map1/ is World 1's overworld (art/map1/map1.py): the sky, the
-  // land with its eight landmarks, the windmill's sails, cloud banks for what is still locked, little clouds for the sky.
-  // Fetched the first time the map is opened; gives nothing until every picture is in (the game draws a stand-in till then).
-  const MAP1 = ['sky', 'base', 'sails', 'fog_a', 'fog_b', 'fog_c', 'fog_d', 'cloud_0', 'cloud_1', 'cloud_2'];
-  A.map1 = () => { const p = A.on ? pack('map1', MAP1) : null; return p && MAP1.every(n => ok(p.im[n])) ? p : null; };
+  // THE STORYBOOK MAP's pictures (art/map4/, rendered in Blender by art/map4/map4.py): per world one picture of the sky, hills and island
+  // (map<n>.jpg, opaque) and one sprite per landmark (its own soft shadow, transparent). Fetched the first time the map is opened; gives
+  // nothing until every picture is in (the game draws its vector stand-in till then).
+  const MAP4 = ['map1.jpg', 'cottage', 'tower', 'bramble', 'stones', 'gems', 'hill', 'canyon', 'gate'];
+  A.map4 = () => { const p = A.on ? pack('map4', MAP4) : null; return p && MAP4.every(n => ok(p.im[n])) ? p : null; };
   A.PK = PK; A.WP = WP;
   return A;
 })();
