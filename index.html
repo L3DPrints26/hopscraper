@@ -859,13 +859,16 @@ const MENU_THEME_REAL=true;
 // A new original theme written like a band score (music/songA6.js, v3): D major, 114bpm, 2:23, the Hopscraper hook played
 // whole by piano before the final chorus. MENU_THEME_BAND=false brings back v4 (music/main-theme.mp3), the backup.
 const MENU_THEME_BAND=true;
+// WORLD 1 BAND SONG (owner, 2026-12-12: "Good, put it in"). Green Fields rewritten the same way (music/songW1.js): the old
+// one-bar motif on piano, a chorus, a bridge, C major 108bpm, 2:04. W1_BAND=false brings back the previous Green Fields.
+const W1_BAND=true;
 // REAL-INSTRUMENT TRACKS - one entry per song the owner has APPROVED by ear (his rule: no music ships until he has heard
 // it as an MP3). Each plays from a file rendered by music/render.js / music/arrange.js; every song not listed here is
 // still the original synth, and so is any song whose file fails to load. beats = loop length, gain = its level: 0.11 since
 // the owner found 0.42, then 0.2, too loud ("it should just be quietly playing in the background").
 const REAL_SONGS={
  0:MENU_THEME_BAND?{file:'music/main-theme-band.mp3',beats:272,bpm:114,gain:0.127}:{file:'music/main-theme.mp3',beats:128,bpm:112,gain:0.11},
- 1:{file:'music/song-1-green-fields.mp3',beats:128,bpm:113,gain:0.11},
+ 1:W1_BAND?{file:'music/song-1-green-fields-band.mp3',beats:224,bpm:108,gain:0.137}:{file:'music/song-1-green-fields.mp3',beats:128,bpm:113,gain:0.11},
  2:{file:'music/song-2-saw-mill.mp3',beats:128,bpm:121,gain:0.11},
  3:{file:'music/song-3-laser-lab.mp3',beats:128,bpm:110,gain:0.11},
  4:{file:'music/song-4-magma-core.mp3',beats:128,bpm:128,gain:0.11},
@@ -3851,11 +3854,11 @@ function weirdLevel(h){if(!(h>WEIRD_START))return 0;if(h<WEIRD_FULL)return(h-WEI
 // stream is exactly the one every tower before v2 was built from, field for field.
 function endStream(seed,opt){const R0=mulberry(seed),R2=mulberry((seed^0x2c1b3c6d)|0),H=END_GB;
  const st={seed,R2,gap:()=>36+Math.floor(R2()*24),H,y:H-9,last:'',calm:0,fy:H-3,fx:11,rp:0,r:[['#',1,H-3,22,2]],emit:0,tail:[],gl:H-4,need:0,draws:0,chunks:0};
- if(opt&&opt.v==2){st.v=2;st.voc=new Set(opt.vocab||END_TUT);st.y=H-4;st.k=0;st.last2='';st.nextRest=8;st.lb=18}
+ if(opt&&(opt.v==2||opt.v==3)){st.v=opt.v;st.voc=new Set(opt.vocab||END_TUT);st.y=H-4;st.k=0;st.last2='';st.nextRest=8;st.lb=18;if(opt.v==3){st.F=H-3;st.eg=[10,12]}} // v3: the floor row the next room stands on, and the gap it comes up through (see GENERATOR v3)
  st.R=()=>{st.draws++;return R0()};st.need=st.gap();return st}
 // One chunk: whole sections until the cursor has climbed END_CHUNK rows, then the fairness sweep and the gems for
 // them. Returns the new rects (in the order they apply), movers and gems, in END_GB rows.
-function endChunk(st,yMin){if(st.v==2)return endChunk2(st,yMin);const R=st.R,W=24,H=st.H,r=st.r,m=[],g=[],cand=[];const ri=(a,b)=>a+Math.floor(R()*(b-a+1));
+function endChunk(st,yMin){if(st.v==2)return endChunk2(st,yMin);if(st.v==3)return endChunk3(st,yMin);const R=st.R,W=24,H=st.H,r=st.r,m=[],g=[],cand=[];const ri=(a,b)=>a+Math.floor(R()*(b-a+1));
  // the last section's rects stay in st.r (the next section's ledge placement reads them via rp); the rest are history
  if(st.rp>0){r.splice(0,st.rp);st.emit-=st.rp;st.rp=0}
  const e0=st.emit,y0=st.y;
@@ -4001,12 +4004,12 @@ function endChunk(st,yMin){if(st.v==2)return endChunk2(st,yMin);const R=st.R,W=2
 // The whole tower up to `rows` metres as one plain level def (rows 0..rows-1, start floor at the bottom, exactly the
 // old layout), recorded off the same stream the game plays. For the headless tools (smk/endless.js, smk/climbbot.js),
 // which want one big static level; the game itself never builds this - it plays the window (endLevel).
-function genEndless(seed,rows,opt){rows=rows||END_OH;const st=endStream(seed,opt),off=END_GB-rows,r=[],m=[],g=[];
+function genEndless(seed,rows,opt){rows=rows||END_OH;const st=endStream(seed,opt),off=END_GB-rows,r=[],m=[],g=[],xs=[];
  // (sections stop at row 14, where the old one-shot tower's did)
  while(st.y>off+14){const c=endChunk(st,off+14);for(const q of c.r)r.push([q[0],q[1],q[2]-off,q[3],q[4]]);
   for(const q of c.m){const k=q.slice();k[2]-=off;if(k[0]=='saw')k[4]-=off;if(k[2]>0)m.push(k)}
-  for(const q of c.g)if(q[1]-off>0)g.push([q[0],q[1]-off])}
- return{wd:0,n:'Endless',W:24,H:rows,r,m,g,s:[11,rows-4],e:[11,-1],rise:{d:3,v:0.8,endless:1},t:0,draws:st.draws}}
+  if(c.x)for(const q of c.x)xs.push([q[0],q[1]-off,q[2],q[3]]);for(const q of c.g)if(q[1]-off>0)g.push([q[0],q[1]-off])}
+ const def={wd:0,n:'Endless',W:24,H:rows,r,m,g,s:[11,rows-4],e:[11,-1],rise:{d:3,v:0.8,endless:1},t:0,draws:st.draws};if(st.v==3)def.x=xs;return def}
 
 // ================= GENERATOR v2: DESIGNED PIECES =================
 // Owner (2026-11-28): "things are out of place, doesnt seem like its meant too be there, doesnt seem like its getting
@@ -4034,7 +4037,7 @@ const END_TUT=['thin','spike','pad','crumble','laser','saw','belt','lava','gem',
 const END_KINDS=END_TUT.concat(['orb','nojump']);
 function endVocab(){const M=S.meet||{},o=END_TUT.slice();for(const k of END_KINDS)if(M[k]&&o.indexOf(k)<0)o.push(k);return o}
 // the generator a run uses: fixed at the start of the run, so meeting something mid-climb never changes the tower ahead
-function endOpts(daily){return daily?(climbWeek()>=END_V2_WEEK?{v:2,vocab:END_TUT.slice()}:null):{v:2,vocab:endVocab()}}
+function endOpts(daily){const wk=daily?climbWeek():0;return daily?(wk>=END_V3_WEEK?{v:3,vocab:END_TUT.slice()}:wk>=END_V2_WEEK?{v:2,vocab:END_TUT.slice()}:null):{v:3,vocab:endVocab()}} // Endless: v3 (sealed rooms) at once; the Weekly: v3 from END_V3_WEEK (not yet), else v2 from END_V2_WEEK, else v1
 // TARGET: the human bot's success rate on one piece, by metres climbed. Every piece+tier near the target is a candidate.
 const END_TGT=[[0,.995],[100,.975],[300,.945],[600,.91],[1000,.87],[1500,.83],[2500,.78],[5000,.72]];
 function endTarget(h){const A=END_TGT;if(!(h>0))return A[0][1];for(let i=1;i<A.length;i++)if(h<A[i][0]){const a=A[i-1],b=A[i];return a[1]+(b[1]-a[1])*(h-a[0])/(b[0]-a[0])}return A[A.length-1][1]}
@@ -4191,18 +4194,185 @@ function endChunk2(st,yMin){const R=st.R,W=24,H=st.H,r=st.r,m=[],g=[],cand=[];
  st.tail=st.tail.concat(out).filter(q=>q[2]<=st.y+END_SEAM);
  return{r:out,m,g,lo}}
 
+// ================= GENERATOR v3: SEALED ROOMS =================
+// Owner (2026-12-12), on Endless: "you can kinda just scale up the walls ... you have some parts that look like levels,
+// but you can easily get past them by scaling up the wall, so why not force the player to go through them and not be
+// able to scale long walls anymore?" v2's pieces stood in an open shaft, so a wall-climber simply went round every one.
+// v3 seals the tower. ALL the rock is solid, and what is left is a stack of LEGS: a room with a floor, side walls and a
+// CEILING one row thick (END_LAY). The only way up out of a leg is its exit GAP in that ceiling, at the far end of whatever the leg
+// is about (a saw lane, a lava bridge, a laser curtain, a bounce pad, a wall-jump chimney ...), and the next leg's floor
+// IS that ceiling, so the climb zig-zags up through one gap after another and there is no wall you can climb round
+// anything on. A PIECE (the 13 v2 ones, now rooms) is one to three legs. Wall bouncing stays the heart of it: the chimney
+// is a bounded shaft with a ceiling on top and its exit round a corner, never a wall the whole tower tall.
+// A leg is built in the same local frame as a v2 piece (entry gap on the left, everything runs right, mir flips it), and
+// everything below is measured in HEIGHTS above the leg's floor surface F (a tile row F-s has its top at height s).
+// Unchanged from v2: the picker and its measured success rates, the lava budget, the vocab rule (Endless builds only what
+// you've met, the Weekly only the tutorial kinds), the same-seed-same-tower rule, the window, the fairness sweep.
+//
+// (The ceiling is ONE row, not two: a 2-row one cost every room a ledge to hop to under its gap - a whole extra jump per room,
+// which measured ~40% slower than v2 - and a one-row slab is just as solid. A double jump from the floor gets through it.)
+// WHEN v3 REACHES THE WEEKLY. The Weekly Climb has to be one tower for everybody on one leaderboard, so it stays on v2
+// until the week below. Endless uses v3 at once (it is a private tower per run). The owner sets END_V3_WEEK when the app
+// update that carries v3 is released: pick the climbWeek() of the first Monday (UTC) by which everybody has had the
+// update, exactly as END_V2_WEEK was picked. The far-future value here means "not yet": nobody's Weekly changes.
+const END_V3_WEEK=999999; // PLACEHOLDER (far future = the Weekly stays on v2). Set when the update with v3 ships; the owner decides.
+const END_LAY=1; // rows of rock between one room's cavity and the next one's floor
+function endTurn(ge,R){const m=(ge[0]+ge[1])/2;return m>11.5?true:m<11.5?false:R()<0.5}
+// A leg's context. st.F = the floor surface row, st.eg = the entry gap (global columns [a,b]); everything the pieces draw
+// is in LOCAL columns with the entry gap on the left (mir flips it on the way out). legs/xits record what was built.
+function endRc(st,R,r,m,cand,mir,cl,t){
+ const fl=ch=>!mir?ch:ch=='C'?'c':ch=='c'?'C':ch=='<'?'>':ch=='>'?'<':ch,gx=x=>mir?23-x:x;
+ const c={R,t,cl,F:st.F,ge:st.eg.slice(),legs:[],xits:[],cg:[],ri:(a,b)=>a+Math.floor(R()*(b-a+1))};
+ const setE=()=>{c.e0=mir?23-c.ge[1]:c.ge[0];c.e1=mir?23-c.ge[0]:c.ge[1];c.A=c.e1+1;c.X0=Math.max(1,c.e0-1)};setE();
+ c.turn=()=>{mir=endTurn(c.ge,R);setE()};
+ c.rect=(ch,x,y,w,h)=>{h=h||1;if(x<1){w+=x-1;x=1}if(x+w>23)w=23-x;if(w>0&&h>0)r.push([fl(ch),mir?24-x-w:x,y,w,h])};
+ c.air=(x,w,h0,h1)=>c.rect('.',x,c.F-h1,w,h1-h0);                  // carve air over heights h0..h1
+ c.blk=(x,w,h0,h1,ch)=>c.rect(ch||'#',x,c.F-h1,w,h1-h0);            // solid over heights h0..h1
+ c.pl=(x,w,s,ch)=>c.rect(ch||'=',x,c.F-s,w,1);                      // a one-row platform whose top is at height s
+ c.hz=(ch,x,w,s,n)=>c.rect(ch,x,c.F-s-(n||1),w,n||1);               // hazard tiles standing on height s
+ c.gem=(x,s)=>cand.push([gx(x),c.F-s-1]);
+ c.saw=(ax,bx,s,sp)=>m.push(['saw',gx(ax),c.F-s-1,gx(bx),c.F-s-1,sp,R()]);
+ c.orb=(cx,row,rr,n,sp)=>m.push(['orb',gx(cx),row,rr,n,mir?-sp:sp]);
+ c.gate=(xa,xb,h0,h1,soft)=>c.cg.push([xa,xb,h0,h1,soft?1:0]);       // the part of the leg that IS its challenge (smk/cheese.js); soft = held by the physics (spiked walls, a no-jump zone), not by the rock
+ // one leg: fill the band with rock, carve the cavity, draw the contents, cut the exit gap in the ceiling. o: x1 (right end
+ // of the cavity), h (rows of air), gx/gw (the gap), optional x0, cav() (an odd-shaped cavity), body() (the contents)
+ c.leg=o=>{const F=c.F,h=o.h,x0=o.x0==null?c.X0:o.x0;c.cg=[];
+  c.rect('#',1,F-h-END_LAY,22,h+END_LAY);
+  if(o.cav)o.cav();else c.rect('.',x0,F-h,o.x1-x0+1,h);
+  if(o.body)o.body();
+  c.rect('.',o.gx,F-h-END_LAY,o.gw,END_LAY);
+  const gl=(a,b)=>mir?[23-b,23-a]:[a,b],g2=gl(o.gx,o.gx+o.gw-1);
+  c.legs.push({F,h,mir,e:gl(c.e0,c.e1),x:gl(x0,o.x1),g:g2,gates:c.cg.map(q=>{const k=gl(q[0],q[1]);return[k[0],k[1],q[2],q[3],q[4]]})});
+  c.xits.push([g2[0],F-h-END_LAY,o.gw,END_LAY]);c.F=F-h-END_LAY;c.ge=g2;setE()};
+ return c}
+// THE PIECES. Same names, tiers and vocab as v2's. wd(t) = how many columns right of the entry gap it needs (the picker
+// only offers what fits); every leg ends with its exit gap in a ceiling END_LAY row thick, reached from the floor by one
+// double jump (rise h+1 <= 5) or from a ledge / bank under it, so no single jump is more than ~5 tiles. f(c,t) builds tier t.
+const END_P3={
+ // the very first room: the whole width, you start in the middle, the exit is at one end
+ start:{min:0,need:[],wd:()=>0,f(c){c.leg({x0:1,x1:22,h:5,gx:19,gw:4,body(){c.pl(6,5,2);c.gem(8,2);c.gate(12,15,0,5)}})}},
+ // a bench with a gem, a ledge, then up: a breath
+ rest:{min:0,need:['thin'],wd:()=>8,f(c){const A=c.A,X1=c.e1+8,gw=4,gx=X1-gw+1;
+  c.leg({x1:X1,h:4,gx,gw,body(){c.pl(A,3,2);c.gem(A+1,2);c.pl(gx-1,gw+1,2);c.gate(A,A+2,0,4)}})}},
+ // a gap to jump up through: 2-3 little rooms, narrower gaps and taller hops per tier
+ stairs:{min:0,need:['thin'],wd:t=>[6,6,6,7][t],f(c,t){const n=c.ri(2,3),gi=c.ri(0,n-1),gw=[4,4,3,3][t],h=[5,6,7,7][t];
+  for(let i=0;i<n;i++){if(i)c.turn();const X1=Math.min(22,c.e1+[6,6,6,7][t]),gx=X1-gw+1;
+   c.leg({x1:X1,h,gx,gw,body(){if(i==gi)c.gem(gx-2,1);c.gate(c.X0,X1,h-1,h)}})}}},
+ // a strip of spikes on the floor, then a step up onto a block under the gap: hop the spikes, land on the block (from tier 2
+ // spikes hang from the ceiling over the strip too, so the hop has to be low; tier 3 has a wide strip)
+ spikes:{min:0,need:['spike','thin'],wd:t=>4+[2,2,3,4][t]+[4,4,3,3][t],f(c,t){const A=c.A,sw=[2,2,3,4][t],gw=[4,4,3,3][t],h=[7,7,8,8][t],bx=A+3+sw,gx=bx+1,X1=gx+gw-1;
+  c.leg({x1:X1,h,gx,gw,body(){c.hz('^',A+3,sw,0);if(t>=2)c.hz('v',A+3,sw,h-1);c.gem(A+3+(sw>>1),1);c.blk(bx,X1-bx+1,0,2);c.gate(A+3,A+2+sw,0,h)}})}},
+ // a blade running back and forth along the floor between you and the gap; faster per tier, and from tier 2 a second one coming the other way
+ sawrun:{min:25,need:['saw','thin'],wd:t=>[6,7,8,8][t]+[4,4,3,3][t]+3,f(c,t){const A=c.A,L=[6,7,8,8][t],gw=[4,4,3,3][t],xa=A+2,xb=xa+L-1,gx=xb+2,X1=gx+gw-1;
+  c.leg({x1:X1,h:[7,7,7,6][t],gx,gw,body(){c.saw(xa,xb,0,[3.4,4.2,5,5.6][t]);if(t>=2)c.saw(xb,xa,0,[3.4,4.2,5,5.6][t]);c.gem(xa+(L>>1),2);c.blk(gx,gw,0,2);c.gate(xa,xb,0,[7,7,7,6][t])}})}},
+ // a belt carries you to a pit, then the jump; from tier 2 the belt runs against you and the pit has spikes
+ belt:{min:30,need:['belt','thin'],wd:t=>[5,6,6,6][t]+[3,4,4,6][t]+[4,4,3,3][t]+2,f(c,t){const A=c.A,Lb=[5,6,6,6][t],g=[3,4,4,6][t],lw=[4,4,3,3][t],dr=[0,1,1,1][t],h=[7,8,8,8][t],bx=A+2,tx=bx+Lb,lx=tx+g,X1=lx+lw-1;
+  c.leg({x1:X1,h,gx:lx,gw:lw,body(){c.blk(bx,Lb,0,1);c.rect(t>=2?'c':'C',bx,c.F-2,Lb,1);if(t>=2)c.hz('^',tx,g,0);c.blk(lx,lw,0,2+dr);c.gem(tx+(g>>1),3);c.gate(tx,tx+g-1,0,h)}})}},
+ // a bridge of crumbling blocks over a lava pool, under a low roof; tier 2 has cracks in it, tier 3 wider ones
+ crumble:{min:60,need:['crumble','lava','thin'],wd:t=>[6,8,10,12][t]+[4,3,3,3][t]+3,f(c,t){const A=c.A,Lq=[6,8,10,12][t],hw=[0,0,1,2][t],gw=[4,3,3,3][t],px=A+3,gx=px+Lq,X1=gx+gw-1;
+  c.leg({x1:X1,h:8,gx,gw,body(){c.blk(A+1,2,0,2);c.rect('~',px,c.F-1,Lq,1);
+   for(let i=0;i<Lq;){if(hw&&i%4==2){i+=hw;continue}let j=i;while(j<Lq&&!(hw&&j%4==2))j++;c.rect('X',px+i,c.F-2,j-i,1);i=j}
+   c.blk(gx,gw,0,2);c.gem(px+(Lq>>1),3);c.gate(px,px+Lq-1,0,8)}})}},
+ // steps through laser curtains that run wall to wall; tier 2 a second curtain out of step, tier 3 a split one
+ lasers:{min:70,need:['laser','thin'],wd:t=>t<2?10:9,f(c,t){const A=c.A,gw=[4,4,3,3][t],two=t>=2,h=two?13:9,l1=c.R()<0.5?'l':'L',l2=l1=='l'?'L':'l',gx=two?A+1:A+6,X1=two?A+8:gx+gw-1,X0=c.X0;
+  c.leg({x1:X1,h,gx,gw,body(){c.pl(A+1,4,3);c.gem(A+2,3);c.rect(l1,X0,c.F-6,X1-X0+1,1);
+   if(t>=3){const sx=c.ri(X0+3,X1-3);if(c.R()<0.5)c.rect(l2,X0,c.F-6,sx-X0,1);else c.rect(l2,sx,c.F-6,X1-sx+1,1)}
+   c.gate(X0,X1,5,6);
+   if(two){c.pl(A+5,4,7);c.rect(l2,X0,c.F-10,X1-X0+1,1);c.pl(gx-1,gw+1,11);c.gate(X0,X1,9,10)}else c.pl(gx-1,gw+1,7)}})}},
+ // islands in a lava pool, banks either side
+ lavahop:{min:150,need:['lava','thin'],wd:t=>2*[3,2,2,2][t]+3*[2,2,3,3][t]+[4,4,3,3][t]+4,f(c,t){const A=c.A,iw=[3,2,2,2][t],g=[2,2,3,3][t],gw=[4,4,3,3][t],Lp=2*iw+3*g,px=A+4,gx=px+Lp,X1=gx+gw-1;
+  c.leg({x1:X1,h:8,gx,gw,body(){c.blk(A+1,3,0,2);c.blk(px,Lp,0,1);c.rect('~',px,c.F-2,Lp,1);
+   for(let i=0;i<2;i++){const ix=px+g+i*(iw+g);c.rect('#',ix,c.F-2,iw,1);if(i==0)c.gem(ix+(iw>>1),3)}
+   c.blk(gx,gw,0,2);c.gate(px,px+Lp-1,0,8)}})}},
+ // a gap in the ceiling with a blade sliding back and forth inside it: go when it is at the far end
+ sawgate:{min:110,need:['saw','thin'],wd:t=>6+[5,4,4,3][t],f(c,t){const A=c.A,gw=[5,4,4,3][t],h=7,gx=A+6,X1=gx+gw-1;
+  c.leg({x1:X1,h,gx,gw,body(){c.pl(gx-1,gw+1,2);if(t>=2&&gx-4>=A+1)c.hz('v',A+1,gx-4-A,h-1);
+   if(t>=1)c.saw(gx,gx+gw-1,h,[0,1.6,2,2.4][t]);c.gem(gx+(gw>>1),h+1);c.gate(A+2,A+3,0,h)}})}},
+ // a bounce pad (on a low block, spikes before it from tier 2) under the gap in a tall chamber whose walls are lined with spikes
+ // from 3 rows up: nothing in there can be scaled and a wall kick + two air jumps tops out ~13 rows, short of the gap (the
+ // pad's flight and an air jump reach it), so the pad is the only way. Ride it up through the gap and steer onto the floor above
+ pad:{min:140,need:['pad','thin'],wd:t=>t>=2?9:7,f(c,t){const A=c.A,px=A+(t>=2?5:3),gw=4,gx=px-1,X1=gx+gw-1,X0=c.X0,h=[15,15,16,16][t];
+  c.leg({x1:X1,h,gx,gw,body(){if(t>=2)c.hz('^',A+1,2,0);c.blk(px-1,3,0,2);c.hz('B',px,1,2);c.gem(px+1,Math.floor(h/2));
+   c.rect('>',X0,c.F-(h-1),1,h-4);c.rect('<',X1,c.F-(h-1),1,h-4);c.gate(px,px,0,3,1)}})}},
+ // a narrow chimney to wall-jump up (notches on alternate walls; from tier 2 wall spikes), capped by the ceiling: the exit is
+ // round the corner at the top, over a low passage
+ shaft:{min:180,need:['thin'],wd:t=>[9,9,8,8][t],f(c,t){const A=c.A,iw=[4,4,3,3][t],h=[11,13,14,16][t],nsp=[3,3,4,4][t],nw=t<2?2:1,cs=A+1,ce=cs+iw-1,X1=ce+4,gw=3,gx=X1-gw+1,F=c.F,mid=Math.floor(h/2);
+  c.leg({x1:X1,h,gx,gw,cav(){c.air(c.X0,ce-c.X0+1,0,3);c.air(cs,iw,0,h);c.air(ce+1,X1-ce,h-3,h)},body(){
+   let side=0;for(let s=4;s<=h-4;s+=nsp){if(side==0)c.pl(cs,nw,s,'#');else c.pl(ce-nw+1,nw,s,'#');
+    if((t>=3||(t==2&&side==0))&&s+2<=h-3)c.rect(side==0?'<':'>',side==0?ce:cs,F-s-2,1,1);side^=1}
+   c.gem(cs+(iw>>1),mid);c.gate(cs,ce,mid-1,mid+1)}})}},
+ // a saw ring spinning across the corridor (only once you've met one)
+ orb:{min:250,need:['orb','thin'],wd:t=>2*[2,2,2,3][t]+[4,4,3,3][t]+6,f(c,t){const A=c.A,rr=[2,2,2,3][t],gw=[4,4,3,3][t],h=t<3?6:8,cx=A+3+rr,gx=cx+rr+3,X1=gx+gw-1;
+  c.leg({x1:X1,h,gx,gw,body(){c.orb(cx,c.F-Math.ceil(h/2),rr,[2,2,3,3][t],[1,1.25,1.5,1.8][t]*(c.R()<0.5?-1:1));c.gem(gx+(gw>>1),2);c.pl(gx-1,gw+1,3);c.gate(cx-rr,cx+rr,0,h)}})}},
+ // a no-jump zone over the floor with a pad in it (the zone is taller than a ground jump, and air and wall jumps do not work in it):
+ // only the pad gets you out, up through the gap above it, and nothing in there can be climbed
+ nojump:{min:350,need:['nojump','pad','thin'],wd:t=>7,f(c,t){const A=c.A,px=A+2+c.ri(0,1),nh=[5,5,5,6][t],gw=[4,4,3,3][t],h=[11,12,13,14][t],gx=px-1,X1=gx+gw-1;
+  c.leg({x1:X1,h,gx,gw,body(){c.rect('N',c.X0,c.F-nh,X1-c.X0+1,nh);c.hz('B',px,1,0);c.gem(px+1,Math.floor(h/2));c.gate(px,px,0,1,1)}})}}};
+const END_PN3=Object.keys(END_P3).filter(k=>k!='start');
+// the v3 measured tables, made the way v2's were: `HB_LAT2=1 HB_GEN=3 node smk/hbot.js pat 6 2` at 300 m and again with HB_H=1200
+// (24 attempts per cell), success halved between the two heights, capped .99 and made non-increasing along the tiers; PRATE
+// is the climb rate at 1200 m (m/s), PRISE the rows a room usually climbs. Rooms are bigger than v2's pieces (a ceiling to get
+// through at the end of each), so these are NOT v2's numbers: every v3 room is slower per row than its v2 piece.
+const END3_PSR={rest:[0.99,0.99,0.989,0.989],stairs:[0.99,0.989,0.989,0.987],spikes:[0.816,0.705,0.705,0.705],sawrun:[0.99,0.933,0.923,0.6],belt:[0.949,0.917,0.917,0.7],crumble:[0.958,0.958,0.667,0.667],lasers:[0.896,0.757,0.478,0.458],lavahop:[0.99,0.714,0.714,0.714],sawgate:[0.99,0.85,0.85,0.583],pad:[0.8,0.8,0.78,0.75],shaft:[0.99,0.99,0.689,0.689],orb:[0.667,0.583,0.583,0.417],nojump:[0.99,0.99,0.896,0.896]};
+const END3_PRATE={rest:[1.8,1.6,1.8,1.8],stairs:[2.3,2.7,3.1,3.2],spikes:[1.9,1.9,2.2,2.2],sawrun:[2.2,2.1,1.8,2.2],belt:[2.4,1.9,1.8,1.6],crumble:[2.2,2.1,1.9,2.2],lasers:[1.9,1.9,2.3,2.1],lavahop:[2.1,1.8,1.7,1.6],sawgate:[2.5,2.1,2.1,2.4],pad:[4.1,3.9,3.9,4.3],shaft:[2.5,2.6,2.5,2.3],orb:[1.5,1.6,2,2.1],nojump:[3.8,4.2,4.1,4.4]};
+const END3_PRISE={rest:[5,5,5,5],stairs:[14,16,20,21],spikes:[8,8,9,9],sawrun:[8,8,8,7],belt:[8,9,9,9],crumble:[9,9,9,9],lasers:[10,10,14,14],lavahop:[9,9,9,9],sawgate:[8,8,8,8],pad:[16,16,17,17],shaft:[12,14,15,17],orb:[7,7,7,9],nojump:[12,13,14,15]};
+const endKeep3=(st,nm,t,vl)=>{const r=END3_PRISE[nm][t];return Math.min(18,st.lb+r-vl*r/(0.85*END3_PRATE[nm][t]))},endPace3=b=>b<6?0.02:b<11?0.2:b<14?0.5:1; // (v2's endPace, a little stricter: the rooms climb slower, so the lava budget is spent faster)
+// v2's picker, over the rooms, and only what fits in the columns left of the entry gap
+// (the pace weight: quick rooms common, slow ones the occasional long one - and from 500 m, where the lava is quick, much more so)
+function endPick3(st,R,cl,e1){const vl=endLavaV(cl),fits=(nm,t)=>e1+END_P3[nm].wd(t)<=22,
+ can=nm=>{const P=END_P3[nm];if(cl<P.min)return 0;for(const k of P.need)if(!st.voc.has(k))return 0;return 1};
+ if(st.k>=st.nextRest&&cl>40){st.nextRest=st.k+6+Math.floor(R()*5);const b=R()<0.6?'rest':'stairs';if(endKeep3(st,b,0,vl)>=9&&fits(b,0))return[b,0];
+  let best=fits('stairs',0)?'stairs':'rest',bk=endKeep3(st,best,0,vl);for(const nm of['pad','shaft'])if(can(nm)&&fits(nm,0)&&endKeep3(st,nm,0,vl)>bk){best=nm;bk=endKeep3(st,nm,0,vl)}return[best,0]}
+ const T=endTarget(cl),o=[];let tot=0;
+ for(const nm of END_PN3){if(!can(nm))continue;
+  for(let t=0;t<4;t++){if(!fits(nm,t))continue;const sr=END3_PSR[nm][t];if(sr<T-0.08)continue;let w=Math.exp(-Math.abs(sr-T)/0.03)*endPace3(endKeep3(st,nm,t,vl))*Math.min(cl>=500?2.6:2.4,Math.max(cl>=500?0.1:0.2,Math.pow(END3_PRATE[nm][t]/2.4,cl>=500?2.5:2.2)));if(nm==st.last)w*=0.04;else if(nm==st.last2)w*=0.3;if(nm=='rest')w*=0.15;o.push(nm,t,w);tot+=w}}
+ if(!o.length)return[fits('stairs',0)?'stairs':'rest',0];
+ let u=R()*tot;for(let i=0;i<o.length;i+=3){u-=o[i+2];if(u<=0)return[o[i],o[i+1]]}return[o[o.length-3],o[o.length-2]]}
+// v2's fairness sweep and gem pass, unchanged, over what the rooms drew
+function endSweep(st,nr,y,y0,cand,g){const W=24,H=st.H,clears=[];
+ let lo=y;for(const q of nr)if(q[2]<lo)lo=q[2];lo--;const hi=y0+END_SEAM;
+ {const BH=hi-lo+1,occ=new Uint8Array(W*BH),put=q=>{const cc=q[0].charCodeAt(0);
+   for(let j=0;j<q[4];j++){const yy=q[2]+j;if(yy<lo||yy>hi)continue;const b=(yy-lo)*W+q[1];for(let i=0;i<q[3];i++)occ[b+i]=cc}};
+  for(const q of st.tail)put(q);for(const q of nr)put(q);
+  {const gt=(x,yy)=>(x<1||x>22)?35:(yy<lo||yy>hi)?46:(occ[(yy-lo)*W+x]||46);
+   const lth=c=>c==94||c==118||c==60||c==62||c==108||c==76,std=c=>c==35||c==61||c==88||c==66;
+   const clr=(x,yy)=>{if(yy>=lo&&yy<=hi&&yy<H-1){occ[(yy-lo)*W+x]=46;clears.push(['.',x,yy,1,1])}};
+   for(const q of st.tail.concat(nr)){if(!std(q[0].charCodeAt(0)))continue;
+    for(let j=0;j<q[4];j++)for(let i=0;i<q[3];i++){const x=q[1]+i,yy=q[2]+j;if(x<1||x>22||yy<lo||yy>hi)continue;
+     const c=gt(x,yy);if(!std(c))continue;const a=gt(x,yy-1);if(lth(a)&&a!=94)clr(x,yy-1);
+     if(c==66)for(let k2=1;k2<=END_BNC;k2++){const c2=gt(x,yy-k2);if(c2==35||c2==88)break;if(lth(c2))clr(x,yy-k2)}}}}
+  for(const c of cand){const ch=c[1]>=lo&&c[1]<=hi?occ[(c[1]-lo)*W+c[0]]:0;if(ch&&ch!=46)continue;if(st.gl-c[1]<st.need)continue;g.push(c);st.gl=c[1];st.need=st.gap()}}
+ return{clears,lo}}
+// v3's endChunk: whole pieces (rooms) until the cursor has climbed END_CHUNK rows. st.F is the floor surface the next room
+// stands on, st.eg the gap it comes up through, st.y the body row above the floor (the cursor, as in v2).
+function endChunk3(st,yMin){const R=st.R,H=st.H,r=st.r,m=[],g=[],cand=[],xs=[];
+ if(st.chunks>0)r.length=0; // (the first chunk still emits the start floor endStream put in st.r)
+ const y0=st.y;let y=st.y;const yEnd=Math.max(y-END_CHUNK,yMin==null?-Infinity:yMin);
+ while(y>yEnd){const cl=H-4-y;let mir,pk;
+  if(st.k==0){mir=R()<0.5;pk=['start',0]}else{mir=endTurn(st.eg,R);pk=endPick3(st,R,cl,mir?23-st.eg[0]:st.eg[1])}
+  const c=endRc(st,R,r,m,cand,mir,cl,pk[1]);END_P3[pk[0]].f(c,pk[1]);
+  const rise=st.F-c.F,vl=endLavaV(cl);
+  if(pk[0]!='start')st.lb=Math.min(18,st.lb+rise-vl*Math.max(0,rise)/(0.85*END3_PRATE[pk[0]][pk[1]])); // the lava budget this piece spent (see PACE)
+  st.F=c.F;st.eg=c.ge;st.calm=0;st.last2=st.last;st.last=pk[0];st.k++;if(st.log)st.log.push([pk[0],pk[1],cl,y,rise]);
+  for(const q of c.xits)xs.push(q);
+  y=st.F-1}
+ st.y=y;st.chunks++;
+ const nr=r.slice(0),g0=g,sw=endSweep(st,nr,y,y0,cand,g0),out=nr.concat(sw.clears);
+ st.tail=st.tail.concat(out).filter(q=>q[2]<=st.y+END_SEAM);
+ return{r:out,m,g,lo:sw.lo,x:xs}}
+
 // ---- THE WINDOW ----
 // es (on L.es) is the run's tower: the stream, the window's top row (END_GB frame), every rect/mover/gem generated
 // that has not yet scrolled out below it, and the gems already picked up (by tower position, so a rebuild can't
 // bring one back). endBuildWin turns the rows top..top+END_WIN-1 into an ordinary level with buildLevel - every
 // structure the rest of the game reads (L.g, L.cr, L.lo, L.dyn, movers, gems) comes out exactly as for any level.
-function endLevel(seed,opt){const st=endStream(seed,opt),es={st,top:END_GB-END_WIN,rects:[],m:[],g:[],got:new Set(),start:END_GB-4,shifts:0,rise:{d:3,v:0.8,endless:1}};
+function endLevel(seed,opt){const st=endStream(seed,opt),es={st,top:END_GB-END_WIN,rects:[],m:[],g:[],x:[],got:new Set(),start:END_GB-4,shifts:0,rise:{d:3,v:0.8,endless:1}};
  while(st.y>es.top-END_AHEAD)endPull(es);
  return endBuildWin(es,null,0)}
-function endPull(es){const c=endChunk(es.st);for(const q of c.r)es.rects.push(q);for(const q of c.m)es.m.push(q);for(const q of c.g)es.g.push(q)}
+function endPull(es){const c=endChunk(es.st);if(c.x)for(const q of c.x)es.x.push(q);for(const q of c.r)es.rects.push(q);for(const q of c.m)es.m.push(q);for(const q of c.g)es.g.push(q)}
 function endBuildWin(es,old,S){const top=es.top,bot=top+END_WIN-1,r=[],m=[],g=[];
  // drop what has scrolled out under the window: it is never coming back (the lava is under it)
- es.rects=es.rects.filter(q=>q[2]<=bot);es.m=es.m.filter(q=>q[2]<=bot);es.g=es.g.filter(q=>q[1]<=bot);
+ es.rects=es.rects.filter(q=>q[2]<=bot);es.m=es.m.filter(q=>q[2]<=bot);es.x=es.x.filter(q=>q[1]<=bot);es.g=es.g.filter(q=>q[1]<=bot);
  for(const q of es.got){const gy=+q.split(',')[1];if(gy>bot)es.got.delete(q)}
  for(const q of es.rects)if(q[2]+q[4]-1>=top)r.push([q[0],q[1],q[2]-top,q[3],q[4]]);
  for(const q of es.m)if(q[2]>=top){const k=q.slice();k[2]-=top;if(k[0]=='saw')k[4]-=top;m.push(k)}
@@ -4211,7 +4381,7 @@ function endBuildWin(es,old,S){const top=es.top,bot=top+END_WIN-1,r=[],m=[],g=[]
  const sy=es.start-top,inWin=sy>0&&sy<END_WIN-1;
  const L=buildLevel({wd:0,n:'Endless',W:24,H:END_WIN,r,m,g,s:inWin?[11,sy]:[0,0],e:[11,-1],rise:es.rise,t:0},{skipBlocked:true});
  // the height formula (step) and the sky are both measured off these, so they carry on through a shift unchanged
- L.es=es;L.start={x:11,y:sy};L.vy0=(top-END_GB+END_OH)*TS;
+ L.es=es;L.xits=es.x.filter(q=>q[1]+1>=top).map(q=>[q[0],q[1]-top,q[2],q[3]]);L.start={x:11,y:sy};L.vy0=(top-END_GB+END_OH)*TS;
  if(old){
   // crumbling blocks mid-crumble keep their state, one tower row = S window rows lower
   for(const c of old.crl)if(c.s){const n=L.cr[(c.y+S)*L.W+c.x];if(n){n.s=c.s;n.t=c.t}}
@@ -7135,7 +7305,8 @@ const REV_LAVA=8,REV_INV=1;
 function reviveRun(){const L=G.L,p=G.player,open=c=>c=='.'||c=='N',flo=c=>c=='='||(c!='X'&&c!='B');
  const st=(x,y)=>open(tAt(L,x,y))&&open(tAt(L,x,y-1))&&WZ_HZ.indexOf(tAt(L,x,y-2))<0&&(isSolid(L,x,y+1)||tAt(L,x,y+1)=='=')&&flo(tAt(L,x,y+1));
  const r0=clamp(Math.floor((p.y+8)/TS),3,L.H-4),px=Math.floor((p.x+8)/TS);let spot=null;
- for(let d=0;d<60&&!spot;d++)for(const y of[r0+d,r0-d])if(!spot&&y>2&&y<L.H-3)
+ const sealed=!!(L.es&&L.es.st&&L.es.st.v==3); // v3's rooms are sealed: a revive may set you back inside your own room, never up through its ceiling into the next one
+ for(let d=0;d<60&&!spot;d++)for(const y of[r0+d,r0-d])if(!spot&&y>2&&y<L.H-3&&!(sealed&&y<r0))
   for(let k=0;k<2*L.W;k++){const x=k%2?px-((k+1)>>1):px+(k>>1); // this column first, then outwards
    if(x>=1&&x<L.W-1&&st(x,y)&&wzClear(L,{x:x*TS+4,y:y*TS+TS-16,w:16,h:16},2)){spot=[x,y];break}}
  if(!spot)spot=[clamp(px,1,L.W-2),r0];
@@ -8685,6 +8856,22 @@ function drawMoonDust(t){if(!G||!G.cam)return;ctx.save();ctx.globalCompositeOper
 // (Was a pale line sagging across the dip with a dark smudge over it: it read as a rope bridge hung over a hole.) Now
 // everything sits on the ground: a raised lip where each bank breaks off into the dip (the impact's throw-out), the
 // dip's inner corners in shade inside the notch only, and rubble lying on the dip's floor and on the lips.
+// v3's exit gaps (L.xits = [col, top row, width, rows] of each opening in a ceiling): a white frame with a dark edge (so it reads on
+// every world, the gold one included), a shaft of light up through the opening and down into the room under it, and bold
+// chevrons climbing into it from below. Drawn only (never read by physics).
+function drawExits(L,t){const X=L.xits;if(!X||!X.length)return;const y0=G.cam.y-4*TS,y1=G.cam.y+VH+4*TS,rm=RM();
+ for(const q of X){const px=q[0]*TS,py=q[1]*TS,w=q[2]*TS,h=(q[3]||1)*TS;if(py<y0||py>y1)continue;
+  const pu=rm?0.8:0.8+0.2*Math.sin(t*4+q[0]*1.7),cx=px+w/2;ctx.save();
+  // the light: up into the room above, down into the room below
+  let gr=ctx.createLinearGradient(0,py,0,py-2.2*TS);gr.addColorStop(0,'rgba(255,255,255,'+(0.5*pu).toFixed(3)+')');gr.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=gr;ctx.fillRect(px,py-2.2*TS,w,2.2*TS);
+  gr=ctx.createLinearGradient(0,py+h,0,py+h+3.4*TS);gr.addColorStop(0,'rgba(255,255,255,'+(0.4*pu).toFixed(3)+')');gr.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=gr;ctx.fillRect(px,py+h,w,3.4*TS);
+  // the frame: a dark edge under a white one, round the opening
+  ctx.lineJoin='round';ctx.lineCap='round';
+  for(const k of[[5,'rgba(25,12,35,0.75)'],[2.6,'rgba(255,255,255,'+pu.toFixed(3)+')']]){ctx.lineWidth=k[0];ctx.strokeStyle=k[1];ctx.beginPath();ctx.moveTo(px-1,py+h+1);ctx.lineTo(px-1,py-1);ctx.lineTo(px+w+1,py-1);ctx.lineTo(px+w+1,py+h+1);ctx.stroke()}
+  // chevrons: bold, dark-edged, rising out of the room below into the gap
+  for(let k=0;k<3;k++){const f=rm?(k+0.4)/3:((t*0.8+k/3)%1),cy=py+h+2.7*TS-f*(2.7*TS+h+4),a=Math.sin(Math.PI*Math.min(1,f))*0.95;ctx.globalAlpha=a;
+   for(const m of[[7,'rgba(25,12,35,0.8)'],[4,'#ffffff']]){ctx.lineWidth=m[0];ctx.strokeStyle=m[1];ctx.beginPath();ctx.moveTo(cx-10,cy+6);ctx.lineTo(cx,cy-5);ctx.lineTo(cx+10,cy+6);ctx.stroke()}}
+  ctx.restore()}}
 function drawCraterRims(L,th){if(!L.dips||!L.dips.length||th.deco!=6)return;
  for(const d of L.dips){const px0=d.x0*TS,px1=(d.x1+1)*TS,py=d.y*TS;if(px1<G.cam.x-40||px0>G.cam.x+VW+40)continue;
   const bank=x=>{let k=0;while(k<3&&tAt(L,x,d.y-1-k)=='#')k++;return k?py-k*TS:null},lb=bank(d.x0-1),rb=bank(d.x1+1); // each bank's top, if there is one
@@ -8782,7 +8969,7 @@ function drawWorld(){const L=G.L,th=themeOf(),t=G.t,ti=Math.max(0,WORLDS.indexOf
  if(gA>0.02&&QUAL){ctx.save();wzGoldClip(gY,1);drawGoldGlints(L,gtime,x0,x1,y0,y1,Math.round((L.vy0||0)/TS));if(!RM())wzGleam(L,x0,x1,y0,y1,gA);ctx.restore()}
  if(wzo&&WZ.h>WZ_STOPS[3])wzTiles(L,x0,x1,y0,y1); // a glitch's wrong-world blocks, the wireframes
  xmasWalls(); // Endless's outer walls, low down: wreaths and stockings (HOLIDAY DECOR)
- drawCraterRims(L,th);
+ drawCraterRims(L,th);if(L.xits&&L.xits.length)drawExits(L,t);
  if(th.deco==6){drawW6Field(L,t);if(QUAL)drawMoonDust(t)} // World 6: vent plumes + well swirls + levitating regolith
  if(QUAL&&th.deco==7){drawGoldGlints(L,t,x0,x1,y0,y1);drawGoldMotes(t)}
  ctx.strokeStyle='rgba(0,0,0,0.18)';ctx.lineWidth=4;ctx.lineCap='round';
@@ -16302,8 +16489,8 @@ const WM_SKY=[['cloud_0',70,86,6],['cloud_1',420,104,4],['cloud_2',760,78,5]]; /
 const WM_NAME=['First Hops','Skyward','Watch Your Step','Jump Through','Hidden Gems','The Long Way','Wall to Wall','Green Gate'];
 // the world keys' own rules (they are the old tabs: same order, same unlocks), without the old screen's state
 const WMT=Object.assign({hard:false},{mode:LVGRID.mode,ntab:LVGRID.ntab,tf:LVGRID.tf,tabWd:LVGRID.tabWd,tabRange:LVGRID.tabRange,tabOk:LVGRID.tabOk,doneLv:LVGRID.doneLv});
-// OFF (owner: the whole new map looked bad). Set true to bring the World 1 prototype back; the code and art stay.
-let WMAP_ON=false;function wmWeb(){return WMAP_ON&&location.protocol!=='capacitor:'}
+// ON again (owner: he never asked for it to go; he wants a redo). The first prototype stays until the redo replaces it.
+let WMAP_ON=true;function wmWeb(){return WMAP_ON&&location.protocol!=='capacitor:'}
 function wmPack(){return window.ART&&ART.map1?ART.map1():null}
 // the road as the level map's geometry: P, L, N (every stop and every landing, in order) - and which of them are stops
 function wmGeom(){if(WM.g)return WM.g;const src=WM_ROUTE.map(p=>p.slice()),g=lmGeo(src),fl=src.filter(p=>p[2]).map(p=>p[2]);
