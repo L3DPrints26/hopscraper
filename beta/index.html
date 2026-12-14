@@ -33,7 +33,7 @@ canvas{touch-action:none;-webkit-touch-callout:none;position:absolute;left:50%;t
 <script src="art/art.js"></script>
 <script>
 'use strict';
-const BUILD='20261214-050222'; // change this on every upload so open copies show "Update ready"
+const BUILD='20261214-052443'; // change this on every upload so open copies show "Update ready"
 // Where the Settings > Send Feedback button goes. Leave FEEDBACK_URL empty to email FEEDBACK_EMAIL instead;
 // paste a Google Form link into FEEDBACK_URL and it wins. Either way the build number rides along (see openFeedback).
 // DEV MODE. Ships FALSE. Flip to true during development and the PIN row reappears in Settings (PIN 5852).
@@ -255,10 +255,13 @@ const REV_COST=30,REV_PACK=[3,75],REV_MAX=9;
 // explained at HOW HARD, in HOLIDAY SEASON). HOL_DAY: presents a day at most. Endless: one at HOL_END_FIRST m, then
 // every HOL_END_GAP m.
 const HOL_ITEMS=[['h_santa',10],['t_cane',30],['c_ginger',55],['c_snowman',90]],HOL_DAY=10,HOL_END_FIRST=40,HOL_END_GAP=80;
-// HOL_R: the pick-up radius of a present (px): a circle round its middle against the square's real 16x16 box. The ring drawn round
-// a present IS this circle - touch the ring and you have it. (It was a 36x38 box round the middle: four times the size of the
-// picture and square, so a present opened from a corner away, and from a jump arc that never looked like touching it.)
-const HOL_R=16;
+// A PRESENT STANDS ON SOMETHING (owner: "out of place, the hitbox is weird"). (x, y) is the middle of the tile it is put in, its box rests
+// on that tile's floor edge (y+12), and what opens it is the picture: giftGeo(GIFT_S) is the drawn box (outline, lid and bow), the pick-up
+// is that box, rounded as it is and GIFT_SLACK px fatter, against the square's real 16x16 box - no ring, no circle (holiBox / holiDist).
+// (History: it was a 36x38 box round the middle, four times the size of the picture, so a present opened from a corner away; then a
+// 16 px circle drawn as a ring, which the box sat inside, the floor cut in half, and a corner of the picture you could see touching
+// the square did nothing.) HOL_R is only the rough reach of a present from its middle: smk/holend.js measures how near a route comes with it.
+const GIFT_S=22,GIFT_SLACK=1,HOL_R=16;
 let HOLI_FORCE=null;
 function holiDate(d){const m=d.getMonth()+1,day=d.getDate();return(m==11&&day>=25)||m==12||(m==1&&day<=6)}
 function holiSeason(){return HOLI_FORCE!=null?!!HOLI_FORCE:holiDate(new Date())}
@@ -2575,7 +2578,7 @@ function hopObs(L,h,p){const cx=G.cam.x,cy=G.cam.y,r=[],d=[],sq=[],th=[],R=(x,y,
  for(const o of L.chests||[])W(o.x-16,o.y-20,32,34);
  if(L.key&&!L.key.got)W(L.key.x-14,L.key.y-16,28,32);
  for(const o of L.checks)W(o.x*TS-2,o.y*TS-16,28,40);
- if(holiMode())for(const o of holiList())if(!o.P.got)W(o.x-14,o.y-16,28,32);
+ if(holiMode())for(const o of holiList())if(!o.P.got){const q=holiBox(o.x,o.y);W(q.x0,q.y0,q.x1-q.x0,q.y1-q.y0)}
  if(L.exit.y>0&&!coverAt(L,L.exit.x,L.exit.y))W(L.exit.x*TS-4,L.exit.y*TS-16,32,40);
  for(const q of L.portals)for(const e of[q.a,q.b])if(!coverAt(L,e.x,e.y))W(e.x*TS-3,e.y*TS-28,30,56);
  // saws and the rest: their whole paths; moving platforms: their whole tracks; rockets: lanes, and where each is going
@@ -2819,14 +2822,24 @@ function holiWhy(it){const T=holiNeed(it.id),own=!!S.own[it.id];
  if(!holiOn())return['Holiday event: back next year','Open '+T+' presents between Nov 25 and Jan 6','#ff8a8a'];
  return['Holiday event: '+T+' presents','Presents hide in Story levels and Endless. You have '+fmtN(S.hol.n)+'.','#ff8a8a']}
 // ---- PLACING THEM ----
+// a Story spot's x is a whole tile or half of one (13.5 = on the line between tiles 13 and 14: a two-tile ledge has no middle tile, and a
+// present put on one end of it hangs over the edge or leans on the wall); holiXs: the tile column(s) it stands over
+const holiXs=x=>x%1?[Math.floor(x),Math.floor(x)+1]:[x];
 // the tile under (x,y) is open and nothing that hurts is in the 3x3 round it
-function holiClear(L,x,y){const c=tAt(L,x,y);if(c!='.'&&c!='N')return false;
- for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if((HOP_HZ+'B').indexOf(tAt(L,x+dx,y+dy))>=0)return false;return true}
+function holiClear(L,x,y){for(const x0 of holiXs(x)){const c=tAt(L,x0,y);if(c!='.'&&c!='N')return false;
+ for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if((HOP_HZ+'B').indexOf(tAt(L,x0+dx,y+dy))>=0)return false}return true}
+// PLACED, not dropped: the box stands on a block or a platform that holds (not a crumbling one) with 4 px of floor to spare each side
+// of it, nothing solid within 4 px beside it or touching its top and bow, and open air to jump in above. (The picture is 29 px wide in
+// a 24 px tile, so on a whole tile that means floor under the tile and both its neighbours, and open tiles beside it.)
+function holiRest(L,x,y){const cx=x*TS+12,g=giftGeo(GIFT_S),c0=Math.floor((cx-g.hw-4)/TS),c1=Math.floor((cx+g.hw+4)/TS);
+ for(let k=c0;k<=c1;k++){const f=tAt(L,k,y+1);if(f!='#'&&f!='=')return false;
+  for(const r of[y,y-1]){const c=tAt(L,k,r);if(c!='.'&&c!='N')return false}}
+ return holiXs(x).every(x0=>holiHead(L,x0,y))}
 // nothing that hurts within two tiles of (x,y) or in the four above it (a roof of spikes, a lava drip): a present is never
 // under a hazard, where taking it would cost a detour or a death
-function holiSafe(L,x,y){const Hz=HOP_HZ+'B';
- for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)if(Hz.indexOf(tAt(L,x+dx,y+dy))>=0)return false;
- for(let dy=-4;dy<=-1;dy++)for(let dx=-1;dx<=1;dx++)if(Hz.indexOf(tAt(L,x+dx,y+dy))>=0)return false;return true}
+function holiSafe(L,x,y){const Hz=HOP_HZ+'B';for(const x0 of holiXs(x)){
+ for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)if(Hz.indexOf(tAt(L,x0+dx,y+dy))>=0)return false;
+ for(let dy=-4;dy<=-1;dy++)for(let dx=-1;dx<=1;dx++)if(Hz.indexOf(tAt(L,x0+dx,y+dy))>=0)return false}return true}
 // room to jump for it: three open tiles above
 function holiHead(L,x,y){for(let k=1;k<=3;k++){const c=tAt(L,x,y-k);if(c!='.'&&c!='N')return false}return true}
 // something already stands at tile (x,y): a gem, coin, key, Pip, or a saw / orb / rocket lane / portal (Z = hopZones(L))
@@ -2839,18 +2852,24 @@ function holiBusy(L,Z,x,y){const px=x*TS+12,py=y*TS+12,n=(a,r)=>a&&Math.abs(a.x-
 // used to float, and 40 of the 62 levels had it right on the route, opened by walking past - reachable, optional, never near a
 // hazard. It is used only while its level is exactly the one it was made for (the layout fingerprint, as for the race bots).
 // Anything else falls back to the old way: the level's note spot, moved to the nearest clear tile on the same open run
-// (same row, then the rows next to it, never through a wall).
+// (same row, then the rows next to it, never through a wall). A present STANDS ON something (owner: "out of place"): World 1's eight are on a floor
+// with room round it (holiRest: floor under the whole box, nothing solid within 4 px, open air above - so a spot's x may be half a tile, 13.5, to
+// sit in the middle of a two-tile ledge), and the fallback looks for such a tile first.
 function holiStory(L,i){if(!holiOn()||!L)return null;const h=holiToday(),got=!!h.lv[i];if(!got&&h.dn>=HOL_DAY)return null;
  const Z=hopZones(L),q=typeof HOL_SPOT!='undefined'&&HOL_SPOT[i];
  if(q&&L.def&&q[0]===raceHash(L.def)&&holiClear(L,q[1],q[2])&&!holiBusy(L,Z,q[1],q[2]))return{x:q[1]*TS+12,y:q[2]*TS+12,i,got,old:got};
  const sp=placeNote(L),tx=Math.floor(sp.x/TS),ty=Math.floor(sp.y/TS),busy=(x,y)=>holiBusy(L,Z,x,y);
  let best=null;
+ // first a PLACED spot (on a floor with room round it, holiRest; nothing hurting near, holiSafe), the tile of that kind nearest the note spot;
+ // then the old way, which only asks for a clear tile
+ let bd=1e9;for(let y=1;y<L.H-1;y++)for(let x=2;x<L.W-2;x+=0.5){const d=Math.abs(x-tx)+Math.abs(y-ty)*1.5;
+  if(d<bd&&holiRest(L,x,y)&&holiSafe(L,x,y)&&holiClear(L,x,y)&&!busy(x,y)){bd=d;best={x,y}}}
  for(const dy of[0,1,-1])for(let k=0;k<=4&&!best;k++)for(const d of k?[1,-1]:[0]){const x=tx+d*k,y=ty+dy;
   let ok=holiClear(L,x,y)&&!busy(x,y);for(let j=1;j<=k&&ok;j++)if(!holiClear(L,tx+d*j,y)&&tAt(L,tx+d*j,y)!='.')ok=false;
   if(ok){best={x,y};break}}
  // nothing clear near it (a level with no note spot, where placeNote's fallback by the spawn sits in a rocket lane): the
  // nearest clear tile anywhere that has a floor under it
- if(!best){let bd=1e9;for(let y=1;y<L.H-1;y++)for(let x=1;x<L.W-1;x++){const f=tAt(L,x,y+1),d=Math.abs(x-tx)+Math.abs(y-ty)*1.5;
+ if(!best){bd=1e9;for(let y=1;y<L.H-1;y++)for(let x=1;x<L.W-1;x++){const f=tAt(L,x,y+1),d=Math.abs(x-tx)+Math.abs(y-ty)*1.5;
   if(d<bd&&(f=='#'||f=='=')&&holiClear(L,x,y)&&!busy(x,y)){bd=d;best={x,y}}}}
  if(!best)best={x:tx,y:ty};
  return{x:best.x*TS+12,y:best.y*TS+12,i,got,old:got}}
@@ -2873,8 +2892,13 @@ function holiList(){if(!G||!G.L)return[];const L=G.L,out=[];
  const H=L.es&&L.es.hol;if(H)for(const P of H.list)out.push({x:P.x,y:(P.row-L.es.top)*TS+12,P});
  return out}
 // SCREENS.play.update, after the physics and Pip: Endless's next present, then the pick-up check (a read of the square)
-// does the square's real box touch the present's circle (q: a present's middle x,y; p: the player)
-function holiHit(x,y,p){const dx=Math.max(Math.abs(x-(p.x+p.w/2))-p.w/2,0),dy=Math.max(Math.abs(y-(p.y+p.h/2))-p.h/2,0);return dx*dx+dy*dy<=HOL_R*HOL_R}
+// does the square's real box touch the present's drawn box (x,y: the tile middle a present is put at; p: the player)
+// holiBox: that drawn box, as the picture covers it (outline, lid and bow, base on the tile's floor edge). holiDist: how far the square's
+// box is from it, in px (0 or less = touching): the present's box with corners rounded as drawn (giftGeo's cr), grown GIFT_SLACK px
+function holiBox(x,y,s){const g=giftGeo(s||GIFT_S);return{x0:x-g.hw,x1:x+g.hw,y0:y+12-g.base-g.top,y1:y+12}}
+function holiDist(x,y,p){const b=holiBox(x,y),R=giftGeo(GIFT_S).cr,hw=(b.x1-b.x0)/2,hh=(b.y1-b.y0)/2;
+ const dx=Math.max(Math.abs((b.x0+b.x1)/2-(p.x+p.w/2))-p.w/2-(hw-R),0),dy=Math.max(Math.abs((b.y0+b.y1)/2-(p.y+p.h/2))-p.h/2-(hh-R),0);return Math.hypot(dx,dy)-R-GIFT_SLACK}
+function holiHit(x,y,p){return holiDist(x,y,p)<=0}
 function holiUpd(dt){if(!holiMode())return;const L=G.L,p=G.player;
  const H=L.es&&L.es.hol;if(H&&G.mode=='endless'){while(holiLeft()>0&&G.height+16>=H.next){const sp=holiEndSpot(L,H.next);H.next+=HOL_END_GAP;if(sp)H.list.push(sp)}
   H.list=H.list.filter(P=>!P.got||P.row<L.es.top+END_WIN)}
@@ -2896,8 +2920,13 @@ function holiBurst(x,y){const R=mulberry((x*31+y*17)|0),rm=RM(),C=['#e8213f','#2
   G.parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-60,l,ml:l,c:C[k%4],s:3+R()*2.5,g:260,drag:1.4,sh:'conf',r:R()*6.28,vr:(R()*8-4)})}}
 // ---- DRAWING THEM ----
 // a present: a red box under a gold ribbon and bow, ink outline, the lid a shade lighter. s = the box's width.
-function giftIcon(x,y,s,o){o=o||{};const w=s,h=s*0.8,lid=s*0.24,r=Math.max(1,s*0.08);ctx.save();ctx.translate(x,y);if(o.a!=null)ctx.globalAlpha*=o.a;if(o.rot)ctx.rotate(o.rot);
- const ol=Math.max(1.2,s*0.09);ctx.fillStyle=INK;rr(-w/2-ol,-h/2+lid*0.35-ol,w+ol*2,h-lid*0.35+ol*2,r+ol);ctx.fill();rr(-w/2-ol*1.3-s*0.04,-h/2-ol,w+ol*2.6+s*0.08,lid+ol*2,r+ol);ctx.fill();
+// giftGeo: the picture's own measurements for a box s wide, in px from its middle: the box w x h with its lid, the outline ol, the
+// corner r; hw = half its widest line (the lid's outline), base = down to the bottom of the outline, top = up to the top of the bow's
+// outline, cr = the corner the outline rounds. A present's pick-up (holiBox) is these numbers, so the two can't drift apart.
+function giftGeo(s){const h=s*0.8,lid=s*0.24,r=Math.max(1,s*0.08),ol=Math.max(1.2,s*0.09),bx=s*0.17,by=s*0.11;
+ return{w:s,h,lid,r,ol,hw:s/2+ol*1.3+s*0.04,base:h/2+ol,top:h/2+s*0.1+Math.hypot(bx*Math.sin(0.5),by*Math.cos(0.5))+ol*0.4,cr:r+ol}}
+function giftIcon(x,y,s,o){o=o||{};const g=giftGeo(s),w=g.w,h=g.h,lid=g.lid,r=g.r,ol=g.ol;ctx.save();ctx.translate(x,y);if(o.a!=null)ctx.globalAlpha*=o.a;if(o.rot)ctx.rotate(o.rot);
+ ctx.fillStyle=INK;rr(-w/2-ol,-h/2+lid*0.35-ol,w+ol*2,h-lid*0.35+ol*2,r+ol);ctx.fill();rr(-w/2-ol*1.3-s*0.04,-h/2-ol,w+ol*2.6+s*0.08,lid+ol*2,r+ol);ctx.fill();
  ctx.fillStyle=o.col||'#e23440';rr(-w/2,-h/2+lid*0.35,w,h-lid*0.35,r);ctx.fill();
  ctx.fillStyle='rgba(60,0,12,.22)';ctx.fillRect(w*0.12,-h/2+lid,w*0.38,h-lid);
  ctx.fillStyle=o.lid||'#ff5a64';rr(-w/2-s*0.04,-h/2,w+s*0.08,lid,r);ctx.fill();
@@ -2908,23 +2937,23 @@ function giftIcon(x,y,s,o){o=o||{};const w=s,h=s*0.8,lid=s*0.24,r=Math.max(1,s*0
  ctx.beginPath();ctx.arc(0,-h/2-s*0.05,s*0.08,0,7);ctx.fill();ctx.stroke();
  ctx.fillStyle='rgba(255,255,255,.45)';ctx.fillRect(-w/2+s*0.08,-h/2+lid+s*0.06,s*0.08,h*0.4);
  ctx.restore()}
-// drawWorld, after the coins. THE COLLECTIBLE (owner: "not noticeable, it looks like background"): 22 px, saturated red wrap with
-// a gold ribbon and bow in a thick ink outline - the only red-and-gold thing in a level, no decoration is a present - in a soft
-// pulsing glow, inside a ring that IS the pick-up radius (HOL_R: touch the ring and it is yours), bobbing a little, with a glint
-// now and then. Reduce Motion: no bob, no pulse, no glint (the ring and glow still hold it up). One already opened today stays as a
-// faint box (you can see you've had it); with today's ten gone, every one left is faint and can't be opened.
-function holiDraw(){if(!holiMode())return;const t=G.t,rm=RM(),done=holiLeft()<=0; // (a level left open past Jan 6 keeps no present it can't give)
+// drawWorld, after the coins. THE COLLECTIBLE (owner: "not noticeable, it looks like background"; then "out of place, the hitbox is weird"):
+// 22 px, saturated red wrap with a gold ribbon and bow in a thick ink outline - the only red-and-gold thing in a level, no decoration is a
+// present - STANDING on its tile's floor edge with a small shadow under it (no bob, no wobble, no ring: it is placed, and what opens it is
+// the picture itself, holiBox), in a soft pulsing glow, with a glint now and then. Reduce Motion: no pulse, no glint (the glow still holds it
+// up). One already opened today stays as a faint box (you can see you've had it); with today's ten gone, every one left is faint and can't be opened.
+function holiDraw(){if(!holiMode())return;const t=G.t,rm=RM(),done=holiLeft()<=0,g=giftGeo(GIFT_S); // (a level left open past Jan 6 keeps no present it can't give)
  for(const q of holiList()){if(q.x<G.cam.x-40||q.x>G.cam.x+VW+40||q.y<G.cam.y-40||q.y>G.cam.y+VH+40)continue;
-  if(q.P.got&&!q.P.old)continue;const faint=q.P.old||done,b=faint||rm?0:Math.sin(t*2.6+q.x*0.1)*3,pu=rm?0.5:0.5+0.5*Math.sin(t*3.4+q.x*0.07);
+  if(q.P.got&&!q.P.old)continue;const faint=q.P.old||done,pu=rm?0.5:0.5+0.5*Math.sin(t*3.4+q.x*0.07),
+   cy=q.y+12-g.base,my=cy-(g.top-g.base)/2;   // cy: the box's middle, resting on the tile's floor edge; my: the picture's middle, bow and all
+  ctx.globalAlpha=faint?0.12:0.3;ctx.fillStyle='#241a52';ctx.beginPath();ctx.ellipse(q.x,q.y+11.5,g.hw*0.92,2.8,0,0,7);ctx.fill();ctx.globalAlpha=1;   // the contact shadow
   if(!faint){
-   // glow, then the ring (a dark one under a bright one, so it reads on snow and on stone alike)
-   ctx.globalAlpha=0.42;glowDot('#3a2a7a',q.x,q.y+b+4,28);   // (a soft dark halo: it lifts the present off white snow)
-   ctx.globalAlpha=0.62+0.3*pu;glowDot('#ffd25a',q.x,q.y+b,38);
-   ctx.lineWidth=4.5;ctx.strokeStyle='rgba(38,22,86,.32)';ctx.globalAlpha=0.7+0.3*pu;ctx.beginPath();ctx.arc(q.x,q.y,HOL_R,0,7);ctx.stroke();
-   ctx.lineWidth=2;ctx.strokeStyle='#fff3b8';ctx.beginPath();ctx.arc(q.x,q.y,HOL_R,0,7);ctx.stroke();ctx.globalAlpha=1}
-  giftIcon(q.x,q.y+b+1,22,{a:faint?0.3:1,rot:faint||rm?0:Math.sin(t*1.7+q.x)*0.06});
-  if(!faint&&QUAL&&!rm){const u=(gtime*0.6+q.x*0.013)%1;if(u<0.24){const k=Math.sin(u/0.24*Math.PI);twinkle(q.x+8,q.y+b-11,3+6*k,k,u*4)}
-   const w=(gtime*0.6+q.x*0.013+0.5)%1;if(w<0.18){const k=Math.sin(w/0.18*Math.PI);twinkle(q.x-10,q.y+b+5,2+4*k,k,w*5)}}}}
+   // glow (a soft dark halo under a gold one, so it reads on snow and on stone alike)
+   ctx.globalAlpha=0.42;glowDot('#3a2a7a',q.x,my+4,28);   // (it lifts the present off white snow)
+   ctx.globalAlpha=0.62+0.3*pu;glowDot('#ffd25a',q.x,my,38);ctx.globalAlpha=1}
+  giftIcon(q.x,cy,GIFT_S,{a:faint?0.3:1});
+  if(!faint&&QUAL&&!rm){const u=(gtime*0.6+q.x*0.013)%1;if(u<0.24){const k=Math.sin(u/0.24*Math.PI);twinkle(q.x+8,cy-11,3+6*k,k,u*4)}
+   const w=(gtime*0.6+q.x*0.013+0.5)%1;if(w<0.18){const k=Math.sin(w/0.18*Math.PI);twinkle(q.x-10,cy+5,2+4*k,k,w*5)}}}}
 // the HUD chip, top-left under the level's name: presents opened, and the total the next item unlocks at
 function holiHud(){if(!holiMode())return;const n=S.hol.n,nx=holiNext(),s=nx?fmtN(n)+' / '+nx[1]:fmtN(n),w=Math.max(84,txtW(s,15)+46),x=HUDX,y=56;
  hudPill(x,y,w,30);giftIcon(x+18,y+16,13);txt(s,x+32,y+15,15,holiLeft()>0?'#ffffff':'#c9c4dc','left')}
@@ -17041,9 +17070,9 @@ s64:{h:'1qzqkfg',o:5.992,p:42,b:[[5.992,'w%la%r^z|V8d|KU|LU_Cz|O.dDCa|O=z|OHz|RY
 };
 //==RACEBOTS-END==
 //==HOLSPOTS-BEGIN== (generated by smk/holspots.js - do not edit by hand)
-// level: [layout fingerprint (raceHash), tile x, tile y] - where its holiday present stands: beside the fastest route, never on it (see
-// holiStory and smk/holspots.js)
-const HOL_SPOT={0:['e5majs',34,18],1:['z6dc2t',3,52],2:['1koj2rk',33,5],3:['1k6qqhw',24,18],4:['1lys41q',33,18],5:['1qap1kw',32,18],6:['11xin2y',3,17],7:['166zqkp',43,16],8:['1i2clgc',37,15,1],9:['lk53fw',27,15],10:['1gz04p9',34,15],11:['1rju617',3,15],12:['1dvuhv3',5,14],13:['kz2m5p',51,10],14:['14oazrv',2,14,1],15:['dekmbm',8,7],16:['1pl3jn8',11,9],17:['1vbih0s',31,11],18:['oig7u3',8,18],19:['6tfawj',5,15],20:['vmdcta',18,11],21:['1vu506d',3,12],22:['1wbfzu7',9,34],23:['522jti',22,13],24:['1jeiknt',35,12,1],25:['1on3qnj',15,40],26:['1ko6tgn',36,16],27:['1uvubg3',6,18],28:['f96k3o',2,12,1],29:['1jsj7cc',23,36],30:['ren52g',56,12],31:['1x2n3k',28,12],32:['1bs8ie0',4,41],33:['caawks',1,16],34:['qnedkp',8,18],35:['1tgbfag',27,11],36:['o3o11y',16,7],37:['1wrbame',8,38],38:['ciq61q',2,14,1],39:['128gloj',40,18],40:['8ja5tc',34,9],41:['1jhmsin',3,14],42:['525dnb',34,24],43:['yvkt1p',4,14],44:['10rv4k0',48,14],45:['10vnjvi',15,39],46:['710y8y',60,26],47:['4vgfej',48,17],48:['r4qcde',49,8],49:['jp8igi',23,12],50:['3airol',32,6],51:['dmxg76',36,21],52:['uqhu0i',4,14],53:['188kln5',22,3],54:['1czt9pp',3,26],55:['19r29a0',45,8],56:['hmvbl3',5,15],57:['iel4r8',18,17],58:['1yl1wn5',15,7],59:['u4m14f',40,17],60:['135vjq7',19,26],61:['1btdtax',44,5],62:['1r0m3sg',6,22],63:['4cre95',49,17],64:['1qzqkfg',5,19]};
+// level: [layout fingerprint (raceHash), tile x, tile y] - where its holiday present stands: beside the fastest route, never on it, and (World 1)
+// ON a floor with room round it; x may be half a tile, 13.5 (see holiStory, holiRest and smk/holspots.js)
+const HOL_SPOT={0:['e5majs',34,18],1:['z6dc2t',3.5,24],2:['1koj2rk',34.5,18],3:['1k6qqhw',33.5,12],4:['1lys41q',35.5,13],5:['1qap1kw',24.5,18],6:['11xin2y',3.5,17],7:['166zqkp',48,16],8:['1i2clgc',37,15,1],9:['lk53fw',27,15],10:['1gz04p9',34,15],11:['1rju617',3,15],12:['1dvuhv3',5,14],13:['kz2m5p',51,10],14:['14oazrv',2,14,1],15:['dekmbm',8,7],16:['1pl3jn8',11,9],17:['1vbih0s',31,11],18:['oig7u3',8,18],19:['6tfawj',5,15],20:['vmdcta',18,11],21:['1vu506d',3,12],22:['1wbfzu7',9,34],23:['522jti',22,13],24:['1jeiknt',35,12,1],25:['1on3qnj',15,40],26:['1ko6tgn',36,16],27:['1uvubg3',6,18],28:['f96k3o',2,12,1],29:['1jsj7cc',23,36],30:['ren52g',56,12],31:['1x2n3k',28,12],32:['1bs8ie0',4,41],33:['caawks',1,16],34:['qnedkp',8,18],35:['1tgbfag',27,11],36:['o3o11y',16,7],37:['1wrbame',8,38],38:['ciq61q',2,14,1],39:['128gloj',40,18],40:['8ja5tc',34,9],41:['1jhmsin',3,14],42:['525dnb',34,24],43:['yvkt1p',4,14],44:['10rv4k0',48,14],45:['10vnjvi',15,39],46:['710y8y',60,26],47:['4vgfej',48,17],48:['r4qcde',49,8],49:['jp8igi',23,12],50:['3airol',32,6],51:['dmxg76',36,21],52:['uqhu0i',4,14],53:['188kln5',22,3],54:['1czt9pp',3,26],55:['19r29a0',45,8],56:['hmvbl3',5,15],57:['iel4r8',18,17],58:['1yl1wn5',15,7],59:['u4m14f',40,17],60:['135vjq7',19,26],61:['1btdtax',44,5],62:['1r0m3sg',6,22],63:['4cre95',49,17],64:['1qzqkfg',5,19]};
 //==HOLSPOTS-END==
 //==RACE-END==
 
