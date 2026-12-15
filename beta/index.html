@@ -33,7 +33,7 @@ canvas{touch-action:none;-webkit-touch-callout:none;position:absolute;left:50%;t
 <script src="art/art.js"></script>
 <script>
 'use strict';
-const BUILD='20261214-052443'; // change this on every upload so open copies show "Update ready"
+const BUILD='20261215-031624'; // change this on every upload so open copies show "Update ready"
 // Where the Settings > Send Feedback button goes. Leave FEEDBACK_URL empty to email FEEDBACK_EMAIL instead;
 // paste a Google Form link into FEEDBACK_URL and it wins. Either way the build number rides along (see openFeedback).
 // DEV MODE. Ships FALSE. Flip to true during development and the PIN row reappears in Settings (PIN 5852).
@@ -69,7 +69,7 @@ const CHANGELOG=[
  {v:'2.1',n:'Meet Pip',date:'November 2026',items:[
   'Meet Pip! The hidden notes are gone. Pip is climbing the tower too, to see her grandpa at the top, and you’ll run into her on the way up. Get close and she talks.',
   'Everything she tells you goes in the new Story log, so you can read it again any time.',
-  'Holiday event! From Nov 25 to Jan 6 it snows in Green Fields, and presents hide in Story levels and Endless. Open them to win a Santa Hat, Candy Canes, Gingerbread and a Snowman. You can turn the snow off in Settings.',
+  'Holiday event! From Nov 25 to Jan 6 it snows in Green Fields, and presents hide in Story levels and Endless. Open them to win 13 holiday hats, trails and skins (a Santa Hat, Candy Canes, a Snowman, Antlers, a Nutcracker and more) and coins and gems along the way. You can turn the snow off in Settings.',
   'Stars are all about speed now. Beat a level fast for up to three stars. Too slow and you get none, and gems don’t give a star any more.',
   'The Stars leaderboard is back, since stars now show how fast you really are.',
   'Spin All! Got a pile of tickets? Spin up to 12 wheels at once and get one card with everything you won.',
@@ -251,10 +251,19 @@ const REV_COST=30,REV_PACK=[3,75],REV_MAX=9;
 // ---- HOLIDAY SEASON: the calendar and the save (the rest is in HOLIDAY SEASON further down) ----
 // The season is Nov 25 to Jan 6 on the PLAYER'S OWN date (a holiday is local, unlike the Weekly Climb's UTC week).
 // HOLI_FORCE is the test switch: true/false forces it on/off, null = the calendar (also ?holiday=on|off on a local copy).
-// HOL_ITEMS: the four holiday items, in unlock order, with the present total each one unlocks at (the tuning is
-// explained at HOW HARD, in HOLIDAY SEASON). HOL_DAY: presents a day at most. Endless: one at HOL_END_FIRST m, then
-// every HOL_END_GAP m.
-const HOL_ITEMS=[['h_santa',10],['t_cane',30],['c_ginger',55],['c_snowman',90]],HOL_DAY=10,HOL_END_FIRST=40,HOL_END_GAP=80;
+// HOL_ITEMS: the holiday cosmetics (hats h_, trails t_, skins c_), in unlock order, with the present total each one unlocks at
+// (the tuning is explained at HOW HARD, in HOLIDAY SEASON). The first four were the whole event and keep their totals
+// (10 / 30 / 55 / 90) so nobody's progress moves; the others are fitted in between and after.
+// HOL_RW: the event's plain REWARDS, [id, total, coins, gems], paid once each when the total is reached - small, and the same kind of
+// number the game already hands out (the free Prize Wheel pays 25 / 50 / 100 coins and 2 gems, the daily reward 250 / 500 coins and
+// 5 / 15 gems): about one week of daily-reward value over the whole event (700 coins, 20 gems), through S.coins / S.bank + S.earned
+// exactly like drClaim. HOL_TRACK: both lists as one, by total (the menu's board reads it): {id, T, c, g, rw} (rw = a reward).
+// Every total is different (smk/holiday.js). HOL_DAY: presents a day at most. Endless: one at HOL_END_FIRST m, then every HOL_END_GAP m.
+const HOL_ITEMS=[['h_santa',10],['t_lights',16],['t_cane',30],['h_elf',37],['c_ginger',55],['c_elf',62],['t_bauble',76],['c_snowman',90],
+ ['h_antlers',97],['c_reindeer',111],['t_cookies',118],['h_tree',132],['c_nutcracker',140]],
+ HOL_RW=[['rw3',3,100,0],['rw22',22,0,5],['rw44',44,150,0],['rw69',69,0,5],['rw83',83,200,0],['rw104',104,0,10],['rw125',125,250,0]],
+ HOL_TRACK=HOL_ITEMS.map(q=>({id:q[0],T:q[1],c:0,g:0,rw:0})).concat(HOL_RW.map(q=>({id:q[0],T:q[1],c:q[2],g:q[3],rw:1}))).sort((a,b)=>a.T-b.T),
+ HOL_DAY=10,HOL_END_FIRST=40,HOL_END_GAP=80;
 // A PRESENT STANDS ON SOMETHING (owner: "out of place, the hitbox is weird"). (x, y) is the middle of the tile it is put in, its box rests
 // on that tile's floor edge (y+12), and what opens it is the picture: giftGeo(GIFT_S) is the drawn box (outline, lid and bow), the pick-up
 // is that box, rounded as it is and GIFT_SLACK px fatter, against the square's real 16x16 box - no ring, no circle (holiBox / holiDist).
@@ -267,12 +276,15 @@ function holiDate(d){const m=d.getMonth()+1,day=d.getDate();return(m==11&&day>=2
 function holiSeason(){return HOLI_FORCE!=null?!!HOLI_FORCE:holiDate(new Date())}
 // S.hol: n = presents opened, ever (the unlocks read only this); day/dn/lv = today's tally on the local day number
 // (forward-only, like the daily rewards: a clock set back opens nothing new), dn = how many today, lv = the Story
-// levels whose present is already open today; nw = holiday items unlocked but not yet seen on the event screen.
+// levels whose present is already open today; nw = holiday items and rewards reached but not yet seen on the event screen;
+// rw = the HOL_RW rewards already paid (once each, for good: a save from before them pays what it has already reached the
+// next time it loads, and Reset Save keeps the marks so a reset can't pay them twice).
 // Anything missing or junk (every save from before the season) repairs to "nothing yet".
-function holiFix(h){const d={n:0,day:0,dn:0,ad:0,lv:{},nw:{}};if(!h||typeof h!='object'||Array.isArray(h))return d;
+function holiFix(h){const d={n:0,day:0,dn:0,ad:0,lv:{},nw:{},rw:{}};if(!h||typeof h!='object'||Array.isArray(h))return d;
  for(const k of['n','day','dn','ad'])d[k]=(typeof h[k]=='number'&&isFinite(h[k])&&h[k]>0)?Math.floor(h[k]):0;
  if(h.lv&&typeof h.lv=='object')for(const k in h.lv)if(h.lv[k]&&/^\d+$/.test(k))d.lv[k]=1;
- if(h.nw&&typeof h.nw=='object')for(const k in h.nw)if(h.nw[k]&&HOL_ITEMS.some(q=>q[0]==k))d.nw[k]=1;
+ if(h.nw&&typeof h.nw=='object')for(const k in h.nw)if(h.nw[k]&&HOL_TRACK.some(q=>q.id==k))d.nw[k]=1;
+ if(h.rw&&typeof h.rw=='object'&&!Array.isArray(h.rw))for(const k in h.rw)if(h.rw[k]&&HOL_RW.some(q=>q[0]==k))d.rw[k]=1;
  return d}
 function defSave(){return{lv:{},hard:{},course:{},dev:0,bank:0,earned:0,st:{jumps:0,deaths:0,time:0,clears:0},own:{c_red:1,h_none:1,t_none:1,t_dust:1},eq:{c:'c_red',h:'h_none',t:'t_dust'},ach:{},notes:{},tips:{},tut:0,tf:0,endBest:0,daily:{d:'',h:0,gp:0},speedBest:0,hspeedBest:0,finale:0,set:{music:1,sfx:1,ui:1,vmas:1,vmus:0.8,vsfx:0.8,vui:0.8,shake:1,gfx:'auto',rm:prefersRM(),vib:1,meet:1,holi:1},
  // holi = Settings > Holiday Look: the season's snow and lights (see HOLIDAY SEASON). On by default; the presents and
@@ -305,8 +317,9 @@ function defSave(){return{lv:{},hard:{},course:{},dev:0,bank:0,earned:0,st:{jump
  updIgn:'',
  // rev = Revive items owned (see REVIVE ITEMS above). Missing on every save from before them = none.
  rev:0,
- // hol = the holiday event's presents (see holiFix above and HOLIDAY SEASON)
- hol:{n:0,day:0,dn:0,lv:{},nw:{}},
+ // hol = the holiday event's presents (see holiFix above and HOLIDAY SEASON). rw = the coin / gem rewards already paid ({id:1}); a save from
+ // before them arrives without it and holiSync pays what its tally has already reached, once
+ hol:{n:0,day:0,dn:0,lv:{},nw:{},rw:{}},
  // meet = every kind of thing whose first-encounter card has been shown ({k:1}, see MEET). A save from before the cards
  // arrives without it, and parseSave flags that (meetMig) so meetMigrate can mark what the player has already beaten.
  meet:{},
@@ -1710,11 +1723,23 @@ const ITEMS=[
  {id:'t_gild',cat:'t',n:'Gilded Dust',col:'#ffd23f',pack:'gold'},
  // ---- holiday:1 = THE HOLIDAY EVENT (see HOLIDAY SEASON): won with presents, in HOL_ITEMS' order, and nothing else
  // hands them out (srcOf 'holiday'). Each is a drawn idea of its own, like the wheel's: a Santa hat that flops behind
- // you, candy canes that tumble, a gingerbread square with icing, a snowman with coal eyes and a carrot nose.
+ // you, candy canes that tumble, a gingerbread square with icing, a snowman with coal eyes and a carrot nose - and, added
+ // later in the season, a second helping (the same test as the wheel's hats: its SILHOUETTE at 16 px, and its MOTION for a
+ // trail): an elf's hat with a bell, antlers with tines, a little tree with a star; string lights that hang and glow,
+ // ornaments that swing as they sink, cookies that crumble and fall; an elf, a reindeer with a red nose, a nutcracker.
  {id:'h_santa',cat:'h',n:'Santa Hat',holiday:1},
  {id:'t_cane',cat:'t',n:'Candy Canes',col:'#e8213f',holiday:1},
  {id:'c_ginger',cat:'c',n:'Gingerbread',col:'#b8692f',holiday:1},
  {id:'c_snowman',cat:'c',n:'Snowman',col:'#f4f8ff',holiday:1},
+ {id:'h_elf',cat:'h',n:'Elf Hat',col:'#2f9e4f',holiday:1},
+ {id:'h_antlers',cat:'h',n:'Antlers',col:'#c98f52',holiday:1},
+ {id:'h_tree',cat:'h',n:'Tiny Tree',col:'#2e9e52',holiday:1},
+ {id:'t_lights',cat:'t',n:'Xmas Lights',col:'#ffc94a',holiday:1},
+ {id:'t_bauble',cat:'t',n:'Ornaments',col:'#e23440',holiday:1},
+ {id:'t_cookies',cat:'t',n:'Cookies',col:'#c9803f',holiday:1},
+ {id:'c_elf',cat:'c',n:'Elf',col:'#2f9e4f',holiday:1},
+ {id:'c_reindeer',cat:'c',n:'Reindeer',col:'#a8683a',holiday:1},
+ {id:'c_nutcracker',cat:'c',n:'Nutcracker',col:'#c1272d',holiday:1},
 ];
 // trophy rewards added after a trophy was earned still get handed out
 for(const it of ITEMS)if(it.ach&&S.ach[it.ach])S.own[it.id]=1;
@@ -1882,7 +1907,7 @@ function resetSave(){const o=S,n=defSave();
  for(const it of ITEMS)if((it.iap||it.pack)&&o.own[it.id])n.own[it.id]=1;
  // the holiday event rides along too: it only runs a few weeks a year, so a reset in February would otherwise take
  // the items away until next winter. Keeping today's tally as well means a reset can't reopen today's presents.
- n.hol=holiFix(o.hol);for(const q of HOL_ITEMS)if(o.own[q[0]])n.own[q[0]]=1;
+ n.hol=holiFix(o.hol);for(const q of HOL_ITEMS)if(o.own[q[0]])n.own[q[0]]=1; // (holiFix keeps the paid rewards too: a reset can't pay them twice)
  n.sn=o.sn|0;n.sg=(o.sg|0)+1; // a reset on purpose: the second copy must not bring the old progress back
  S=n;fixEq()}
 // ================= THE WHEELS: DATA, GEOMETRY AND ODDS =================
@@ -2778,8 +2803,9 @@ for(const it of ITEMS){const hw=itemHow(it);it.how=hw[0];it.howSub=hw[1];it.howC
 //              sparse fall and lights that hold still. Settings > Holiday Look turns all of it off (S.set.holi).
 //   THE EVENT  presents (whatever the look is set to). Every Story level has one, where its note used to float (the
 //              authored, reachable side trip - see placeNote), back each day; in Endless one waits at HOL_END_FIRST m
-//              and every HOL_END_GAP m after. Each one opened adds to S.hol.n, and the four holiday items in HOL_ITEMS
-//              unlock at their totals, in order, for good (holiSync - Reset Save keeps them too).
+//              and every HOL_END_GAP m after. Each one opened adds to S.hol.n, and the holiday items in HOL_ITEMS (13: hats,
+//              trails and skins) unlock at their totals, in order, for good, with the HOL_RW rewards (coins, gems) paid on the way
+//              (holiSync - Reset Save keeps them too).
 // Presents NEVER touch a run. Nothing here reads or writes the physics, the seeded tower stream, the race clock or
 // Math.random: a present is placed from the level's own tiles (holiStory / holiEndSpot), picked up by a read of where
 // the square already is AFTER the physics step (holiUpd, called where Pip's hopUpd is), and its burst comes off its own
@@ -2790,12 +2816,19 @@ for(const it of ITEMS){const hw=itemHow(it);it.how=hw[0];it.howSub=hw[1];it.howC
 //            side trip to a present is short (it is the old note spot), so about 5 a day.
 //   Endless  one at 40 m, then every 80 m. A regular run tops out around 60-150 m: about 1 a run, 2 a day.
 // That is ~7 a day, and never more than HOL_DAY (10): the cap is what stops one long session from finishing the event.
-// Unlock totals 10 / 30 / 55 / 90 (HOL_ITEMS):
-//   regular (~7 a day)          the Santa Hat on day 2, Candy Canes day 5, Gingerbread day 8, the Snowman day 13
-//                               - "the first in a day or two, the last in about two weeks"
-//   casual  (~4 a day)          day 3, 8, 14, 23 - still inside the 43-day season
-//   at the cap every day (10)   day 1, 3, 6, 9 - the fastest anyone can do it
-const HOLI={on:false,look:false,ck:-1,pop:[],pt:0};
+// The season is 43 days (Nov 25 - Jan 6), so the most anyone can open is 43 x 10 = 430; the last total (the Nutcracker) is 140.
+// Unlock totals, in order (HOL_ITEMS and HOL_RW; the first four items are the original event and never moved):
+//   3 +100 coins   10 Santa Hat   16 Xmas Lights   22 +5 gems   30 Candy Canes   37 Elf Hat   44 +150 coins   55 Gingerbread
+//   62 Elf   69 +5 gems   76 Ornaments   83 +200 coins   90 Snowman   97 Antlers   104 +10 gems   111 Reindeer   118 Cookies
+//   125 +250 coins   132 Tiny Tree   140 Nutcracker
+// Something new about every 7 presents (a day for a regular player; the longest wait is 11), the first reward after just 3 (three levels):
+//   regular (~7 a day)          the first reward on day 1, the Santa Hat on day 2, Candy Canes day 5, Gingerbread day 8, the Snowman day
+//                               13, the Nutcracker day 20  (140 / 7)
+//   casual  (~4 a day)          day 1, 3, 8, 14, 23, and the Nutcracker on day 35 - still inside the 43-day season
+//   at the cap every day (10)   day 1, 1, 3, 6, 9, and the last on day 14 - the fastest anyone can do it
+// (Joining late, with 24 days left - Dec 14 - the Nutcracker needs 5.83 a day (6 in whole presents); every other total needs fewer.
+// 430 is the most the season holds; the owner's regular day is 7, so the whole set is about half the season, not all of it.)
+const HOLI={on:false,look:false,ck:-1,pop:[],pt:0,paid:0};
 // the code stand-in's World 1 under snow (drawBG, tileSpr and the title screen use it when the art pack isn't there)
 const SNOW_TH=Object.assign({},WORLDS[0],{bg:['#d6e6f4','#a6c2da'],far:'#dbe7f1',mid:'#c3d5e5',tile:'#3b5468',top:'#f4f9ff',snow:1});
 function holiOn(){return HOLI.on}
@@ -2810,10 +2843,21 @@ function holiToday(){const h=S.hol,d=holiDay();if(d>h.day){h.day=d;h.dn=0;h.lv={
 function holiLeft(){return Math.max(0,HOL_DAY-holiToday().dn)}
 function holiNeed(id){const q=HOL_ITEMS.find(q=>q[0]==id);return q?q[1]:0}
 function holiNext(){return HOL_ITEMS.find(q=>S.hol.n<q[1])||null}
+// the next thing of ANY kind (an item or a reward), as its HOL_TRACK entry, and a reward in words ("100 coins", "5 gems")
+function holiNextAny(){return HOL_TRACK.find(q=>S.hol.n<q.T)||null}
+function holiRwText(r){const c=r.c|0,g=r.g|0;return(c?fmtN(c)+' coins':'')+(c&&g?' + ':'')+(g?g+' gem'+(g>1?'s':''):'')}
 function holiItem(id){return ITEMS.find(i=>i.id==id)}
 // hand over every item whose total has been reached (never takes one away). pop: it was just earned - show it.
-function holiSync(pop){const got=[];for(const q of HOL_ITEMS)if(S.hol.n>=q[1]&&!S.own[q[0]]){S.own[q[0]]=1;S.hol.nw[q[0]]=1;got.push(q[0])}
- if(got.length){if(pop)for(const id of got){HOLI.pop.push({id,t0:-1});const it=holiItem(id);earned(it?it.n:'Holiday item','Holiday item','item:'+id,null,id)}save()}return got}
+// ...and pay every reward whose total has been reached and not yet paid (S.hol.rw), once, the way the daily reward pays (S.coins, S.bank + S.earned).
+// Returns the items handed over. A save from before the rewards (rw missing) is paid what it has already reached the next time it loads, silently
+// (pop false: marked NEW on the event screen); a present opened now shows a card for an item and a toast for a reward.
+function holiSync(pop){const got=[],paid=[],h=S.hol,rw=h.rw||(h.rw={});HOLI.paid=0;
+ for(const q of HOL_ITEMS)if(h.n>=q[1]&&!S.own[q[0]]){S.own[q[0]]=1;h.nw[q[0]]=1;got.push(q[0])}
+ for(const r of HOL_RW)if(h.n>=r[1]&&!rw[r[0]]){rw[r[0]]=1;h.nw[r[0]]=1;if(r[2])S.coins+=r[2];if(r[3]){S.bank+=r[3];S.earned+=r[3]}paid.push(r)}
+ if(got.length||paid.length){
+  if(pop){for(const id of got){HOLI.pop.push({id,t0:-1});const it=holiItem(id);earned(it?it.n:'Holiday item','Holiday item','item:'+id,null,id)}
+   for(const r of paid)toast('Holiday reward','+'+holiRwText({c:r[2],g:r[3]}),'ach',r[2]?'coin':'gem',{live:1});HOLI.paid=paid.length}
+  save()}return got}
 // where a present can come from right now
 function holiMode(){return !!G&&holiOn()&&!G.rc&&(G.mode=='story'||G.mode=='endless')}
 // the shop's "how you get it" for a holiday item (see srcWhy): it says the total, and after the season, when
@@ -2907,8 +2951,8 @@ function holiUpd(dt){if(!holiMode())return;const L=G.L,p=G.player;
 function holiPick(q){q.P.got=1;const h=holiToday();h.n++;h.dn++;if(G.mode=='story'&&q.P.i!=null)h.lv[q.P.i]=1;
  sfx('gift');haptic('select');holiBurst(q.x,q.y);
  const got=holiSync(true);save();
- if(h.n==1&&!got.length)toast('You found a present!','Open '+HOL_ITEMS[0][1]+' for a Santa Hat','ach','gift');
- else if(h.dn>=HOL_DAY&&!got.length)toast('That’s '+HOL_DAY+' presents today','More tomorrow','info','gift',{live:1})}
+ if(h.n==1&&!got.length&&!HOLI.paid)toast('You found a present!','Open '+HOL_RW[0][1]+' for coins, '+HOL_ITEMS[0][1]+' for a Santa Hat','ach','gift');
+ else if(h.dn>=HOL_DAY&&!got.length&&!HOLI.paid)toast('That’s '+HOL_DAY+' presents today','More tomorrow','info','gift',{live:1})}
 // the pop: a ring and a puff of red, green, gold and white paper - off its own mulberry, so a pick-up never moves the
 // game's Math.random sequence along
 function holiBurst(x,y){const R=mulberry((x*31+y*17)|0),rm=RM(),C=['#e8213f','#2fbf5a','#ffd45e','#ffffff'];
@@ -2955,7 +2999,7 @@ function holiDraw(){if(!holiMode())return;const t=G.t,rm=RM(),done=holiLeft()<=0
   if(!faint&&QUAL&&!rm){const u=(gtime*0.6+q.x*0.013)%1;if(u<0.24){const k=Math.sin(u/0.24*Math.PI);twinkle(q.x+8,cy-11,3+6*k,k,u*4)}
    const w=(gtime*0.6+q.x*0.013+0.5)%1;if(w<0.18){const k=Math.sin(w/0.18*Math.PI);twinkle(q.x-10,cy+5,2+4*k,k,w*5)}}}}
 // the HUD chip, top-left under the level's name: presents opened, and the total the next item unlocks at
-function holiHud(){if(!holiMode())return;const n=S.hol.n,nx=holiNext(),s=nx?fmtN(n)+' / '+nx[1]:fmtN(n),w=Math.max(84,txtW(s,15)+46),x=HUDX,y=56;
+function holiHud(){if(!holiMode())return;const n=S.hol.n,nx=holiNextAny(),s=nx?fmtN(n)+' / '+nx.T:fmtN(n),w=Math.max(84,txtW(s,15)+46),x=HUDX,y=56;
  hudPill(x,y,w,30);giftIcon(x+18,y+16,13);txt(s,x+32,y+15,15,holiLeft()>0?'#ffffff':'#c9c4dc','left')}
 // THE UNLOCK: a card drops in at the top of the screen for a few seconds with the item on it and a jingle. It takes no
 // input and pauses nothing. Several at once (a retune, or two totals in one pick-up) follow each other.
@@ -8328,7 +8372,7 @@ function trailFx0(p,dt){const tr=S.eq.t;const moving=Math.abs(p.vx)>30||Math.abs
  case't_fire':if(moving){p.trT=0.022;G.parts.push({x:cx+rnd(-5,5),y:cy+rnd(-2,6),vx:rnd(-15,15),vy:rnd(-90,-40),l:0.4,ml:0.4,c:['#ffd23f','#ff8c1a','#ff3d2e'][Math.random()*3|0],s:rnd(3,6),g:0,sh:'sq',shrink:1})}break;
  case't_hearts':if(moving){p.trT=0.08;G.parts.push({x:cx+rnd(-5,5),y:cy+rnd(-2,4),vx:rnd(-10,10),vy:rnd(-40,-15),l:0.7,ml:0.7,c:['#ff5c8a','#ff9ec0'][Math.random()*2|0],s:rnd(4,6),g:0,sh:'heart'})}break;
  case't_stars':if(moving){p.trT=0.06;G.parts.push({x:cx+rnd(-6,6),y:cy+rnd(-6,6),vx:rnd(-20,20),vy:rnd(-20,20),l:0.6,ml:0.6,c:['#ffffff','#ffe066','#9fe8ff'][Math.random()*3|0],s:rnd(3,6),g:0,sh:'star'})}break;
- default:{const X=TRX[tr];if(X&&moving){p.trT=X.dt;G.parts.push(X.mk(cx,cy))}}}}
+ default:{const X=TRX[tr];if(X&&moving){p.trT=X.dt*(X.lo&&(RM()||!QUAL)?X.lo:1);G.parts.push(X.mk(cx,cy))}}}}
 // newer trails: one spawner each, shared by the game and the shop preview. sh = particle shape, pc = colors for the static shop icon
 const pick=a=>a[Math.random()*a.length|0];
 const TRX={
@@ -8404,6 +8448,12 @@ const TRX={
  t_abyss:{dt:0.1,sh:'jelly',pc:['#2f9ed8','#5ff4ff','#bff4ff','#1c6ea8'],mk:(x,y)=>({x:x+rnd(-8,8),y:y+rnd(-6,8),vx:rnd(-8,8),vy:rnd(-26,-8),l:1.4,ml:1.4,c:pick(TRX.t_abyss.pc),s:rnd(3.4,4.8),g:0,drag:0.7,sh:'jelly',sw:rnd(4,7)})},
  // the holiday event's trail (see HOLIDAY SEASON): little candy canes knocked off behind you, tumbling end over end
  t_cane:{dt:0.11,sh:'cane',pc:['#e8213f','#ffffff'],mk:(x,y)=>({x:x+rnd(-6,6),y:y+rnd(-4,4),vx:rnd(-30,30),vy:rnd(-90,-30),l:1,ml:1,c:'#e8213f',s:rnd(4.2,5.6),g:340,drag:0.6,sh:'cane',r:rnd(0,6.28),vr:rnd(4,9)*(Math.random()<.5?-1:1)})},
+ // the holiday event's second helping of trails (see HOLIDAY SEASON). Judged on MOTION like every trail: the lights HANG where you were and breathe,
+ // the ornaments SWING from their hooks as they sink, the cookies CRUMBLE and fall; the Candy Canes above are thrown up and tumble. lo: the spawn
+ // gap grows by that much under Reduce Motion and Performance graphics (trailFx0)
+ t_lights:{dt:0.07,lo:1.7,sh:'bulb',pc:['#ff5a4d','#ffc94a','#ff9a3c','#ffe9a8','#5fd68a'],mk:(x,y)=>({x:x+rnd(-4,4),y:y+rnd(-3,5),vx:rnd(-5,5),vy:rnd(-4,8),l:1.1,ml:1.1,c:pick(TRX.t_lights.pc),s:rnd(4.5,5.5),g:0,drag:1.5,sh:'bulb',r:rnd(0,6.28),sw:rnd(9,13)})},
+ t_bauble:{dt:0.1,lo:1.7,sh:'bauble',pc:['#e23440','#f2b632','#3f8fe0','#2fa65a','#d5dbe8'],mk:(x,y)=>({x:x+rnd(-6,6),y:y+rnd(-5,3),vx:rnd(-12,12),vy:rnd(10,26),l:1.25,ml:1.25,c:pick(TRX.t_bauble.pc),s:rnd(4.5,5.6),g:24,drag:0.9,sh:'bauble',sw:rnd(3.2,4.6),r:rnd(0,6.28)})},
+ t_cookies:{dt:0.09,lo:1.7,sh:'cookie',pc:['#d9944f','#c9803f','#eab36d'],mk:(x,y)=>({x:x+rnd(-6,6),y:y+rnd(-3,5),vx:rnd(-24,24),vy:rnd(-24,6),l:1,ml:1,c:pick(TRX.t_cookies.pc),s:rnd(4.5,5.5),g:300,drag:0.7,sh:'cookie',k:Math.floor(Math.random()*3),r:rnd(0,6.28),vr:rnd(-5,5)})},
  t_obsidian:{dt:0.04,sh:'shard',pc:['#3a3044','#241d2c','#8a76a0','#4d4260'],mk:(x,y)=>({x:x+rnd(-7,7),y:y+rnd(-6,4),vx:rnd(-26,26),vy:rnd(-30,0),l:0.8,ml:0.8,c:pick(TRX.t_obsidian.pc),s:rnd(3,4.6),g:520,drag:0.5,sh:'shard',r:rnd(0,6.28),vr:rnd(-7,7)})}
  };
 // draws one of the newer trail shapes (q.sh) at x,y, size s, age in seconds
@@ -8534,6 +8584,31 @@ function trShape(q,x,y,s,age){ctx.save();
   ctx.beginPath();for(let i=0;i<8;i++){const an=i*Math.PI/4,r=i%2?s*0.8:s*2;ctx.lineTo(Math.cos(an)*r,Math.sin(an)*r)}ctx.closePath();ctx.fill();
   ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,0,Math.max(0.8,s*0.3),0,7);ctx.fill();break}
  // Jellyfish: a bell with a scalloped hem and three trailing tendrils that wave behind it.
+ // ---- the holiday event's second helping of trails (see TRX): all three draw in the colour the caller set (the shop preview sets it from pc) and
+ // read their kind off q.k / q.r, so a bare {sh, r} (the preview) draws too. Each has a dark edge so it holds on snow.
+ // a string light: a wire with a sag and a bulb hanging off it (a dark cap, the glass with a glint) in a soft halo that breathes (steady under Reduce Motion)
+ case'bulb':{ctx.translate(x,y);const col=ctx.fillStyle,a=ctx.globalAlpha,tw=RM()?1:0.8+0.2*Math.sin(age*(q.sw||11)+(q.r||0)),by=s*0.62,br=s*0.6;
+  ctx.strokeStyle='rgba(96,108,98,.9)';ctx.lineWidth=Math.max(0.8,s*0.2);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-s*1.9,-s*0.5);ctx.quadraticCurveTo(0,s*0.1,s*1.9,-s*0.5);ctx.stroke();
+  ctx.globalAlpha=a*0.3*tw;ctx.beginPath();ctx.arc(0,by,s*1.3,0,7);ctx.fill();ctx.globalAlpha=a;
+  ctx.fillStyle='#3a4150';ctx.fillRect(-s*0.24,s*0.02,s*0.48,s*0.34);
+  ctx.fillStyle=col;ctx.strokeStyle='rgba(28,34,44,.75)';ctx.lineWidth=Math.max(0.6,s*0.14);ctx.beginPath();ctx.arc(0,by,br,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.arc(-br*0.34,by-br*0.34,Math.max(0.5,br*0.26),0,7);ctx.fill();break}
+ // an ornament: a gold cap and hook, a glass ball with a pale band and a glint, swinging from the hook as it sinks (still under Reduce Motion)
+ case'bauble':{const sw=RM()?0:Math.sin(age*(q.sw||3.6)+(q.r||0))*0.5,r=s*0.82;ctx.translate(x,y);ctx.rotate(sw);
+  ctx.strokeStyle='#8a6a1a';ctx.lineWidth=Math.max(0.6,s*0.14);ctx.beginPath();ctx.arc(0,-s*0.12,s*0.2,0,7);ctx.stroke();
+  const col=ctx.fillStyle;ctx.fillStyle='#f2c44a';ctx.fillRect(-s*0.3,s*0.02,s*0.6,s*0.34);
+  ctx.fillStyle=col;ctx.strokeStyle='rgba(28,24,36,.7)';ctx.lineWidth=Math.max(0.7,s*0.15);ctx.beginPath();ctx.arc(0,s*0.36+r,r,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,.4)';ctx.fillRect(-r*0.92,s*0.36+r-r*0.14,r*1.84,r*0.28);
+  ctx.fillStyle='rgba(255,255,255,.92)';ctx.beginPath();ctx.arc(-r*0.35,s*0.36+r-r*0.38,Math.max(0.5,r*0.22),0,7);ctx.fill();break}
+ // a cookie, tumbling: a gingerbread man (head, body, arms, legs), a star, or a round one with an icing ring - icing dots in white
+ case'cookie':{ctx.translate(x,y);ctx.rotate((q.r||0)+(q.vr||0)*age);const k=q.k!=null?q.k:Math.floor(Math.abs(q.r||0)*3)%3,col=ctx.fillStyle,edge='rgba(66,30,8,.85)';ctx.lineJoin='round';ctx.lineCap='round';
+  if(k==0){const lw=Math.max(1.2,s*0.36),L=[[-s*0.95,-s*0.3,s*0.95,-s*0.3],[0,-s*0.45,0,s*0.35],[-s*0.18,s*0.2,-s*0.62,s*1.05],[s*0.18,s*0.2,s*0.62,s*1.05]];
+   for(const[w,c]of[[lw+Math.max(1,s*0.3),edge],[lw,col]]){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();for(const l of L){ctx.moveTo(l[0],l[1]);ctx.lineTo(l[2],l[3])}ctx.stroke()}
+   for(const[c,r]of[[edge,s*0.52],[col,s*0.4]]){ctx.fillStyle=c;ctx.beginPath();ctx.arc(0,-s*0.98,r,0,7);ctx.fill()}
+   ctx.fillStyle='#fff8ee';ctx.beginPath();ctx.arc(0,-s*0.02,Math.max(0.5,s*0.13),0,7);ctx.arc(0,s*0.34,Math.max(0.5,s*0.13),0,7);ctx.fill()}
+  else if(k==1){ctx.fillStyle=col;star5(0,0,s*1.25,col,edge,Math.max(0.9,s*0.22));ctx.fillStyle='#fff8ee';ctx.beginPath();ctx.arc(0,0,Math.max(0.6,s*0.24),0,7);ctx.fill()}
+  else{ctx.fillStyle=col;ctx.strokeStyle=edge;ctx.lineWidth=Math.max(0.9,s*0.22);ctx.beginPath();ctx.arc(0,0,s*0.95,0,7);ctx.fill();ctx.stroke();
+   ctx.strokeStyle='#fff8ee';ctx.lineWidth=Math.max(0.7,s*0.2);ctx.setLineDash([Math.max(0.8,s*0.26),Math.max(0.8,s*0.3)]);ctx.beginPath();ctx.arc(0,0,s*0.52,0,7);ctx.stroke();ctx.setLineDash([])}break}
  case'jelly':{ctx.translate(x,y);const wv=age*(q.sw||5),a=ctx.globalAlpha;ctx.globalAlpha=a*0.85;
   ctx.beginPath();ctx.arc(0,0,s,Math.PI,0);
   for(let i=0;i<4;i++){const x0=s-i*(s/2);ctx.quadraticCurveTo(x0-s/4,s*0.3,x0-s/2,0)}ctx.closePath();ctx.fill();
@@ -8565,7 +8640,7 @@ function drawParts(arr,cull){for(const q of arr){if(cull&&(q.x<cull[0]||q.x>cull
   // a puff ring that grows as it fades (deathPop, the exit)
   case'pop':ctx.globalAlpha=a*0.85;ctx.lineWidth=0.6+2.6*a;ctx.beginPath();ctx.arc(q.x,q.y,q.s+(1-a)*24,0,7);ctx.stroke();break;
   case'conf':case'snow':case'leaf':case'note':case'bolt':case'ghost':case'glow':case'shard':case'spark2':case'cog':case'feather':case'paw':case'orbit':case'drop':case'rune':case'ribbon':case'splash':case'umbra':
-  case'flag':case'bat':case'die':case'zzz':case'clover':case'moth':case'nebula':case'lotus':case'chain':case'spiral':case'flare':case'jelly':case'cane':trShape(q,q.x,q.y,s,q.ml-q.l);break;default:ctx.fillRect(q.x-s/2,q.y-s/2,s,s)}}ctx.globalAlpha=1}
+  case'flag':case'bat':case'die':case'zzz':case'clover':case'moth':case'nebula':case'lotus':case'chain':case'spiral':case'flare':case'jelly':case'cane':case'bulb':case'bauble':case'cookie':trShape(q,q.x,q.y,s,q.ml-q.l);break;default:ctx.fillRect(q.x-s/2,q.y-s/2,s,s)}}ctx.globalAlpha=1}
 // ---- HUD-SAFE FRAMING ----
 // Owner: "a level was upside down and the escape door was hidden behind the pause and restart buttons". UPSIDE DOWN (and
 // MIRRORED, and a few plain levels) put the exit, a key or a chest in a corner the HUD sits on: the pause and restart keys
@@ -8844,7 +8919,7 @@ const HAT_TOP={h_cap:9,h_party:24,h_phones:8,h_halo:15,h_horns:13,h_top:18,h_pro
  h_cloud:16,h_nest:15,h_saucer:14,h_beret:12,h_earmuffs:13,h_visor:9,
  h_seraph:15,h_voidcrown:18,h_thorn:16,h_cometring:15,h_mirage:16,h_venom:12,h_quartz:20,
  h_monarch:20,h_solaris:19,h_abyss:22,h_obsidian:19,
- h_santa:19}; // the holiday event's hat
+ h_santa:19,h_elf:25,h_antlers:26,h_tree:27}; // the holiday event's hats (the Elf Hat's tip, the antler tines, the tree's star)
 function drawHat(id,s,t,face){const k=s/24;ctx.save();ctx.scale(k,k);
  switch(id){
  case'h_cap':ctx.fillStyle='#2b5fd9';ctx.beginPath();ctx.arc(0,1,10,Math.PI,0);ctx.fill();ctx.fillRect(face>0?2:-18,-2,16,4);ctx.fillStyle='#fff';ctx.fillRect(-2,-9,4,3);break;
@@ -8951,6 +9026,39 @@ function drawHat(id,s,t,face){const k=s/24;ctx.save();ctx.scale(k,k);
   ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(12.8,-6.2,3.7,0,7);ctx.fill();ctx.fillStyle='rgba(120,140,170,.3)';ctx.beginPath();ctx.arc(13.6,-5.2,2.3,0,7);ctx.fill();
   ctx.fillStyle='#ffffff';rr(-12.8,-3.8,25.6,6.6,3.3);ctx.fill();ctx.fillStyle='rgba(120,140,170,.28)';rr(-12.8,0.4,25.6,2.4,1.2);ctx.fill();
   ctx.fillStyle='rgba(120,140,170,.35)';for(const x of[-9,-4.5,0.5,5,9.5]){ctx.beginPath();ctx.arc(x,-1.3+(x%2?0.6:-0.4),0.9,0,7);ctx.fill()}break}
+ // ---- the holiday event's second helping of hats (HOLIDAY SEASON). Three outlines nothing else in HAT_TOP makes, each with a dark edge so it holds on
+ // the snow and on stone: a tall green cone with a bell, branching antlers, a stack of three green tiers with a gold star. (No glow filters:
+ // a flat translucent disc is the only soft thing here, and it goes with Performance graphics and Reduce Motion.)
+ // ELF HAT: green felt that bends back like the Santa Hat's tip, a gold bell on the end, a red band with white teeth round the brim
+ case'h_elf':{if(face>0)ctx.scale(-1,1);ctx.lineJoin='round';ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(-10.5,1);ctx.quadraticCurveTo(-9.5,-12,-1,-18.5);ctx.quadraticCurveTo(4.5,-22.5,10,-21.2);ctx.quadraticCurveTo(6.2,-18.6,6.6,-12);ctx.quadraticCurveTo(7.4,-5.5,10.5,1);ctx.closePath();
+  ctx.fillStyle='#2f9e4f';ctx.fill();ctx.strokeStyle='#0f4d27';ctx.lineWidth=1.4;ctx.stroke();
+  ctx.strokeStyle='rgba(200,255,215,.5)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-6.8,-4.5);ctx.quadraticCurveTo(-6.4,-12,-0.8,-15.8);ctx.stroke();
+  ctx.fillStyle='#ffd45e';ctx.strokeStyle='#8a5a10';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(10.4,-20,3.1,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#8a5a10';ctx.fillRect(9.1,-19.2,2.6,0.9);ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.arc(9.4,-21.1,0.9,0,7);ctx.fill();
+  ctx.save();rr(-12.2,-3.6,24.4,6.4,2.2);ctx.clip();ctx.fillStyle='#ffffff';ctx.fillRect(-13,-4,26,8);ctx.fillStyle='#d62a36';
+  for(let x=-16;x<14;x+=6){ctx.beginPath();ctx.moveTo(x,3);ctx.lineTo(x+3,3);ctx.lineTo(x+6,-4);ctx.lineTo(x+3,-4);ctx.closePath();ctx.fill()}ctx.restore();   // a peppermint band
+  ctx.strokeStyle='#5a0a14';ctx.lineWidth=1.2;rr(-12.2,-3.6,24.4,6.4,2.2);ctx.stroke();break}
+ // ANTLERS: a beam up and out from each side of the head with a brow tine, a second tine and a forked tip, in tan wood with a dark edge and a pale
+ // highlight - three passes over both antlers, so where two branches meet they are one piece
+ case'h_antlers':{ctx.lineJoin='round';ctx.lineCap='round';
+  for(const[w,c,dx]of[[5.6,'#4a2a12',0],[3.5,'#cf9a5a',0],[1.1,'#f2cf9c',-0.7]]){ctx.strokeStyle=c;ctx.lineWidth=w;
+   for(const sd of[-1,1]){ctx.beginPath();ctx.moveTo(sd*(5+dx),1);ctx.quadraticCurveTo(sd*(9+dx),-5,sd*(8.5+dx),-11);ctx.quadraticCurveTo(sd*(8+dx),-16,sd*(12+dx),-21); // the beam
+    ctx.moveTo(sd*(7.9+dx),-6.5);ctx.lineTo(sd*(3.4+dx),-11.6);                                  // the brow tine, reaching in over the forehead
+    ctx.moveTo(sd*(8.8+dx),-12);ctx.lineTo(sd*(14.6+dx),-15.6);                                  // the second tine, up and out
+    ctx.moveTo(sd*(9.6+dx),-17.4);ctx.lineTo(sd*(14.8+dx),-22.4);ctx.stroke()}}                 // the fork at the tip
+  ctx.fillStyle='#cf9a5a';ctx.strokeStyle='#4a2a12';ctx.lineWidth=1.3;for(const sd of[-1,1]){ctx.beginPath();ctx.arc(sd*5,0.8,3,0,7);ctx.fill();ctx.stroke()}break}
+ // TINY TREE: a brown stub, three green tiers (each with its own edge, so it reads as stacked), baubles in red, gold and blue, and a gold star on
+ // top that glows and fades slowly (still under Reduce Motion, and no glow on Performance graphics)
+ case'h_tree':{ctx.lineJoin='round';ctx.scale(0.86,0.86); // (a little smaller than it is drawn: the star still tops everything else in the shop by a hair)
+  ctx.fillStyle='#8a5530';ctx.strokeStyle='#3d220f';ctx.lineWidth=1.1;ctx.fillRect(-2.4,-2.8,4.8,4.2);ctx.strokeRect(-2.4,-2.8,4.8,4.2);
+  [[11.8,-1.4,-11.6,'#26884a'],[9.2,-8.2,-18.2,'#2e9e52'],[6.4,-14.6,-24.2,'#3aae5f']].forEach(T=>{ctx.beginPath();ctx.moveTo(-T[0],T[1]);ctx.lineTo(T[0],T[1]);ctx.lineTo(0,T[2]);ctx.closePath();
+   ctx.fillStyle=T[3];ctx.fill();ctx.strokeStyle='#0f4d27';ctx.lineWidth=1.4;ctx.stroke()});
+  for(const b of[[-6.4,-3.8,'#ff4d5a'],[5.8,-4,'#ffd45e'],[0.2,-6.2,'#5ab4ff'],[-3.6,-10.8,'#ffd45e'],[3.8,-11.6,'#ff4d5a'],[0,-17.8,'#5ab4ff']]){
+   ctx.fillStyle=b[2];ctx.strokeStyle='rgba(20,30,40,.6)';ctx.lineWidth=0.7;ctx.beginPath();ctx.arc(b[0],b[1],1.6,0,7);ctx.fill();ctx.stroke();
+   ctx.fillStyle='rgba(255,255,255,.85)';ctx.beginPath();ctx.arc(b[0]-0.5,b[1]-0.5,0.5,0,7);ctx.fill()}
+  if(QUAL&&!RM()){const g=0.5+0.5*Math.sin(t*3.2);ctx.globalAlpha=0.26+0.2*g;ctx.fillStyle='#fff3b0';ctx.beginPath();ctx.arc(0,-25.6,5.4+1.3*g,0,7);ctx.fill();ctx.globalAlpha=1}
+  star5(0,-25.6,3.9,'#ffd45e','#8a5a10',1.1);break}
  case'h_wizard':{if(face>0)ctx.scale(-1,1); // the floppy tip trails behind
   ctx.fillStyle='#4b3aa8';ctx.beginPath();ctx.moveTo(-9.5,0);ctx.quadraticCurveTo(-4,-12,3,-21);ctx.quadraticCurveTo(6,-25,10,-23);ctx.quadraticCurveTo(5,-20.5,5,-13);ctx.quadraticCurveTo(6,-5,9.5,0);ctx.closePath();ctx.fill();
   ctx.fillStyle='#ffd45e';ctx.fillRect(-8.6,-3.5,17.2,2.4);star5(-2,-9,2.6,'#ffd45e');star5(3,-16,1.6,'#fff3b0');ctx.fillStyle='#fff3b0';ctx.beginPath();ctx.arc(3.5,-7,0.9,0,7);ctx.fill();
@@ -9339,6 +9447,26 @@ const SKP={
   ctx.strokeStyle='#fff8ee';ctx.lineWidth=Math.max(1,s*.05);ctx.lineCap='round';
   for(const y of[.1,.93]){ctx.beginPath();for(let i=0;i<=8;i++){const x=w*(.08+i*.105),yy=h*y+(i%2?1:-1)*s*.035;i?ctx.lineTo(x,yy):ctx.moveTo(x,yy)}ctx.stroke()}
   if(s>=18)for(const[y,c]of[[.7,'#e8213f'],[.83,'#2fbf5a']]){ctx.fillStyle=c;ctx.beginPath();sC(w*.5,h*y,s*.055);ctx.fill();ctx.fillStyle='rgba(255,255,255,.55)';ctx.beginPath();sC(w*.5-s*.018,h*y-s*.018,s*.018);ctx.fill()}},
+ // ---- the holiday event's three more skins (see HOLIDAY SEASON). Each reads at 16 px by its colours and one sharp mark, and keeps the part of the
+ // face it needs in SKF below (the ears and noses stand OUTSIDE the body, so they are drawn there, not here, where the body clips them).
+ // Elf: Christmas green, a candy-striped hem like tights, a dark belt with a gold buckle (the pointed ears and rosy cheeks are its face, SKF.c_elf)
+ c_elf:(w,h,s)=>{ctx.fillStyle='rgba(8,60,30,.22)';ctx.fillRect(0,h*.62,w,h*.38);
+  const n=6,bw=w/n,hy=h*.88;for(let i=0;i<n;i++){ctx.fillStyle=i%2?'#ffffff':'#d62a36';ctx.fillRect(i*bw,hy,bw+0.5,h-hy)}
+  ctx.fillStyle='#4a2a12';ctx.fillRect(0,h*.68,w,h*.14);ctx.fillStyle='#ffd45e';ctx.fillRect(w*.4,h*.655,w*.2,h*.19);
+  ctx.fillStyle='#4a2a12';ctx.fillRect(w*.455,h*.72,w*.09,h*.07);
+  if(s>=18){ctx.fillStyle='rgba(255,255,255,.55)';ctx.fillRect(w*.405,h*.665,w*.19,Math.max(1,s*.025))}},
+ // Reindeer: warm brown, a cream chest, a red harness strap with a gold bell (the muzzle, the red nose and the ears are its face, SKF.c_reindeer)
+ c_reindeer:(w,h,s)=>{ctx.fillStyle='rgba(60,25,5,.2)';ctx.fillRect(0,h*.78,w,h*.22);sBlob(w*.5,h*1.02,w*.46,h*.26,'#f1dcb8');
+  ctx.fillStyle='#d62a36';ctx.fillRect(0,h*.68,w,h*.13);ctx.fillStyle='rgba(255,255,255,.28)';ctx.fillRect(0,h*.68,w,Math.max(1,s*.025));
+  ctx.fillStyle='#ffd45e';ctx.beginPath();sC(w*.5,h*.84,s*.085);ctx.fill();ctx.fillStyle='#8a5a10';ctx.fillRect(w*.5-s*.045,h*.84-s*.012,s*.09,Math.max(.8,s*.03));
+  ctx.fillStyle='rgba(255,255,255,.7)';ctx.beginPath();sC(w*.5-s*.025,h*.84-s*.035,Math.max(.5,s*.022));ctx.fill()},
+ // Nutcracker: a red coat, a black hat band with gold edging, a peach face plate (his eyes sit in it), gold buttons and epaulettes; the white
+ // moustache and the rosy cheeks are his face (SKF.c_nutcracker)
+ c_nutcracker:(w,h,s)=>{ctx.fillStyle='#16121e';ctx.fillRect(0,0,w,h*.17);ctx.fillStyle='#ffd45e';ctx.fillRect(0,h*.17,w,Math.max(1,h*.045));
+  ctx.fillStyle='#f4cfa4';rr(w*.09,h*.235,w*.82,h*.45,s*.07);ctx.fill();ctx.strokeStyle='rgba(120,70,30,.55)';ctx.lineWidth=Math.max(.8,s*.03);ctx.stroke();
+  ctx.fillStyle='#ffd45e';for(const x of[0,w-w*.16])ctx.fillRect(x,h*.72,w*.16,h*.075);
+  ctx.fillStyle='rgba(60,0,10,.28)';ctx.fillRect(0,h*.9,w,h*.1);
+  ctx.fillStyle='#ffd45e';for(const y of[.83,.94]){ctx.beginPath();sC(w*.5,h*y,s*.052);ctx.fill()}},
  c_bee:(w,h,s)=>{ctx.fillStyle='#2a2318';for(const y of[.34,.6,.86])ctx.fillRect(0,h*y,w,h*.12);
   ctx.fillStyle='rgba(255,255,255,.5)';ctx.beginPath();ctx.ellipse(w*.16,h*.26,s*.16,s*.09,-.5,0,7);ctx.fill();ctx.beginPath();ctx.ellipse(w*.84,h*.26,s*.16,s*.09,.5,0,7);ctx.fill()},
  c_ocean:(w,h,s,t)=>{ctx.fillStyle='rgba(2,30,60,.45)';ctx.fillRect(0,h*.58,w,h*.42);
@@ -9624,6 +9752,26 @@ const SKF={
  // GINGERBREAD: an icing smile
  c_ginger:(w,h,s,t,e)=>{const off=e.ex+e.ew/2-w*.2;ctx.strokeStyle='#fff8ee';ctx.lineWidth=Math.max(1,s*.05);ctx.lineCap='round';
   ctx.beginPath();ctx.moveTo(off-s*.17,-h*.44);ctx.quadraticCurveTo(off,-h*.32,off+s*.17,-h*.44);ctx.stroke()},
+ // ELF: pointed ears out from both sides (skin-tone with a darker rim and inner), and rosy cheeks under the eyes
+ c_elf:(w,h,s,t,e)=>{const off=e.ex+e.ew/2-w*.2;
+  for(const sd of[-1,1]){ctx.fillStyle='#f6d3a6';ctx.strokeStyle='#8a5a30';ctx.lineWidth=Math.max(.8,s*.05);ctx.lineJoin='round';ctx.beginPath();
+   ctx.moveTo(sd*(w/2-s*.03),-h*.52);ctx.lineTo(sd*(w/2+s*.22),-h*.86);ctx.lineTo(sd*(w/2-s*.03),-h*.76);ctx.closePath();ctx.fill();ctx.stroke();
+   ctx.fillStyle='rgba(230,120,120,.5)';ctx.beginPath();ctx.moveTo(sd*(w/2),-h*.57);ctx.lineTo(sd*(w/2+s*.12),-h*.77);ctx.lineTo(sd*(w/2),-h*.73);ctx.closePath();ctx.fill()}
+  if(e.mood=='look'||e.mood=='happy'){ctx.fillStyle='rgba(255,120,140,.5)';for(const sd of[-1,1]){ctx.beginPath();ctx.ellipse(sd*w*.3+off,-h*.47,s*.085,s*.05,0,0,7);ctx.fill()}}},
+ // REINDEER: a cream muzzle and a big red nose with a shine (it pulses softly: still under Reduce Motion, none on Performance graphics),
+ // and floppy brown ears out from the sides, pink inside
+ c_reindeer:(w,h,s,t,e)=>{const off=e.ex+e.ew/2-w*.2,nx=off*.6,ny=-h*.4;
+  for(const sd of[-1,1]){ctx.fillStyle='#8a5028';ctx.strokeStyle='#4a2810';ctx.lineWidth=Math.max(.8,s*.05);ctx.beginPath();ctx.ellipse(sd*(w/2+s*.05),-h*.76,s*.17,s*.1,sd*-.55,0,7);ctx.fill();ctx.stroke();
+   ctx.fillStyle='rgba(255,170,170,.7)';ctx.beginPath();ctx.ellipse(sd*(w/2+s*.06),-h*.76,s*.09,s*.045,sd*-.55,0,7);ctx.fill()}
+  ctx.fillStyle='#f3e0c0';ctx.beginPath();ctx.ellipse(nx,ny+s*.02,s*.23,s*.15,0,0,7);ctx.fill();
+  if(QUAL&&!RM()){ctx.fillStyle='rgba(255,60,60,'+(.18+.14*Math.sin(t*3)).toFixed(2)+')';ctx.beginPath();ctx.arc(nx,ny,s*.2,0,7);ctx.fill()}
+  ctx.fillStyle='#e8213f';ctx.strokeStyle='#7a0f1c';ctx.lineWidth=Math.max(.7,s*.04);ctx.beginPath();ctx.arc(nx,ny,s*.105,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,.85)';ctx.beginPath();ctx.arc(nx-s*.035,ny-s*.04,Math.max(.5,s*.03),0,7);ctx.fill()},
+ // NUTCRACKER: a big white moustache over the peach plate (two curled lobes with a pale edge), and rosy cheeks
+ c_nutcracker:(w,h,s,t,e)=>{const off=e.ex+e.ew/2-w*.2,mx=off*.6,my=-h*.37;
+  if(e.mood=='look'||e.mood=='happy'){ctx.fillStyle='rgba(235,110,110,.55)';for(const sd of[-1,1]){ctx.beginPath();ctx.ellipse(sd*w*.31+off,-h*.5,s*.07,s*.045,0,0,7);ctx.fill()}}
+  ctx.fillStyle='#ffffff';ctx.strokeStyle='#9aa6bd';ctx.lineWidth=Math.max(.7,s*.035);for(const sd of[-1,1]){ctx.beginPath();ctx.ellipse(mx+sd*s*.15,my,s*.17,s*.075,sd*.32,0,7);ctx.fill();ctx.stroke()}
+  ctx.fillStyle='#ffffff';ctx.beginPath();ctx.ellipse(mx,my-s*.015,s*.09,s*.06,0,0,7);ctx.fill()},
  // little fangs
  c_beast:(w,h,s,t,e)=>{const cx=e.ex-w*.2+e.ew/2,y=-h*.25;ctx.strokeStyle='#2a0f33';ctx.lineWidth=Math.max(1,s*.04);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(cx-w*.2,y-s*.02);ctx.quadraticCurveTo(cx,y+s*.05,cx+w*.2,y-s*.02);ctx.stroke();
   ctx.fillStyle='#fff';for(const sd of[-1,1]){const x=cx+sd*w*.1;ctx.beginPath();ctx.moveTo(x-s*.05,y+s*.005);ctx.lineTo(x+s*.05,y+s*.005);ctx.lineTo(x,y+s*.13);ctx.closePath();ctx.fill()}}};
@@ -12098,9 +12246,9 @@ const REM_RULES=[
   when:()=>!S.dev&&S.tix>0,go:()=>go('wheel')},
  // the holiday event, in the season (see HOLIDAY SEASON): what the presents are for, and how far you are from the next
  {k:'holi',c:'#ff6b6b',ic:(x,y,s)=>giftIcon(x,y+1,s*1.75),
-  a:()=>holiNext()?'Holiday presents':'All holiday items won',
-  b:()=>{const nx=holiNext();if(!nx)return'See you next winter';const it=holiItem(nx[0]),k=nx[1]-S.hol.n;
-   return S.hol.n?k+' more for the '+(it?it.n:'next one'):'Open '+nx[1]+' to win a '+(it?it.n:'prize')},
+  a:()=>holiNextAny()?'Holiday presents':'All holiday items won',
+  b:()=>{const nx=holiNextAny();if(!nx)return'See you next winter';const it=nx.rw?null:holiItem(nx.id),k=nx.T-S.hol.n,what=nx.rw?holiRwText(nx):(it?'a '+it.n:'a prize');
+   return S.hol.n?k+' more for '+(nx.rw?what:'the '+(it?it.n:'next one')):'Open '+nx.T+' to win '+what},
   when:()=>holiOn()&&SCR===SCREENS.menu,go:()=>go('holiday')},
 ];
 // ---- TIPS -------------------------------------------------------------------------------------------------------
@@ -13763,9 +13911,9 @@ function drawItemPreview(it,x,y,s){if(!it)return;if(NONE_IDS[it.id])return noneI
     case't_bubble':ctx.strokeStyle='#aeefff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(px,py,3+a*4,0,7);ctx.stroke();break;case't_fire':ctx.fillStyle=['#ffd23f','#ff8c1a','#ff3d2e'][i%3];ctx.fillRect(px-3-a*3,py-3-a*3,6+a*6,6+a*6);break;
     case't_hearts':heart(px,py,4+a*3,'#ff5c8a');break;case't_stars':star5(px,py,4+a*4,'#ffe066');break;
     default:{const X=TRX[it.id];if(X){const c=X.pc[i%X.pc.length];ctx.fillStyle=c;ctx.strokeStyle=c;
-     const sz=X.sh=='bolt'?4+a*3:X.sh=='ghost'||X.sh=='note'?2.6+a*2.2:X.sh=='ci'?2+a*2.2:X.sh=='cane'?4.2+a*2.6:2.8+a*2.4;
+     const sz=X.sh=='bolt'?4+a*3:X.sh=='ghost'||X.sh=='note'?2.6+a*2.2:X.sh=='ci'?2+a*2.2:X.sh=='cane'?4.2+a*2.6:X.sh=='bulb'?3.8+a*2.2:X.sh=='bauble'?3.6+a*2.2:X.sh=='cookie'?3.6+a*2.4:2.8+a*2.4;
      if(X.sh=='ci'){ctx.beginPath();ctx.arc(px,py,sz,0,7);ctx.fill()}else if(X.sh=='star')star5(px,py,sz,c);
-     else trShape({sh:X.sh,r:X.sh=='bolt'?(i%2?0.35:-0.35):i*1.3},px,py,sz,0)}}}}
+     else trShape({sh:X.sh,r:X.sh=='bolt'?(i%2?0.35:-0.35):i*1.3,k:i%3},px,py,sz,0)}}}}
   ctx.globalAlpha=1;drawSq(x+s*0.75,y+s/2,s*0.8,gtime,{c:S.eq.c,h:S.eq.h,lx:1})}}
 
 SCREENS.wclear={enter(r){this.r=r;this.t=0;this.fw=0;FX.length=0;musicPlay(SONG_RES);confetti(120);askReview()},
@@ -15478,7 +15626,7 @@ const NEWS_TOP={'2.1':[
  ['wheel','Spin All','Spin up to 12 wheels at once.'],
  ['race','Better races','Fair bots, new routes, and your own ghost.'],
  ['portal','New portal levels','Warp into rooms hidden in the rock.'],
- ['holiday','Holiday presents','Open presents to win a Snowman and more.']],
+ ['holiday','Holiday presents','Open presents to win hats, trails, skins and coins.']],
  '2.0':[
  ['race','Race mode','Race three ghost racers on any level you’ve beaten.'],
  ['endless','Endless has no top','The higher you climb, the weirder it gets.'],
@@ -15724,48 +15872,65 @@ SCREENS.inv={enter(){if(!INV_TABS.some(t=>t[0]==this.tab))this.tab='c';this.pg=0
    S.eq[it.cat]=it.id;save();sfx('check');this.msg=it.n+' on';this.mt=1.4}}};
 
 // ================= THE HOLIDAY EVENT =================
-// The menu's stack of presents and its banner open this (see HOLIDAY SEASON): the four holiday items with the total
-// each one unlocks at and how far you are, how presents work, and how many are left today. Tap one you've won to wear
-// it. Out of the season it says so ("back next year"); anything won stays won. Items unlocked since the last visit wear
-// a NEW sticker this once (S.hol.nw, which is also the menu's red dot).
-const HOLC_W=196,HOLC_H=220,HOLC_Y=170,HOLC_X=[61,275,489,703];
+// The menu's stack of presents and its banner open this (see HOLIDAY SEASON): THE BOARD - every step of the event in the order it comes
+// (HOL_TRACK: the 13 hats, trails and skins and the 7 coin / gem rewards), three rows of little cards you read left to right, each with the
+// present total it comes at and how far you are. Tap a hat, trail or skin you've won to wear it; a locked one says how many more presents
+// it needs. Out of the season it says so ("back next year"); anything won stays won. Things reached since the last visit wear a NEW sticker
+// this once (S.hol.nw, which is also the menu's red dot).
+// The cards are 122 x 106 (7 to a row, the last row centred): about 88 x 76 px on a phone held sideways, still a thumb-sized tap, with the
+// name at 15 and the status at 13-14 - nothing smaller than the old card's own small print.
+const HOLC_W=122,HOLC_H=106,HOLC_GX=8,HOLC_GY=7,HOLC_Y=126,HOLC_COLS=7;
 function holiDaysLeft(){const d=new Date(),y=d.getMonth()>=10?d.getFullYear()+1:d.getFullYear();return Math.round((new Date(y,0,6)-new Date(d.getFullYear(),d.getMonth(),d.getDate()))/864e5)}
-SCREENS.holiday={enter(a){this.from=(a&&a.from)||'menu';this.msg='';this.mt=0;this.t=0;this.nw=Object.assign({},S.hol.nw);if(Object.keys(S.hol.nw).length){S.hol.nw={};save()}musicPlay(0)},
+function holcPos(i,n){const r=Math.floor(i/HOLC_COLS),c=i%HOLC_COLS,inRow=Math.min(HOLC_COLS,n-r*HOLC_COLS),x0=VW/2-(inRow*HOLC_W+(inRow-1)*HOLC_GX)/2;
+ return{x:Math.round(x0+c*(HOLC_W+HOLC_GX)),y:HOLC_Y+r*(HOLC_H+HOLC_GY)}}
+function holiBid(q){return(q.rw?'hr_':'hc_')+q.id}
+// what a card's picture box shows (cx, cy = its middle; the box is 110 x 52): a hat on the worn skin, a skin, a trail behind the worn skin - sized so the
+// hat (its HAT_TOP above the head) fits - or a reward: its coin or gem and the amount
+function holcArt(q,it,cx,cy,own){
+ if(it){const ht=HAT_TOP[it.id]||0,s=it.cat=='h'?Math.min(32,46/(1+ht/24)):it.cat=='c'?38:40;
+  if(it.cat=='h'){const tot=s*(1+ht/24);drawItemPreview(it,cx,cy-tot/2+s*ht/24+s/2,s)}else drawItemPreview(it,cx-(it.cat=='t'?3:0),cy,s);return}
+ const c=q.c,v=c||q.g,tx='+'+v,w=dW(tx,24),W=26+6+w,x0=cx-W/2;
+ if(c)coinIcon(x0+13,cy,13);else gemShape(x0+13,cy,13,'#5ff4ff');
+ display(tx,x0+32,cy+1,24,'#ffffff','left')}
+SCREENS.holiday={enter(a){this.from=(a&&a.from)||'menu';this.msg='';this.mt=0;this.t=0;this.nw=Object.assign({},S.hol.nw);if(Object.keys(S.hol.nw).length){S.hol.nw={};save()}musicPlay(0);
+  const nx=holiNextAny()||HOL_TRACK[0];UI.selId=holiBid(nx)}, // the card to look at first: the next thing to win
  update(dt){uiNav(this);this.t+=dt;if(this.mt>0)this.mt-=dt;if(pressed.ESC)go(this.from)},
- draw(){const on=holiOn(),n=S.hol.n,rm=RM();
+ draw(){const on=holiOn(),n=S.hol.n,rm=RM(),nxt=holiNextAny();
   drawBG(WORLDS[0],gtime*20,0,gtime);if(HOLI.look)holiSnow(54,gtime*20,0,true);
   const g=ctx.createLinearGradient(0,0,0,VH);g.addColorStop(0,'rgba(10,7,26,.3)');g.addColorStop(0.5,'rgba(10,7,26,.06)');g.addColorStop(1,'rgba(10,7,26,.3)');ctx.fillStyle=g;ctx.fillRect(0,0,VW,VH);
   if(HOLI.look){xmasEvent();xmasHolly(VW/2,40,372,26)} // the holiday dressing (HOLIDAY DECOR)
   backBtn();header('HOLIDAY EVENT');
-  // the season line, then the count: presents opened and what the next one is for
+  // one row under the title: the season line, then the count (presents opened)
   {let s;if(!on)s='Back next year: Nov 25 to Jan 6';else if(!holiDate(new Date()))s='Season switched on for testing';else{const d=holiDaysLeft();s='Nov 25 to Jan 6  ·  '+(d>1?'ends in '+d+' days':d==1?'ends tomorrow':'last day today')}
-   textPlate(s,VW/2,96,15,on?'#ffe0e0':'#d8d5ea')}
-  {const big=fmtN(n),lab=n==1?' present opened':' presents opened',bw=dW(big,26),lw=txtW(lab,17),W=34+bw+lw+30,x0=VW/2-W/2;
-   chip(x0,118,W,38,{rim:'#ff8a8a'});giftIcon(x0+28,137,22);display(big,x0+46,136,26,'#ffffff','left');txt(lab,x0+46+bw,138,17,'#ffffff','left',false)}
-  HOL_ITEMS.forEach((q,i)=>{const it=holiItem(q[0]);if(!it)return;const own=!!S.own[it.id],eq=S.eq[it.cat]==it.id,T=q[1],x=HOLC_X[i],nw=this.nw[it.id];
-   button('hc_'+it.id,x,HOLC_Y,HOLC_W,HOLC_H,'',{bg:eq?'#c8f5cf':own?'#ffffff':'#e9e4f2',col:'#ffe9a8',acc:'#c8323c',draw:(bw,bh,sel)=>{
-    ctx.save();ctx.beginPath();rr(-bw/2+10,-bh/2+10,bw-20,112,12);ctx.fillStyle=own?'#3a2f6a':'#4a4566';ctx.fill();ctx.clip();
-    drawItemPreview(it,0,-bh/2+56,46);ctx.restore();
-    if(!own){ctx.fillStyle='rgba(20,16,40,.28)';rr(-bw/2+10,-bh/2+10,bw-20,112,12);ctx.fill();lockIcon(bw/2-30,-bh/2+30,22)}
-    txt(fitStr(it.n,bw-20,19),0,-bh/2+140,19,INK,'center',false);
-    txt(catWord(it.cat),0,-bh/2+160,13,'#6d6982','center',false);
-    const by=bh/2-34;
-    if(own){const wr=sel&&!eq,cw=wr?124:100;chip(-cw/2,by-12,cw,26,{fill:eq?'#17703f':'#2f9e6e'});txt(eq?'WORN':wr?'TAP TO WEAR':'WON',0,by+1,14,'#ffffff','center',false)}
-    else if(on){const k=clamp(n/T,0,1),W=bw-44;ctx.fillStyle='rgba(29,26,46,.18)';rr(-W/2,by-14,W,10,5);ctx.fill();
-     if(k>0){ctx.fillStyle='#e23440';rr(-W/2,by-14,Math.max(10,W*k),10,5);ctx.fill()}
-     giftIcon(-22,by+8,13);txt(Math.min(n,T)+' / '+T,-8,by+9,15,INK,'left',false)}
-    else{txt('Back next year',0,by-4,15,'#96182a','center',false);txt('at '+T+' presents',0,by+14,13,'#6d6982','center',false)}
-    if(nw){const a=rm?1:clamp(this.t/0.3,0,1);ctx.save();ctx.translate(bw/2-26,-bh/2+12);ctx.rotate(0.2);ctx.globalAlpha*=a;chip(-24,-12,48,24,{fill:'#ff3d5a',rim:'#ffffff'});txt('NEW',0,1,13,'#ffffff','center',false);ctx.restore()}
+   const big=fmtN(n),lab=n==1?' present opened':' presents opened',bw=dW(big,26),lw=txtW(lab,17),CW=34+bw+lw+30,PW=txtW(s,15)+26,x0=VW/2-(PW+12+CW)/2;
+   textPlate(s,x0+PW/2,101,15,on?'#ffe0e0':'#d8d5ea');
+   chip(x0+PW+12,82,CW,38,{rim:'#ff8a8a'});giftIcon(x0+PW+12+28,101,22);display(big,x0+PW+12+46,100,26,'#ffffff','left');txt(lab,x0+PW+12+46+bw,102,17,'#ffffff','left',false)}
+  HOL_TRACK.forEach((q,i)=>{const it=q.rw?null:holiItem(q.id);if(!q.rw&&!it)return;const T=q.T,own=q.rw?n>=T:!!S.own[it.id],eq=!!it&&S.eq[it.cat]==it.id,P=holcPos(i,HOL_TRACK.length),nw=this.nw[q.id],isNext=!!nxt&&nxt.id==q.id;
+   button(holiBid(q),P.x,P.y,HOLC_W,HOLC_H,'',{bg:eq?'#c8f5cf':own?'#ffffff':'#e9e4f2',col:'#ffe9a8',acc:q.rw?'#e0a82a':'#c8323c',r:12,draw:(bw,bh,sel)=>{
+    const t0=-bh/2;
+    ctx.save();rr(-bw/2+6,t0+5,bw-12,50,10);ctx.fillStyle=own?'#3a2f6a':'#4a4566';ctx.fill();ctx.clip();
+    holcArt(q,it,0,t0+30,own);ctx.restore();
+    if(!own){ctx.fillStyle='rgba(20,16,40,.28)';rr(-bw/2+6,t0+5,bw-12,50,10);ctx.fill();if(it)lockIcon(bw/2-19,t0+19,16)}
+    txt(fitStr(q.rw?(q.c?'Coins':'Gems'):it.n,bw-12,15),0,t0+66,15,INK,'center',false);
+    const by=t0+88;
+    if(own){const wr=!q.rw&&sel&&!eq,cw=wr?108:eq?70:q.rw?80:60;chip(-cw/2,by-10,cw,21,{fill:eq?'#17703f':'#2f9e6e'});txt(q.rw?'CLAIMED':eq?'WORN':wr?'TAP TO WEAR':'WON',0,by+1,13,'#ffffff','center',false)}
+    else if(on&&isNext){const k=clamp(n/T,0,1),W=bw-20;ctx.fillStyle='rgba(29,26,46,.2)';rr(-W/2,by-10,W,21,10.5);ctx.fill();
+     if(k>0){ctx.fillStyle=q.rw?'#ffd45e':'#ff9aa2';rr(-W/2,by-10,Math.max(21,W*k),21,10.5);ctx.fill()}
+     txt(n+' / '+T,0,by+1,14,INK,'center',false)}
+    else{giftIcon(-17,by+1,11);txt('at '+T,-4,by+2,14,'#6d6982','left',false)}
+    if(nw){const a=rm?1:clamp(this.t/0.3,0,1);ctx.save();ctx.translate(bw/2-22,t0+9);ctx.rotate(0.2);ctx.globalAlpha*=a;chip(-19,-10,38,20,{fill:'#ff3d5a',rim:'#ffffff'});txt('NEW',0,1,12,'#ffffff','center',false);ctx.restore()}
     }})});
-  // how it works, in three lines
-  {const L=on?['Every Story level hides a present, and it comes back each day.','In Endless, one waits every '+HOL_END_GAP+' m.','Up to '+HOL_DAY+' a day  ·  '+holiLeft()+' left today']
-    :['The holiday event is over for this year.','Everything you won is yours to keep.'];
-   uiPanel(150,412,660,L.length*22+22,{r:14});L.forEach((l,k)=>txt(l,VW/2,434+k*22,15,k==2?'#ffd45e':'#ffffff',undefined,false))}
-  if(this.mt>0)textPlate(this.msg,VW/2,VH-22,15,'#7bdc3b')},
+  // how it works, in two lines (the second one swaps for what you just tapped)
+  {const L=on?[this.mt>0?this.msg:'Every Story level hides a present, and it comes back each day.','Endless: one every '+HOL_END_GAP+' m  ·  up to '+HOL_DAY+' a day  ·  '+holiLeft()+' left today']
+    :[this.mt>0?this.msg:'The holiday event is over for this year.','Everything you won is yours to keep.'];
+   uiPanel(150,466,660,L.length*22+20,{r:14});L.forEach((l,k)=>txt(l,VW/2,486+k*22,15,k==1?'#ffd45e':(k==0&&this.mt>0?'#7bdc3b':'#ffffff'),undefined,false))}},
  onBtn(id){if(id=='back')return go(this.from);
   if(id.startsWith('hc_')){const it=holiItem(id.slice(3));if(!it)return;
    if(S.own[it.id]){if(S.eq[it.cat]==it.id){this.msg='Already wearing it';this.mt=1.2;return}S.eq[it.cat]=it.id;save();sfx('check');this.msg=it.n+' on';this.mt=1.4;return}
-   sfx('no');this.msg=holiOn()?(holiNeed(it.id)-S.hol.n)+' more presents to go':'The holiday event is back next year';this.mt=1.6}}};
+   sfx('no');this.msg=holiOn()?(holiNeed(it.id)-S.hol.n)+' more presents to go':'The holiday event is back next year';this.mt=1.6}
+  else if(id.startsWith('hr_')){const q=HOL_TRACK.find(r=>r.rw&&r.id==id.slice(3));if(!q)return;
+   if(S.hol.n>=q.T){sfx('check');this.msg='Claimed: '+holiRwText(q);this.mt=1.6;return}
+   sfx('no');this.msg=holiOn()?(q.T-S.hol.n)+' more presents for '+holiRwText(q):'The holiday event is back next year';this.mt=1.6}}};
 
 // `from` is STICKY: Inventory sends {from:'inv'}, and Leaderboards comes back with no argument, so a trip out to the
 // boards and back does not quietly re-point Back at the main menu. Every old entry point still lands on 'menu'.
